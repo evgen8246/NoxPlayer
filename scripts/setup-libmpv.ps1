@@ -1,6 +1,7 @@
 param([string]$SdkRoot = (Join-Path $PSScriptRoot '../third_party/mpv'))
 
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $SdkRoot = [IO.Path]::GetFullPath($SdkRoot)
 $work = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $work | Out-Null

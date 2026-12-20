@@ -113,6 +113,14 @@ if (EXISTS "${MPV_ROOT}/bin/libmpv-2.dll")
     )
 endif()
 
+if (EXISTS "${MPV_ROOT}/bin/vulkan-1.dll")
+    add_custom_command(TARGET NoxPlayer POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${MPV_ROOT}/bin/vulkan-1.dll"
+            "$<TARGET_FILE_DIR:NoxPlayer>/vulkan-1.dll"
+    )
+endif()
+
 if (EXISTS "${MPV_ROOT}/bin/ffmpeg.exe")
     add_custom_command(TARGET NoxPlayer POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different

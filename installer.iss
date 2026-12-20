@@ -30,6 +30,8 @@ Source: "dist\THIRD_PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\LICENSE.LGPL"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\MPV-COPYRIGHT"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\mpv.conf"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\vulkan-1.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "dist\VULKAN-LOADER-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "dist\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]

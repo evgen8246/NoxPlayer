@@ -14,3 +14,8 @@ libmpv-2.dll with another ABI-compatible build.
 
 An optional ffmpeg.exe supplied by the user runs as a separate process
 for timeline thumbnails. Its own distribution includes its license and source information.
+
+The Windows package includes the Vulkan loader built from
+[KhronosGroup/Vulkan-Loader 1.4.370](https://github.com/KhronosGroup/Vulkan-Loader/tree/664d675319b3b59671709f9af46563ac65a51e6b)
+with matching [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers/tree/ca4ece43971296ea761ab4d80425b2bdc142db71).
+See VULKAN-LOADER-LICENSE.txt for the license terms.

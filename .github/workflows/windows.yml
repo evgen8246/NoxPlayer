@@ -18,6 +18,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
           powershell -NoProfile -File scripts/setup-libmpv.ps1 || exit /b 1
+          powershell -NoProfile -File scripts/setup-vulkan-loader.ps1 || exit /b 1
           call build_release.bat || exit /b 1
       - name: Test playlist
         run: ctest --test-dir build-release -C Release --output-on-failure

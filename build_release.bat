@@ -28,6 +28,11 @@ copy /y "third_party\LICENSE.LGPL" "%DIST_DIR%\" >nul || exit /b 1
 copy /y "third_party\MPV-COPYRIGHT" "%DIST_DIR%\" >nul || exit /b 1
 copy /y "third_party\mpv\bin\libmpv-2.dll" "%DIST_DIR%\" >nul || exit /b 1
 
+if exist "third_party\mpv\bin\vulkan-1.dll" (
+    copy /y "third_party\mpv\bin\vulkan-1.dll" "%DIST_DIR%\" >nul || exit /b 1
+    copy /y "third_party\mpv\bin\VULKAN-LOADER-LICENSE.txt" "%DIST_DIR%\" >nul || exit /b 1
+)
+
 if exist "third_party\mpv\bin\ffmpeg.exe" (
     copy /y "third_party\mpv\bin\ffmpeg.exe" "%DIST_DIR%\" >nul || exit /b 1
 )

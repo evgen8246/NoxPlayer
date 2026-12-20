@@ -28,3 +28,4 @@ third_party/mpv/include/mpv/*.h
 Thumbs.db
 Desktop.ini
 .DS_Store
+third_party/mpv/bin/VULKAN-LOADER-LICENSE.txt
