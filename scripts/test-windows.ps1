@@ -27,6 +27,13 @@ try {
     }
     finally { $stream.Dispose() }
 
+    $ffmpeg = Join-Path (Split-Path $Player) 'ffmpeg.exe'
+    $preview = Join-Path $work 'preview.png'
+    & $ffmpeg -nostdin -hide_banner -loglevel error -ss 1 -i $sample -frames:v 1 -y $preview
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path $preview) -or (Get-Item $preview).Length -lt 8) {
+        throw 'FFmpeg did not extract a preview frame.'
+    }
+
     $process = Start-Process -FilePath $Player -ArgumentList ('"' + $sample + '"') -PassThru
     $playing = $false
     for ($i = 0; $i -lt 60; $i++) {
