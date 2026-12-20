@@ -34,22 +34,41 @@ try {
         throw 'FFmpeg did not extract a preview frame.'
     }
 
-    $process = Start-Process -FilePath $Player -ArgumentList ('"' + $sample + '"') -PassThru
-    $playing = $false
-    for ($i = 0; $i -lt 60; $i++) {
-        $process.Refresh()
-        if ($process.HasExited) { throw "Player exited before playback with code $($process.ExitCode)." }
-        if ($process.MainWindowTitle -like 'smoke.y4m*NoxPlayer' -and (Test-Path $log)) {
-            if (Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch -Quiet) {
-                $playing = $true
-                break
+    $folder = New-Item -ItemType Directory -Path (Join-Path $work 'media files')
+    $first = Join-Path $folder.FullName '2.mkv'
+    & $ffmpeg -nostdin -hide_banner -loglevel error -i $sample -c:v ffv1 -y $first
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to encode the sample Matroska video.' }
+    Copy-Item $first (Join-Path $folder.FullName '10.mkv')
+
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class NoxSmokeWindow {
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool PostMessage(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam);
+}
+'@
+
+    function Wait-ForPlayback($title, $restarts) {
+        for ($i = 0; $i -lt 60; $i++) {
+            $process.Refresh()
+            if ($process.HasExited) { throw "Player exited before playback with code $($process.ExitCode)." }
+            if ($process.MainWindowTitle -like "$title*NoxPlayer" -and (Test-Path $log)) {
+                $count = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
+                if ($count -ge $restarts) { return }
             }
+            Start-Sleep -Milliseconds 500
         }
-        Start-Sleep -Milliseconds 500
+        throw "Playback timed out waiting for $title. Window handle $($process.MainWindowHandle). Title '$($process.MainWindowTitle)'. Log present: $(Test-Path $log)."
     }
-    if (!$playing) {
-        throw "Playback timed out. Window handle $($process.MainWindowHandle). Title '$($process.MainWindowTitle)'. Log present: $(Test-Path $log)."
+
+    $process = Start-Process -FilePath $Player -ArgumentList ('"' + $folder.FullName + '"') -PassThru
+    Wait-ForPlayback '2.mkv' 1
+    # WM_KEYDOWN and VK_NEXT exercise the player's Page Down handler.
+    if (![NoxSmokeWindow]::PostMessage($process.MainWindowHandle, 0x0100, [UIntPtr]0x22, [IntPtr]0)) {
+        throw 'Could not post Page Down to the player.'
     }
+    Wait-ForPlayback '10.mkv' 2
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
         throw 'Player did not close cleanly.'
     }

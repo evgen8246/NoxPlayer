@@ -491,6 +491,14 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             }
             break;
 
+        case WM_GETMINMAXINFO: {
+            auto* limits = reinterpret_cast<MINMAXINFO*>(lp);
+            const UINT dpi = GetDpiForWindow(hwnd_);
+            limits->ptMinTrackSize.x = MulDiv(480, dpi ? dpi : 96, 96);
+            limits->ptMinTrackSize.y = MulDiv(320, dpi ? dpi : 96, 96);
+            return 0;
+        }
+
         case WM_MOVE:
         case WM_SIZE:
             overlay_.sync_bounds_to_owner();

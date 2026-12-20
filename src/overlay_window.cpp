@@ -421,8 +421,12 @@ void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
 
     const float bottom = dip_h - kBottomMargin;
     const float top = bottom - kCapsuleHeight;
-    const float side_pad = std::clamp(dip_w * 0.125f, 24.0f, 160.0f);
     const float ctl_w = 258.0f;
+    const float max_pad = std::clamp(
+        (dip_w - kCapsuleHeight - ctl_w - 2.0f * kCapsuleGap - 100.0f) * 0.5f,
+        12.0f, 160.0f
+    );
+    const float side_pad = std::clamp(dip_w * 0.125f, 12.0f, max_pad);
 
     play_capsule_rect_ = D2D1::RectF(side_pad, top, side_pad + kCapsuleHeight, bottom);
     ctl_capsule_rect_ = D2D1::RectF(dip_w - side_pad - ctl_w, top, dip_w - side_pad, bottom);
@@ -535,14 +539,18 @@ void OverlayWindow::draw_scrubber_capsule() {
     const float t = std::clamp(scrub_thumb_expand_, 0.0f, 1.0f);
     const float track_h = 5.0f + 3.0f * t; // 5px -> 8px
     const float cy = (scrub_capsule_rect_.top + scrub_capsule_rect_.bottom) * 0.5f;
-    const float left = scrub_capsule_rect_.left + 72.0f;
-    const float right = scrub_capsule_rect_.right - 78.0f;
-    if (right <= left) return;
+    const bool show_times = scrub_capsule_rect_.right - scrub_capsule_rect_.left >= 210.0f;
+    const float left = scrub_capsule_rect_.left + (show_times ? 72.0f : 20.0f);
+    const float right = scrub_capsule_rect_.right - (show_times ? 78.0f : 20.0f);
+    if (right <= left) {
+        track_rect_ = {};
+        return;
+    }
 
     const double frac = std::clamp(scrubbing_ ? scrub_fraction_ : state_.position_frac, 0.0, 1.0);
     const double cur_sec = scrubbing_ ? (frac * state_.duration) : state_.time_pos;
 
-    if (badge_format_ && text_white_brush_) {
+    if (show_times && badge_format_ && text_white_brush_) {
         const std::wstring elapsed = format_media_time(cur_sec);
         const std::wstring remain = format_remaining_time(cur_sec, state_.duration);
         d2d_context_->DrawTextW(elapsed.c_str(), static_cast<UINT32>(elapsed.size()),
@@ -780,9 +788,12 @@ void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
 
     const int av_rows = static_cast<int>(state_.audio_tracks.size()) +
                         static_cast<int>(state_.sub_tracks.size()) + 2;
-    const float mh = is_speed
+    const float available_height = dip_h - kMenuBottomOffset - 32.0f;
+    if (available_height <= 0.0f) return;
+    const float desired_height = is_speed
         ? kSpeedMenuHeight
-        : std::clamp(76.0f + av_rows * 34.0f, 180.0f, std::min(kAvMenuHeight, dip_h - 140.0f));
+        : std::clamp(76.0f + av_rows * 34.0f, 180.0f, kAvMenuHeight);
+    const float mh = std::min(desired_height, available_height);
 
     const float anchor_right = is_speed ? (speed_chip_rect_.right + 8.0f) : (av_btn_rect_.right + 8.0f);
     const float left = std::clamp(anchor_right - mw, 12.0f, std::max(12.0f, dip_w - mw - 12.0f));
