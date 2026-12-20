@@ -62,7 +62,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     hwnd_ = CreateWindowExW(
         WS_EX_ACCEPTFILES,
         kMainClassName,
-        L"MiniPlayer",
+        L"NoxPlayer",
         WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU,
         config_.win_x, config_.win_y, config_.win_w, config_.win_h,
         nullptr,
@@ -199,7 +199,7 @@ void MainWindow::load_current_playlist_item() {
 
     mpv_.load_file(*cur);
     const std::wstring title = fs::path(*cur).filename().wstring();
-    SetWindowTextW(hwnd_, (title + L" — MiniPlayer").c_str());
+    SetWindowTextW(hwnd_, (title + L" — NoxPlayer").c_str());
     smtc_.update_metadata(title);
     sync_overlay_state();
 }
@@ -584,8 +584,10 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             std::vector<std::wstring> dropped;
             for (UINT i = 0; i < count; ++i) {
                 const UINT len = DragQueryFileW(drop, i, nullptr, 0);
-                std::wstring path(len, L'\0');
-                DragQueryFileW(drop, i, path.data(), len + 1);
+                if (!len) continue;
+                std::wstring path(len + 1, L'\0');
+                if (DragQueryFileW(drop, i, path.data(), len + 1) != len) continue;
+                path.resize(len);
                 dropped.push_back(std::move(path));
             }
             DragFinish(drop);

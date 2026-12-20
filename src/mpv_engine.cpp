@@ -124,6 +124,7 @@ bool MpvEngine::init(HWND video_hwnd, std::function<void()> on_wakeup) {
     mpv_observe_property(mpv_, 6, "speed", MPV_FORMAT_DOUBLE);
     mpv_observe_property(mpv_, 7, "video-zoom", MPV_FORMAT_DOUBLE);
     mpv_observe_property(mpv_, 8, "media-title", MPV_FORMAT_STRING);
+    mpv_observe_property(mpv_, 9, "track-list", MPV_FORMAT_NONE);
 
     mpv_set_wakeup_callback(mpv_, &MpvEngine::wakeup_trampoline, this);
     return true;
@@ -159,13 +160,13 @@ void MpvEngine::process_events() {
                 changed = true;
                 break;
             }
-            case MPV_EVENT_TRACKS_CHANGED: {
-                refresh_tracks();
-                changed = true;
-                break;
-            }
             case MPV_EVENT_PROPERTY_CHANGE: {
                 auto* prop = static_cast<mpv_event_property*>(ev->data);
+                if (ev->reply_userdata == 9) {
+                    refresh_tracks();
+                    changed = true;
+                    break;
+                }
                 if (!prop || !prop->data) break;
                 switch (ev->reply_userdata) {
                     case 1: state_.paused = (*static_cast<int*>(prop->data) != 0); changed = true; break;

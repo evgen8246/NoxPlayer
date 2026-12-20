@@ -19,7 +19,7 @@ if errorlevel 1 (
 if exist "%DIST_DIR%" rmdir /s /q "%DIST_DIR%"
 mkdir "%DIST_DIR%"
 
-copy /y "%BUILD_DIR%\Release\MiniPlayer.exe" "%DIST_DIR%\" >nul
+copy /y "%BUILD_DIR%\Release\NoxPlayer.exe" "%DIST_DIR%\" >nul
 copy /y "mpv.conf" "%DIST_DIR%\" >nul
 
 if exist "third_party\mpv\bin\libmpv-2.dll" (

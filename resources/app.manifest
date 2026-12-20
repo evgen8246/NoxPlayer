@@ -4,9 +4,9 @@
   <assemblyIdentity
       version="1.0.0.0"
       processorArchitecture="amd64"
-      name="MiniPlayer.App"
+      name="NoxPlayer.App"
       type="win32" />
-  <description>MiniPlayer — нативный видеоплеер для Windows</description>
+  <description>NoxPlayer — нативный видеоплеер для Windows</description>
 
   <!-- Современные системные контролы и диалоги Windows (ComCtl32 v6) -->
   <dependency>

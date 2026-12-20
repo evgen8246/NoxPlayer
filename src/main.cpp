@@ -8,8 +8,6 @@
 #include "main_window.hpp"
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-
     const HRESULT com_hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 
     int argc = 0;
@@ -27,15 +25,13 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
     {
         MainWindow window;
         if (!window.create(hInstance, nCmdShow)) {
-            if (SUCCEEDED(com_hr)) CoUninitialize();
-            return 1;
+            exit_code = 1;
+        } else {
+            if (!args.empty()) {
+                window.open_files(args);
+            }
+            exit_code = window.run_message_loop();
         }
-
-        if (!args.empty()) {
-            window.open_files(args);
-        }
-
-        exit_code = window.run_message_loop();
     }
 
     if (SUCCEEDED(com_hr)) {

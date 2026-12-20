@@ -1,6 +1,6 @@
-#define MyAppName "MiniPlayer"
+#define MyAppName "NoxPlayer"
 #define MyAppVersion "1.0.0"
-#define MyAppExeName "MiniPlayer.exe"
+#define MyAppExeName "NoxPlayer.exe"
 
 [Setup]
 AppId={{8F6A2C9D-4A9E-4B1E-9B0A-45D1C8E7A201}
@@ -9,7 +9,7 @@ AppVersion={#MyAppVersion}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 OutputDir=out_installer
-OutputBaseFilename=MiniPlayer_Setup_{#MyAppVersion}
+OutputBaseFilename=NoxPlayer_Setup_{#MyAppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
@@ -24,7 +24,7 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "dist\MiniPlayer.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\NoxPlayer.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\libmpv-2.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\mpv.conf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist

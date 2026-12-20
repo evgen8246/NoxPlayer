@@ -20,12 +20,12 @@ BEGIN
     BEGIN
         BLOCK "041904b0"
         BEGIN
-            VALUE "CompanyName", "MiniPlayer"
-            VALUE "FileDescription", "MiniPlayer — минималистичный видеоплеер для Windows"
+            VALUE "CompanyName", "NoxPlayer"
+            VALUE "FileDescription", "NoxPlayer — минималистичный видеоплеер для Windows"
             VALUE "FileVersion", "1.0.0.0"
-            VALUE "InternalName", "MiniPlayer"
-            VALUE "OriginalFilename", "MiniPlayer.exe"
-            VALUE "ProductName", "MiniPlayer"
+            VALUE "InternalName", "NoxPlayer"
+            VALUE "OriginalFilename", "NoxPlayer.exe"
+            VALUE "ProductName", "NoxPlayer"
             VALUE "ProductVersion", "1.0.0.0"
         END
     END

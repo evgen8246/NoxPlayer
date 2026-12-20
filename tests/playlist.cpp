@@ -1,3 +1,7 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+
 #include "media_inputs.hpp"
 #include "playlist_model.hpp"
 #include <cassert>
