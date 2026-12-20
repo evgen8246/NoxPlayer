@@ -13,6 +13,21 @@
 namespace fs = std::filesystem;
 
 std::wstring AppConfig::config_dir() {
+    const DWORD capacity = GetEnvironmentVariableW(L"NOXPLAYER_CONFIG_DIR", nullptr, 0);
+    if (capacity > 1) {
+        std::wstring configured(capacity, L'\0');
+        const DWORD length = GetEnvironmentVariableW(L"NOXPLAYER_CONFIG_DIR", configured.data(), capacity);
+        if (length > 0 && length < capacity) {
+            configured.resize(length);
+            const fs::path path(configured);
+            if (path.is_absolute()) {
+                std::error_code ec;
+                fs::create_directories(path, ec);
+                if (!ec) return configured;
+            }
+        }
+    }
+
     PWSTR raw = nullptr;
     std::wstring base;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &raw)) && raw) {

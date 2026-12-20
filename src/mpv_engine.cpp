@@ -92,8 +92,12 @@ bool MpvEngine::init(HWND video_hwnd, std::function<void()> on_wakeup) {
     shutdown();
     on_wakeup_ = std::move(on_wakeup);
 
+    init_log_file();
     mpv_ = mpv_create();
-    if (!mpv_) return false;
+    if (!mpv_) {
+        log_stream_ << "[error] mpv_create failed\n" << std::flush;
+        return false;
+    }
 
     int64_t wid = reinterpret_cast<intptr_t>(video_hwnd);
     mpv_set_option(mpv_, "wid", MPV_FORMAT_INT64, &wid);
@@ -107,13 +111,14 @@ bool MpvEngine::init(HWND video_hwnd, std::function<void()> on_wakeup) {
     const std::string wl_dir = utf16_to_utf8(AppConfig::watch_later_dir());
     mpv_set_option_string(mpv_, "watch-later-directory", wl_dir.c_str());
 
-    if (mpv_initialize(mpv_) < 0) {
+    const int result = mpv_initialize(mpv_);
+    if (result < 0) {
+        log_stream_ << "[error] mpv_initialize: " << mpv_error_string(result) << '\n' << std::flush;
         mpv_terminate_destroy(mpv_);
         mpv_ = nullptr;
         return false;
     }
 
-    init_log_file();
     mpv_request_log_messages(mpv_, "warn");
 
     mpv_observe_property(mpv_, 1, "pause", MPV_FORMAT_FLAG);
@@ -153,8 +158,15 @@ void MpvEngine::process_events() {
                 handle_log_message(log_msg);
                 break;
             }
+            case MPV_EVENT_END_FILE: {
+                const auto* end = static_cast<const mpv_event_end_file*>(ev->data);
+                if (end && end->reason == MPV_END_FILE_REASON_ERROR) {
+                    std::lock_guard lock(log_mtx_);
+                    log_stream_ << "[error] Playback failed: " << mpv_error_string(end->error) << '\n' << std::flush;
+                }
+                [[fallthrough]];
+            }
             case MPV_EVENT_START_FILE:
-            case MPV_EVENT_END_FILE:
                 state_.has_media = false;
                 state_.time_pos = 0.0;
                 state_.duration = 0.0;

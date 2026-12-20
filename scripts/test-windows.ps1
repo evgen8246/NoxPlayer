@@ -4,7 +4,10 @@ $ErrorActionPreference = 'Stop'
 $Player = (Resolve-Path $Player).Path
 $work = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 $sample = Join-Path $work 'smoke.y4m'
-$log = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'MiniPlayer/mpv.log'
+$config = Join-Path $work 'config'
+$previousConfig = $env:NOXPLAYER_CONFIG_DIR
+$env:NOXPLAYER_CONFIG_DIR = $config
+$log = Join-Path $config 'mpv.log'
 $process = $null
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
@@ -24,32 +27,28 @@ try {
     }
     finally { $stream.Dispose() }
 
-    $sessionCount = 0
-    if (Test-Path $log) {
-        $sessionCount = @(Select-String -LiteralPath $log -Pattern '=== NoxPlayer session' -SimpleMatch).Count
-    }
     $process = Start-Process -FilePath $Player -ArgumentList ('"' + $sample + '"') -PassThru
     $playing = $false
     for ($i = 0; $i -lt 60; $i++) {
         $process.Refresh()
         if ($process.HasExited) { throw "Player exited before playback with code $($process.ExitCode)." }
         if ($process.MainWindowTitle -like 'smoke.y4m*NoxPlayer' -and (Test-Path $log)) {
-            $lines = Get-Content -LiteralPath $log
-            $sessions = @($lines | Select-String -Pattern '=== NoxPlayer session' -SimpleMatch)
-            if ($sessions.Count -gt $sessionCount -and
-                ($lines | Select-Object -Skip $sessions[-1].LineNumber | Select-String -SimpleMatch '[info] Playback restarted' -Quiet)) {
+            if (Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch -Quiet) {
                 $playing = $true
                 break
             }
         }
         Start-Sleep -Milliseconds 500
     }
-    if (!$playing) { throw 'Timed out waiting for libmpv to start video playback.' }
+    if (!$playing) {
+        throw "Playback timed out. Window handle $($process.MainWindowHandle). Title '$($process.MainWindowTitle)'. Log present: $(Test-Path $log)."
+    }
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
         throw 'Player did not close cleanly.'
     }
 }
 finally {
+    $env:NOXPLAYER_CONFIG_DIR = $previousConfig
     if ($process -and !$process.HasExited) { $process.Kill(); $process.WaitForExit() }
     if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 40 }
     Remove-Item -LiteralPath $work -Recurse -Force
