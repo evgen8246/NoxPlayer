@@ -14,7 +14,7 @@
 ## Быстрая сборка (Windows x64, MSVC)
 
 1. Поместите файлы `libmpv` SDK (`client.h`, `mpv.lib`, `libmpv-2.dll`, опционально `ffmpeg.exe`) в `third_party/mpv/` согласно [`third_party/mpv/README.txt`](third_party/mpv/README.txt).
-2. Запустите `build_release.bat`.
+2. Запустите `build_release.bat`. Из командной строки разработчика MSVC x64 можно предварительно выполнить `powershell -NoProfile -File scripts/setup-libmpv.ps1`. Скрипт использует 7-Zip, проверяет SHA-256 закреплённого пакета SDK и создаёт импортную библиотеку для MSVC.
 3. Готовый бинарник и зависимости окажутся в `dist/`. Для сборки установщика откройте `installer.iss` в Inno Setup.
 
 ## Версия 4 — обновление плейлиста
@@ -34,7 +34,7 @@ g++ -std=c++20 -Isrc tests/playlist.cpp src/media_inputs.cpp src/playlist_model.
 
 ## Справочник разработчика
 
-В репозитории NoxPlayer сохранены исходники MiniPlayer v3 с обновлением плейлиста v4. Номер этапа разработки и версия установщика различаются. В [installer.iss](installer.iss) указана версия 1.0.0. Имя программы, пути к настройкам и имя исполняемого файла пока сохранены для совместимости.
+В репозитории NoxPlayer сохранены исходники MiniPlayer v3 с обновлением плейлиста v4. Номер этапа разработки и версия установщика различаются. В [installer.iss](installer.iss) указана версия 1.0.0. Программа и установщик используют имя NoxPlayer. Каталог настроек MiniPlayer сохранён для совместимости с предыдущей версией.
 
 ### Как устроен проект
 
@@ -71,8 +71,8 @@ g++ -std=c++20 -Isrc tests/playlist.cpp src/media_inputs.cpp src/playlist_model.
 1. Установите Visual Studio 2022 с компонентами разработки классических приложений на C++, Windows SDK и CMake 3.24 или новее. Используйте совместимые между собой заголовки, импортную библиотеку и DLL libmpv для x64.
 2. Проверьте наличие файлов из [инструкции SDK](third_party/mpv/README.txt). Сторонние бинарные файлы в Git не входят. Для превью добавьте ffmpeg.exe.
 3. Запустите [build_release.bat](build_release.bat) из корня проекта. Скрипт пересоздаёт каталог dist, поэтому храните там только результаты сборки.
-4. Убедитесь, что рядом с dist/MiniPlayer.exe лежат libmpv-2.dll и mpv.conf. Скрипт может завершиться с предупреждением об отсутствующей DLL. Без неё приложение не запустится.
-5. Для упаковки скомпилируйте installer.iss в Inno Setup. Ожидаемый результат — out_installer/MiniPlayer_Setup_1.0.0.exe.
+4. Убедитесь, что рядом с dist/NoxPlayer.exe лежат libmpv-2.dll и mpv.conf. Скрипт может завершиться с предупреждением об отсутствующей DLL. Без неё приложение не запустится.
+5. Для упаковки скомпилируйте installer.iss в Inno Setup. Ожидаемый результат — out_installer/NoxPlayer_Setup_1.0.0.exe.
 
 ### Настройки и диагностика
 

@@ -39,7 +39,7 @@ std::wstring AppConfig::watch_later_dir() {
 }
 
 void AppConfig::load() {
-    std::ifstream in(fs::path(config_file_path()));
+    std::ifstream in{fs::path(config_file_path())};
     if (!in.is_open()) return;
 
     std::string line;

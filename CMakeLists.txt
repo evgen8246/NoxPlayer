@@ -49,7 +49,6 @@ add_executable(NoxPlayer WIN32
     src/main_window.cpp
     resources/resource.h
     resources/NoxPlayer.rc
-    resources/app.manifest
 )
 
 target_include_directories(NoxPlayer PRIVATE
@@ -82,6 +81,7 @@ endif()
 target_link_libraries(NoxPlayer PRIVATE "${MPV_LIBRARY}")
 
 target_link_libraries(NoxPlayer PRIVATE
+    uuid
     d3d11
     dxgi
     d2d1

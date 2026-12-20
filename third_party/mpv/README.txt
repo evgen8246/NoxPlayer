@@ -7,5 +7,5 @@ third_party/mpv/
 ├── lib/
 │   └── mpv.lib             (import library для MSVC x64; можно сгенерировать из mpv.def через `lib /def:mpv.def /machine:x64 /out:mpv.lib`)
 └── bin/
-    ├── libmpv-2.dll        (обязательно — копируется рядом с MiniPlayer.exe)
+    ├── libmpv-2.dll        (обязательно — копируется рядом с NoxPlayer.exe)
     └── ffmpeg.exe          (опционально — для генерации превью-миниатюр на таймлайне)

@@ -284,10 +284,13 @@ bool OverlayWindow::ensure_device_resources() {
 
     const UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
     D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
-    if (FAILED(D3D11CreateDevice(
-            nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags,
+    auto create_device = [&](D3D_DRIVER_TYPE driver) {
+        return D3D11CreateDevice(nullptr, driver, nullptr, flags,
             levels, ARRAYSIZE(levels), D3D11_SDK_VERSION,
-            &d3d_device_, nullptr, nullptr))) {
+            d3d_device_.ReleaseAndGetAddressOf(), nullptr, nullptr);
+    };
+    if (FAILED(create_device(D3D_DRIVER_TYPE_HARDWARE)) &&
+        FAILED(create_device(D3D_DRIVER_TYPE_WARP))) {
         return false;
     }
 

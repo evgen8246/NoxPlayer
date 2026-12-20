@@ -21,6 +21,8 @@ jobs:
           call build_release.bat || exit /b 1
       - name: Test playlist
         run: ctest --test-dir build-release -C Release --output-on-failure
+      - name: Play a video and close the app
+        run: ./scripts/test-windows.ps1
       - name: Build installer
         shell: cmd
         run: '"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" installer.iss'

@@ -45,7 +45,7 @@ void MpvEngine::init_log_file() {
         SYSTEMTIME st{};
         GetLocalTime(&st);
         log_stream_ << std::format(
-            "\n=== MiniPlayer session {:04}-{:02}-{:02} {:02}:{:02}:{:02} ===\n",
+            "\n=== NoxPlayer session {:04}-{:02}-{:02} {:02}:{:02}:{:02} ===\n",
             st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond
         );
         log_stream_.flush();
@@ -83,7 +83,7 @@ void MpvEngine::handle_log_message(const mpv_event_log_message* msg) {
         st.wHour, st.wMinute, st.wSecond, st.wMilliseconds,
         level, prefix, text
     );
-    if (msg->log_level <= MPV_LOG_LEVEL_ERR) {
+    if (msg->log_level <= MPV_LOG_LEVEL_ERROR) {
         log_stream_.flush();
     }
 }
@@ -95,7 +95,7 @@ bool MpvEngine::init(HWND video_hwnd, std::function<void()> on_wakeup) {
     mpv_ = mpv_create();
     if (!mpv_) return false;
 
-    const int64_t wid = reinterpret_cast<intptr_t>(video_hwnd);
+    int64_t wid = reinterpret_cast<intptr_t>(video_hwnd);
     mpv_set_option(mpv_, "wid", MPV_FORMAT_INT64, &wid);
     mpv_set_option_string(mpv_, "config", "yes");
     mpv_set_option_string(mpv_, "osc", "no");
@@ -151,6 +151,23 @@ void MpvEngine::process_events() {
             case MPV_EVENT_LOG_MESSAGE: {
                 auto* log_msg = static_cast<mpv_event_log_message*>(ev->data);
                 handle_log_message(log_msg);
+                break;
+            }
+            case MPV_EVENT_START_FILE:
+            case MPV_EVENT_END_FILE:
+                state_.has_media = false;
+                state_.time_pos = 0.0;
+                state_.duration = 0.0;
+                state_.audio_tracks.clear();
+                state_.sub_tracks.clear();
+                state_.chapters.clear();
+                changed = true;
+                break;
+            case MPV_EVENT_PLAYBACK_RESTART: {
+                std::lock_guard lock(log_mtx_);
+                if (log_stream_.is_open()) {
+                    log_stream_ << "[info] Playback restarted\n" << std::flush;
+                }
                 break;
             }
             case MPV_EVENT_FILE_LOADED: {
