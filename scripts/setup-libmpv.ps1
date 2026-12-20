@@ -6,9 +6,9 @@ $work = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
     $archive = Join-Path $work 'sdk.7z'
-    $url = 'https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z'
+    $url = 'https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-20-ec87451370/mpv-dev-lgpl-x86_64-20261220-git-ec87451370.7z'
     Invoke-WebRequest -Uri $url -OutFile $archive
-    $expected = '9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5'
+    $expected = '6b21e1873a82c0957cb10b94226cf5854122330ade171d3bffc82da6ec5688f8'
     if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
         throw 'Unexpected checksum for the libmpv SDK.'
     }

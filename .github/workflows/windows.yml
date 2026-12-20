@@ -26,10 +26,23 @@ jobs:
       - name: Build installer
         shell: cmd
         run: '"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" installer.iss'
+      - name: Smoke-test the installer
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'NoxPlayer installation'
+          $installer = Get-Item out_installer/NoxPlayer_Setup_*.exe
+          $setup = Start-Process $installer.FullName -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + $dest + '"') -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Setup failed with code $($setup.ExitCode)" }
+          ./scripts/test-windows.ps1 (Join-Path $dest 'NoxPlayer.exe')
+          $uninstall = Start-Process (Join-Path $dest 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $dest 'NoxPlayer.exe'))) { throw 'Uninstall failed' }
+      - name: Package verified outputs
+        run: |
+          Compress-Archive -Path dist/* -DestinationPath out_installer/NoxPlayer-portable-win-x64.zip
+          Get-ChildItem out_installer -File | ForEach-Object {
+            '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
+          } | Set-Content -Encoding ascii out_installer/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: NoxPlayer-windows-x64
-          path: |
-            dist/
-            out_installer/NoxPlayer_Setup_*.exe
+          path: out_installer/
           if-no-files-found: error

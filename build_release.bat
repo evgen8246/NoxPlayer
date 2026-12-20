@@ -16,20 +16,20 @@ if errorlevel 1 (
     exit /b 1
 )
 
-if exist "%DIST_DIR%" rmdir /s /q "%DIST_DIR%"
-mkdir "%DIST_DIR%"
-
-copy /y "%BUILD_DIR%\Release\NoxPlayer.exe" "%DIST_DIR%\" >nul
-copy /y "mpv.conf" "%DIST_DIR%\" >nul
-
-if exist "third_party\mpv\bin\libmpv-2.dll" (
-    copy /y "third_party\mpv\bin\libmpv-2.dll" "%DIST_DIR%\" >nul
-) else (
-    echo [WARN] third_party\mpv\bin\libmpv-2.dll not found!
+if exist "%DIST_DIR%" (
+    rmdir /s /q "%DIST_DIR%" || exit /b 1
 )
+mkdir "%DIST_DIR%" || exit /b 1
+
+copy /y "%BUILD_DIR%\Release\NoxPlayer.exe" "%DIST_DIR%\" >nul || exit /b 1
+copy /y "mpv.conf" "%DIST_DIR%\" >nul || exit /b 1
+copy /y "third_party\THIRD_PARTY.md" "%DIST_DIR%\" >nul || exit /b 1
+copy /y "third_party\LICENSE.LGPL" "%DIST_DIR%\" >nul || exit /b 1
+copy /y "third_party\MPV-COPYRIGHT" "%DIST_DIR%\" >nul || exit /b 1
+copy /y "third_party\mpv\bin\libmpv-2.dll" "%DIST_DIR%\" >nul || exit /b 1
 
 if exist "third_party\mpv\bin\ffmpeg.exe" (
-    copy /y "third_party\mpv\bin\ffmpeg.exe" "%DIST_DIR%\" >nul
+    copy /y "third_party\mpv\bin\ffmpeg.exe" "%DIST_DIR%\" >nul || exit /b 1
 )
 
 echo.

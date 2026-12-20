@@ -24,13 +24,20 @@ try {
     }
     finally { $stream.Dispose() }
 
+    $sessionCount = 0
+    if (Test-Path $log) {
+        $sessionCount = @(Select-String -LiteralPath $log -Pattern '=== NoxPlayer session' -SimpleMatch).Count
+    }
     $process = Start-Process -FilePath $Player -ArgumentList ('"' + $sample + '"') -PassThru
     $playing = $false
     for ($i = 0; $i -lt 60; $i++) {
         $process.Refresh()
         if ($process.HasExited) { throw "Player exited before playback with code $($process.ExitCode)." }
         if ($process.MainWindowTitle -like 'smoke.y4m*NoxPlayer' -and (Test-Path $log)) {
-            if (Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch -Quiet) {
+            $lines = Get-Content -LiteralPath $log
+            $sessions = @($lines | Select-String -Pattern '=== NoxPlayer session' -SimpleMatch)
+            if ($sessions.Count -gt $sessionCount -and
+                ($lines | Select-Object -Skip $sessions[-1].LineNumber | Select-String -SimpleMatch '[info] Playback restarted' -Quiet)) {
                 $playing = $true
                 break
             }

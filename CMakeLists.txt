@@ -65,6 +65,7 @@ target_compile_definitions(NoxPlayer PRIVATE
 )
 
 if (MSVC)
+    set_property(TARGET NoxPlayer PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     target_compile_options(NoxPlayer PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8;/EHsc>)
     target_link_options(NoxPlayer PRIVATE "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/resources/app.manifest")
 endif()

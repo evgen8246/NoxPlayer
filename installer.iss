@@ -26,6 +26,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "dist\NoxPlayer.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\libmpv-2.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\THIRD_PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\LICENSE.LGPL"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\MPV-COPYRIGHT"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\mpv.conf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
