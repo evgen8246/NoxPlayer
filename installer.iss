@@ -1,0 +1,37 @@
+#define MyAppName "MiniPlayer"
+#define MyAppVersion "1.0.0"
+#define MyAppExeName "MiniPlayer.exe"
+
+[Setup]
+AppId={{8F6A2C9D-4A9E-4B1E-9B0A-45D1C8E7A201}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+DefaultDirName={autopf}\{#MyAppName}
+DefaultGroupName={#MyAppName}
+OutputDir=out_installer
+OutputBaseFilename=MiniPlayer_Setup_{#MyAppVersion}
+Compression=lzma2/ultra64
+SolidCompression=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+WizardStyle=modern
+SetupIconFile=resources\app.ico
+
+[Languages]
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "dist\MiniPlayer.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\libmpv-2.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\mpv.conf"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+
+[Icons]
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

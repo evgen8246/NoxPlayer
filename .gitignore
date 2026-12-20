@@ -1,0 +1,30 @@
+# Build outputs
+build/
+build-*/
+out/
+dist/
+out_installer/
+
+# Visual Studio / CMake / IDE
+.vs/
+.vscode/
+.idea/
+CMakeUserPresets.json
+*.user
+*.suo
+*.sln
+*.vcxproj*
+*.filters
+*.log
+
+# Third-party binaries (keep directory structure and README)
+third_party/mpv/bin/*.dll
+third_party/mpv/bin/*.exe
+third_party/mpv/lib/*.lib
+third_party/mpv/lib/*.a
+third_party/mpv/include/mpv/*.h
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store

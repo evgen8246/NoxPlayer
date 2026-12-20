@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Видеоплеер</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:default}
+.glass{position:relative;border:1px solid rgba(255,255,255,.28);box-shadow:0 14px 36px rgba(0,0,0,.3),0 2px 8px rgba(0,0,0,.22)}
+.chip{position:relative}
+button.ic{background:none;border:0;display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:26px;padding:0}
+button.ic:hover{background:rgba(255,255,255,.14)}
+button.wc{background:none;border:0;display:flex;align-items:center;justify-content:center;width:30px;height:22px;padding:0;border-radius:11px}
+button.wc:hover{background:rgba(255,255,255,.2)}
+button.row{display:flex;align-items:center;width:100%;height:34px;padding:0 10px;border:0;border-radius:12px;background:none;color:#fff;font-size:14px;text-align:left}
+button.row:hover{background:rgba(255,255,255,.14)}
+input.seek{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:3px;background:linear-gradient(to right,#fff 0,#fff 35%,rgba(255,255,255,.3) 35%);outline:none;margin:0;transition:height .2s}
+input.seek::-webkit-slider-thumb{-webkit-appearance:none;width:17px;height:17px;border-radius:50%;background:#f5f5fa;transition:width .24s,height .24s,border-radius .24s}
+input.seek:active{height:8px}
+input.seek:active::-webkit-slider-thumb{width:40px;height:26px;border-radius:13px;background:rgba(255,255,255,.6)}
+.on{background:rgba(255,255,255,.26)!important}
+html,body{height:100%}body{background:#0b0b0f;display:grid;place-items:center;min-height:100vh}.menu{transition:opacity .25s ease,transform .45s cubic-bezier(.2,.95,.3,1.15)}.shut{opacity:0;transform:scale(.45) translateY(18px);pointer-events:none}
+</style>
+</head>
+<body>
+<div id="player" style="position:relative;width:1280px;height:720px;box-sizing:border-box;overflow:hidden;border-radius:26px;background:#000;color:#fff;font-family:Inter,'Segoe UI Variable','Segoe UI',sans-serif;border:1px solid rgba(255,255,255,.14)">
+<div style="position:absolute;top:0;left:0;right:0;height:28px;display:flex;align-items:center;background:rgba(0,0,0,.32)">
+<div style="padding:0 12px;font-size:12px;font-weight:500;color:rgba(255,255,255,.9)">Рассвет в горах.mp4</div>
+</div>
+<div class="glass" style="position:absolute;top:3px;right:8px;height:22px;box-sizing:border-box;display:flex;border-radius:11px;background:rgba(20,20,28,.30)">
+<button class="wc" aria-label="Свернуть">—</button>
+<button class="wc" aria-label="Развернуть">□</button>
+<button class="wc" aria-label="Закрыть">×</button>
+</div>
+<div class="glass" style="position:absolute;left:160px;bottom:28px;width:64px;height:64px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:32px;background:rgba(20,20,28,.30)"><button id="pl" class="ic" aria-label="Пауза">⏸</button></div>
+<div class="glass" style="position:absolute;left:236px;bottom:28px;width:614px;height:64px;box-sizing:border-box;padding:0 22px;display:flex;align-items:center;gap:10px;border-radius:32px;background:rgba(20,20,28,.30)"><div id="tE" style="width:40px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums">0:42</div><div style="flex:1;display:flex;align-items:center;height:52px;padding:0 4px"><input id="sk" class="seek" type="range" min="0" max="100" value="35"></div><div id="tR" style="width:46px;font-size:13px;font-variant-numeric:tabular-nums">−1:18</div></div>
+<div class="glass" style="position:absolute;left:862px;bottom:28px;width:258px;height:64px;box-sizing:border-box;padding:0 8px;display:flex;align-items:center;justify-content:center;gap:4px;border-radius:32px;background:rgba(20,20,28,.30)"><button id="spBtn" class="chip on" style="height:38px;min-width:70px;padding:0 16px;border:0;border-radius:19px;background:rgba(255,255,255,.14);color:#fff;font-size:14px;font-weight:600">1,25×</button><button id="avBtn" class="ic">CC</button><button class="ic">🔊</button><button class="ic">⛶</button></div>
+</div>
+</body>
+</html>

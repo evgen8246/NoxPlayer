@@ -1,0 +1,75 @@
+#include "app_config.hpp"
+
+#include <shlobj.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <sstream>
+
+#include "win_util.hpp"
+
+namespace fs = std::filesystem;
+
+std::wstring AppConfig::config_dir() {
+    PWSTR raw = nullptr;
+    std::wstring base;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &raw)) && raw) {
+        base = raw;
+        CoTaskMemFree(raw);
+    } else {
+        base = L".";
+    }
+    const fs::path dir = fs::path(base) / L"MiniPlayer";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    return dir.wstring();
+}
+
+std::wstring AppConfig::config_file_path() {
+    return (fs::path(config_dir()) / L"player.ini").wstring();
+}
+
+std::wstring AppConfig::watch_later_dir() {
+    const fs::path dir = fs::path(config_dir()) / L"watch_later";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    return dir.wstring();
+}
+
+void AppConfig::load() {
+    std::ifstream in(fs::path(config_file_path()));
+    if (!in.is_open()) return;
+
+    std::string line;
+    while (std::getline(in, line)) {
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = line.substr(0, eq);
+        const std::string val = line.substr(eq + 1);
+        try {
+            if (key == "win_x") win_x = std::stoi(val);
+            else if (key == "win_y") win_y = std::stoi(val);
+            else if (key == "win_w") win_w = std::clamp(std::stoi(val), 480, 7680);
+            else if (key == "win_h") win_h = std::clamp(std::stoi(val), 320, 4320);
+            else if (key == "maximized") maximized = (val == "1" || val == "true");
+            else if (key == "volume") volume = std::clamp(std::stod(val), 0.0, 150.0);
+            else if (key == "speed") speed = clamp_playback_speed(std::stod(val));
+        } catch (...) {
+        }
+    }
+}
+
+void AppConfig::save() const {
+    std::ofstream out(fs::path(config_file_path()), std::ios::trunc);
+    if (!out.is_open()) return;
+
+    out << std::format("win_x={}\n", win_x);
+    out << std::format("win_y={}\n", win_y);
+    out << std::format("win_w={}\n", win_w);
+    out << std::format("win_h={}\n", win_h);
+    out << std::format("maximized={}\n", maximized ? 1 : 0);
+    out << std::format("volume={:.1f}\n", volume);
+    out << std::format("speed={:.2f}\n", clamp_playback_speed(speed));
+}

@@ -1,0 +1,239 @@
+#pragma once
+
+#include <windows.h>
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <d2d1_1.h>
+#include <dcomp.h>
+#include <dwrite.h>
+#include <wrl/client.h>
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "mpv_engine.hpp"
+
+enum class ActivePopupMenu : uint8_t {
+    None = 0,
+    Speed,
+    AudioSubtitles
+};
+
+struct PopupRowHit {
+    ActivePopupMenu menu = ActivePopupMenu::None;
+    int group = -1; // 0 = speed, 1 = audio, 2 = subtitles, 3 = add_sub_file
+    int index = -1;
+    int64_t track_id = 0;
+    D2D1_RECT_F rect{};
+};
+
+struct OverlayState {
+    bool paused = true;
+    bool muted = false;
+    bool fullscreen = false;
+    bool maximized = false;
+    double time_pos = 0.0;
+    double duration = 0.0;
+    double position_frac = 0.0;
+    double volume = 100.0;
+    double speed = 1.0;
+    std::wstring title;
+    std::vector<TrackInfo> audio_tracks;
+    std::vector<TrackInfo> sub_tracks;
+    std::vector<ChapterInfo> chapters;
+    std::vector<std::wstring> playlist_titles;
+    int playlist_current_index = -1;
+};
+
+class OverlayWindow {
+public:
+    OverlayWindow() = default;
+    ~OverlayWindow();
+
+    OverlayWindow(const OverlayWindow&) = delete;
+    OverlayWindow& operator=(const OverlayWindow&) = delete;
+
+    bool create(HINSTANCE hInstance, HWND owner_hwnd);
+    void destroy();
+    void sync_bounds_to_owner();
+    void set_dpi(float dpi);
+
+    void update_state(const OverlayState& st);
+    void set_hud_visible(bool visible);
+    bool is_hud_visible() const { return hud_visible_; }
+    bool is_cursor_over_controls() const;
+    bool has_open_popup() const { return active_popup_ != ActivePopupMenu::None || playlist_open_; }
+
+    void set_playlist_open(bool open);
+    void toggle_playlist();
+    bool is_playlist_open() const { return playlist_open_; }
+
+    void show_osd(const std::wstring& text, UINT duration_ms = 1200);
+    void set_preview_thumbnail(double seconds, int width, int height,
+                               const uint8_t* bgra, size_t size,
+                               bool redraw = true);
+    void clear_preview_thumbnail();
+    void invalidate_visual_cache();
+    void finish_scrubbing(bool release_capture);
+    void cancel_drag();
+    void render();
+
+    HWND hwnd() const { return hwnd_; }
+
+    std::function<void()> on_toggle_play;
+    std::function<void(double frac, bool commit)> on_seek_fraction;
+    std::function<void(double seconds)> on_request_thumbnail;
+    std::function<void(double speed)> on_select_speed;
+    std::function<void(int64_t id)> on_select_audio;
+    std::function<void(int64_t id)> on_select_sub;
+    std::function<void()> on_add_sub_file;
+    std::function<void()> on_toggle_mute;
+    std::function<void()> on_toggle_fullscreen;
+    std::function<void()> on_minimize;
+    std::function<void()> on_maximize_restore;
+    std::function<void()> on_close;
+    std::function<void(size_t index)> on_select_playlist_item;
+    std::function<void()> on_add_playlist_files;
+    std::function<void()> on_clear_playlist;
+    std::function<void()> on_user_activity;
+    std::function<void(POINT screen_pt)> on_context_menu;
+
+private:
+    static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+    LRESULT handle_message(UINT msg, WPARAM wp, LPARAM lp);
+
+    bool ensure_device_resources();
+    void release_device_resources();
+    void ensure_glass_brushes();
+    void release_glass_brushes();
+    void resize_swap_chain(UINT width, UINT height);
+
+    void set_popup_menu(ActivePopupMenu menu);
+    void step_popup_animation();
+    void stop_popup_timer();
+
+    void layout_hud_geometry(float dip_w, float dip_h);
+    void draw_top_bar(float dip_w);
+    void draw_glass_surface(const D2D1_RECT_F& rect, float radius, bool is_menu, float alpha);
+    void draw_play_capsule();
+    void draw_scrubber_capsule();
+    void draw_controls_capsule();
+    void draw_timeline_tooltip(float dip_w);
+    void draw_popup_menus(float dip_w, float dip_h);
+    void draw_playlist_drawer(float dip_w, float dip_h);
+    void draw_osd(float dip_w);
+
+    double fraction_from_x(float dip_x) const;
+    std::wstring chapter_title_at(double seconds) const;
+
+    static constexpr UINT_PTR kTimerPopupAnim   = 41;
+    static constexpr UINT_PTR kTimerOsdHide     = 42;
+    static constexpr UINT     kPopupAnimMs      = 16;
+
+    static constexpr float kCapsuleHeight       = 64.0f;
+    static constexpr float kCapsuleRadius       = 32.0f;
+    static constexpr float kCapsuleGap          = 12.0f;
+    static constexpr float kBottomMargin        = 28.0f;
+    static constexpr float kSpeedMenuWidth      = 184.0f;
+    static constexpr float kSpeedMenuHeight     = 244.0f;
+    static constexpr float kAvMenuWidth         = 232.0f;
+    static constexpr float kAvMenuHeight        = 318.0f;
+    static constexpr float kMenuBottomOffset    = 104.0f;
+    static constexpr float kMenuRadius          = 24.0f;
+    static constexpr float kPlaylistWidth       = 300.0f;
+
+    HWND hwnd_ = nullptr;
+    HWND owner_hwnd_ = nullptr;
+    float dpi_ = 96.0f;
+    UINT pixel_w_ = 1;
+    UINT pixel_h_ = 1;
+    bool window_shown_ = false;
+    bool hud_visible_ = true;
+    float hud_alpha_ = 1.0f;
+
+    OverlayState state_{};
+
+    bool scrubbing_ = false;
+    bool progress_hovered_ = false;
+    double scrub_fraction_ = 0.0;
+    double hover_fraction_ = 0.0;
+    float hover_x_dip_ = 0.0f;
+    bool tracking_mouse_ = false;
+    D2D1_POINT_2F cursor_dip_{-1000.0f, -1000.0f};
+
+    ActivePopupMenu active_popup_       = ActivePopupMenu::None;
+    ActivePopupMenu target_popup_       = ActivePopupMenu::None;
+    float           popup_anim_progress_= 0.0f;
+    int             hovered_popup_row_  = -1;
+    bool            popup_timer_active_ = false;
+    float           speed_chip_width_   = 70.0f;
+    float           scrub_thumb_expand_ = 0.0f;
+
+    // Боковая панель плейлиста
+    bool  playlist_open_          = false;
+    float playlist_anim_progress_ = 0.0f;
+    float playlist_scroll_y_      = 0.0f;
+    int   hovered_playlist_row_   = -1;
+
+    std::wstring osd_text_;
+    bool osd_visible_ = false;
+
+    D2D1_RECT_F play_capsule_rect_{};
+    D2D1_RECT_F scrub_capsule_rect_{};
+    D2D1_RECT_F ctl_capsule_rect_{};
+    D2D1_RECT_F track_rect_{};
+    D2D1_RECT_F thumb_rect_{};
+    D2D1_RECT_F top_bar_rect_{};
+    D2D1_RECT_F top_controls_rect_{};
+    D2D1_RECT_F playlist_btn_rect_{};
+    D2D1_RECT_F win_btn_rects_[3]{};
+    D2D1_RECT_F speed_chip_rect_{};
+    D2D1_RECT_F av_btn_rect_{};
+    D2D1_RECT_F vol_btn_rect_{};
+    D2D1_RECT_F fs_btn_rect_{};
+    D2D1_RECT_F popup_rect_{};
+    D2D1_RECT_F playlist_panel_rect_{};
+    D2D1_RECT_F playlist_add_btn_rect_{};
+    D2D1_RECT_F playlist_clear_btn_rect_{};
+    std::vector<PopupRowHit> popup_rows_;
+    std::vector<D2D1_RECT_F> playlist_row_rects_;
+
+    // GPU / D2D / DirectComposition / DirectWrite
+    Microsoft::WRL::ComPtr<ID3D11Device> d3d_device_;
+    Microsoft::WRL::ComPtr<IDXGIDevice> dxgi_device_;
+    Microsoft::WRL::ComPtr<IDXGISwapChain1> swap_chain_;
+    Microsoft::WRL::ComPtr<ID2D1Factory1> d2d_factory_;
+    Microsoft::WRL::ComPtr<ID2D1Device> d2d_device_;
+    Microsoft::WRL::ComPtr<ID2D1DeviceContext> d2d_context_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> target_bitmap_;
+    Microsoft::WRL::ComPtr<IDCompositionDevice> dcomp_device_;
+    Microsoft::WRL::ComPtr<IDCompositionTarget> dcomp_target_;
+    Microsoft::WRL::ComPtr<IDCompositionVisual> dcomp_visual_;
+    Microsoft::WRL::ComPtr<IDWriteFactory> dwrite_factory_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> text_format_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> title_format_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> badge_format_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> osd_format_;
+
+    // Кэшированные плоские кисти стекла (БЕЗ диагональных бликов и БЕЗ градиентного ободка)
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_capsule_base_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_menu_base_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_chip_active_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_hover_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_divider_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_rim_brush_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> track_bg_brush_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> track_fg_brush_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> thumb_fill_brush_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> text_white_brush_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> text_muted_brush_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> top_shade_brush_;
+
+    // Кэш миниатюры таймлайна и иконки
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> preview_bitmap_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> app_icon_bitmap_;
+    double preview_seconds_ = -1.0;
+    float preview_aspect_ = 16.0f / 9.0f;
+};

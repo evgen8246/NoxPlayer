@@ -1,0 +1,380 @@
+#include "mpv_engine.hpp"
+
+#include <mpv/client.h>
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <format>
+#include <string_view>
+
+#include "app_config.hpp"
+#include "win_util.hpp"
+
+namespace fs = std::filesystem;
+
+MpvEngine::~MpvEngine() {
+    shutdown();
+}
+
+void MpvEngine::wakeup_trampoline(void* ctx) {
+    auto* self = static_cast<MpvEngine*>(ctx);
+    if (self && self->on_wakeup_) {
+        self->on_wakeup_();
+    }
+}
+
+void MpvEngine::init_log_file() {
+    std::lock_guard lock(log_mtx_);
+    if (log_stream_.is_open()) return;
+
+    const fs::path path = fs::path(AppConfig::config_dir()) / L"mpv.log";
+    log_path_ = path.wstring();
+
+    std::error_code ec;
+    if (fs::exists(path, ec) && fs::file_size(path, ec) > 2 * 1024 * 1024) {
+        const fs::path backup = fs::path(AppConfig::config_dir()) / L"mpv.log.old";
+        fs::remove(backup, ec);
+        if (!ec) {
+            fs::rename(path, backup, ec);
+        }
+    }
+
+    log_stream_.open(path, std::ios::binary | std::ios::app);
+    if (log_stream_.is_open()) {
+        SYSTEMTIME st{};
+        GetLocalTime(&st);
+        log_stream_ << std::format(
+            "\n=== MiniPlayer session {:04}-{:02}-{:02} {:02}:{:02}:{:02} ===\n",
+            st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond
+        );
+        log_stream_.flush();
+    }
+}
+
+void MpvEngine::close_log_file() {
+    std::lock_guard lock(log_mtx_);
+    if (log_stream_.is_open()) {
+        log_stream_.flush();
+        log_stream_.close();
+    }
+}
+
+void MpvEngine::handle_log_message(const mpv_event_log_message* msg) {
+    if (!msg || !msg->text || msg->log_level < MPV_LOG_LEVEL_WARN) return;
+
+    std::string_view text(msg->text);
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) {
+        text.remove_suffix(1);
+    }
+    if (text.empty()) return;
+
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+
+    const char* prefix = msg->prefix ? msg->prefix : "mpv";
+    const char* level = msg->level ? msg->level : "warn";
+
+    std::lock_guard lock(log_mtx_);
+    if (!log_stream_.is_open()) return;
+
+    log_stream_ << std::format(
+        "[{:02}:{:02}:{:02}.{:03}] [{}] [{}] {}\n",
+        st.wHour, st.wMinute, st.wSecond, st.wMilliseconds,
+        level, prefix, text
+    );
+    if (msg->log_level <= MPV_LOG_LEVEL_ERR) {
+        log_stream_.flush();
+    }
+}
+
+bool MpvEngine::init(HWND video_hwnd, std::function<void()> on_wakeup) {
+    shutdown();
+    on_wakeup_ = std::move(on_wakeup);
+
+    mpv_ = mpv_create();
+    if (!mpv_) return false;
+
+    const int64_t wid = reinterpret_cast<intptr_t>(video_hwnd);
+    mpv_set_option(mpv_, "wid", MPV_FORMAT_INT64, &wid);
+    mpv_set_option_string(mpv_, "config", "yes");
+    mpv_set_option_string(mpv_, "osc", "no");
+    mpv_set_option_string(mpv_, "osd-bar", "no");
+    mpv_set_option_string(mpv_, "input-default-bindings", "no");
+    mpv_set_option_string(mpv_, "input-vo-keyboard", "no");
+    mpv_set_option_string(mpv_, "keep-open", "yes");
+
+    const std::string wl_dir = utf16_to_utf8(AppConfig::watch_later_dir());
+    mpv_set_option_string(mpv_, "watch-later-directory", wl_dir.c_str());
+
+    if (mpv_initialize(mpv_) < 0) {
+        mpv_terminate_destroy(mpv_);
+        mpv_ = nullptr;
+        return false;
+    }
+
+    init_log_file();
+    mpv_request_log_messages(mpv_, "warn");
+
+    mpv_observe_property(mpv_, 1, "pause", MPV_FORMAT_FLAG);
+    mpv_observe_property(mpv_, 2, "time-pos", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(mpv_, 3, "duration", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(mpv_, 4, "volume", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(mpv_, 5, "mute", MPV_FORMAT_FLAG);
+    mpv_observe_property(mpv_, 6, "speed", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(mpv_, 7, "video-zoom", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(mpv_, 8, "media-title", MPV_FORMAT_STRING);
+
+    mpv_set_wakeup_callback(mpv_, &MpvEngine::wakeup_trampoline, this);
+    return true;
+}
+
+void MpvEngine::shutdown() {
+    if (mpv_) {
+        mpv_set_wakeup_callback(mpv_, nullptr, nullptr);
+        mpv_terminate_destroy(mpv_);
+        mpv_ = nullptr;
+    }
+    close_log_file();
+}
+
+void MpvEngine::process_events() {
+    if (!mpv_) return;
+
+    bool changed = false;
+    while (mpv_) {
+        mpv_event* ev = mpv_wait_event(mpv_, 0.0);
+        if (!ev || ev->event_id == MPV_EVENT_NONE) break;
+
+        switch (ev->event_id) {
+            case MPV_EVENT_LOG_MESSAGE: {
+                auto* log_msg = static_cast<mpv_event_log_message*>(ev->data);
+                handle_log_message(log_msg);
+                break;
+            }
+            case MPV_EVENT_FILE_LOADED: {
+                state_.has_media = true;
+                refresh_tracks();
+                refresh_chapters();
+                changed = true;
+                break;
+            }
+            case MPV_EVENT_TRACKS_CHANGED: {
+                refresh_tracks();
+                changed = true;
+                break;
+            }
+            case MPV_EVENT_PROPERTY_CHANGE: {
+                auto* prop = static_cast<mpv_event_property*>(ev->data);
+                if (!prop || !prop->data) break;
+                switch (ev->reply_userdata) {
+                    case 1: state_.paused = (*static_cast<int*>(prop->data) != 0); changed = true; break;
+                    case 2: state_.time_pos = *static_cast<double*>(prop->data); changed = true; break;
+                    case 3: state_.duration = *static_cast<double*>(prop->data); changed = true; break;
+                    case 4: state_.volume = *static_cast<double*>(prop->data); changed = true; break;
+                    case 5: state_.muted = (*static_cast<int*>(prop->data) != 0); changed = true; break;
+                    case 6: state_.speed = clamp_playback_speed(*static_cast<double*>(prop->data)); changed = true; break;
+                    case 7: state_.zoom = *static_cast<double*>(prop->data); changed = true; break;
+                    case 8: {
+                        const char* s = *static_cast<const char**>(prop->data);
+                        if (s) state_.media_title = utf8_to_utf16(s);
+                        changed = true;
+                        break;
+                    }
+                    default: break;
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    if (changed && on_state_changed) {
+        on_state_changed();
+    }
+}
+
+void MpvEngine::load_file(std::wstring_view path) {
+    if (!mpv_ || path.empty()) return;
+    state_.current_path.assign(path);
+    state_.media_title = fs::path(path).filename().wstring();
+
+    const std::string utf8 = utf16_to_utf8(path);
+    const char* cmd[] = {"loadfile", utf8.c_str(), "replace", nullptr};
+    mpv_command_async(mpv_, 0, cmd);
+}
+
+void MpvEngine::toggle_pause() {
+    set_pause(!state_.paused);
+}
+
+void MpvEngine::set_pause(bool paused) {
+    if (!mpv_) return;
+    int flag = paused ? 1 : 0;
+    mpv_set_property_async(mpv_, 0, "pause", MPV_FORMAT_FLAG, &flag);
+}
+
+void MpvEngine::seek_relative(double delta_sec) {
+    if (!mpv_) return;
+    const std::string val = std::format("{:.2f}", delta_sec);
+    const char* cmd[] = {"seek", val.c_str(), "relative", nullptr};
+    mpv_command_async(mpv_, 0, cmd);
+}
+
+void MpvEngine::seek_absolute(double sec) {
+    if (!mpv_) return;
+    const std::string val = std::format("{:.3f}", std::max(0.0, sec));
+    const char* cmd[] = {"seek", val.c_str(), "absolute", nullptr};
+    mpv_command_async(mpv_, 0, cmd);
+}
+
+void MpvEngine::seek_fraction(double frac) {
+    if (state_.duration <= 0.0) return;
+    seek_absolute(std::clamp(frac, 0.0, 1.0) * state_.duration);
+}
+
+void MpvEngine::step_chapter(int delta) {
+    if (!mpv_) return;
+    const std::string val = std::to_string(delta);
+    const char* cmd[] = {"add", "chapter", val.c_str(), nullptr};
+    mpv_command_async(mpv_, 0, cmd);
+}
+
+void MpvEngine::set_volume(double vol) {
+    if (!mpv_) return;
+    double v = std::clamp(vol, 0.0, 150.0);
+    mpv_set_property_async(mpv_, 0, "volume", MPV_FORMAT_DOUBLE, &v);
+}
+
+void MpvEngine::adjust_volume(double delta) {
+    set_volume(state_.volume + delta);
+}
+
+void MpvEngine::toggle_mute() {
+    if (!mpv_) return;
+    int flag = state_.muted ? 0 : 1;
+    mpv_set_property_async(mpv_, 0, "mute", MPV_FORMAT_FLAG, &flag);
+}
+
+void MpvEngine::set_speed(double speed) {
+    if (!mpv_) return;
+    double s = clamp_playback_speed(speed);
+    mpv_set_property_async(mpv_, 0, "speed", MPV_FORMAT_DOUBLE, &s);
+}
+
+void MpvEngine::set_zoom(double zoom) {
+    if (!mpv_) return;
+    double z = std::clamp(zoom, -1.0, 2.0);
+    mpv_set_property_async(mpv_, 0, "video-zoom", MPV_FORMAT_DOUBLE, &z);
+}
+
+void MpvEngine::adjust_zoom(double delta) {
+    set_zoom(state_.zoom + delta);
+}
+
+void MpvEngine::select_audio_track(int64_t id) {
+    if (!mpv_) return;
+    mpv_set_property_async(mpv_, 0, "aid", MPV_FORMAT_INT64, &id);
+}
+
+void MpvEngine::select_sub_track(int64_t id) {
+    if (!mpv_) return;
+    if (id <= 0) {
+        mpv_set_property_string(mpv_, "sid", "no");
+    } else {
+        mpv_set_property_async(mpv_, 0, "sid", MPV_FORMAT_INT64, &id);
+    }
+}
+
+void MpvEngine::add_external_sub(std::wstring_view path) {
+    if (!mpv_ || path.empty()) return;
+    const std::string utf8 = utf16_to_utf8(path);
+    const char* cmd[] = {"sub-add", utf8.c_str(), "select", nullptr};
+    mpv_command_async(mpv_, 0, cmd);
+}
+
+void MpvEngine::write_watch_later() {
+    if (!mpv_ || !state_.has_media) return;
+    const char* cmd[] = {"write-watch-later-config", nullptr};
+    mpv_command(mpv_, cmd);
+}
+
+void MpvEngine::refresh_tracks() {
+    state_.audio_tracks.clear();
+    state_.sub_tracks.clear();
+    if (!mpv_) return;
+
+    mpv_node list{};
+    if (mpv_get_property(mpv_, "track-list", MPV_FORMAT_NODE, &list) < 0) return;
+
+    if (list.format == MPV_FORMAT_NODE_ARRAY && list.u.list) {
+        for (int i = 0; i < list.u.list->num; ++i) {
+            const mpv_node& item = list.u.list->values[i];
+            if (item.format != MPV_FORMAT_NODE_MAP || !item.u.list) continue;
+
+            TrackInfo t;
+            int64_t ch_count = 0;
+            for (int j = 0; j < item.u.list->num; ++j) {
+                const char* key = item.u.list->keys[j];
+                const mpv_node& val = item.u.list->values[j];
+                if (!key) continue;
+
+                if (strcmp(key, "id") == 0 && val.format == MPV_FORMAT_INT64) {
+                    t.id = val.u.int64;
+                } else if (strcmp(key, "type") == 0 && val.format == MPV_FORMAT_STRING && val.u.string) {
+                    t.type = utf8_to_utf16(val.u.string);
+                } else if (strcmp(key, "title") == 0 && val.format == MPV_FORMAT_STRING && val.u.string) {
+                    t.title = utf8_to_utf16(val.u.string);
+                } else if (strcmp(key, "lang") == 0 && val.format == MPV_FORMAT_STRING && val.u.string) {
+                    t.lang = utf8_to_utf16(val.u.string);
+                } else if (strcmp(key, "selected") == 0 && val.format == MPV_FORMAT_FLAG) {
+                    t.selected = (val.u.flag != 0);
+                } else if (strcmp(key, "demux-channel-count") == 0 && val.format == MPV_FORMAT_INT64) {
+                    ch_count = val.u.int64;
+                }
+            }
+
+            if (ch_count == 2) t.channels = L"Стерео";
+            else if (ch_count == 6) t.channels = L"5.1";
+            else if (ch_count == 8) t.channels = L"7.1";
+            else if (ch_count == 1) t.channels = L"Моно";
+
+            if (t.title.empty()) {
+                t.title = !t.lang.empty() ? t.lang : std::format(L"Дорожка {}", t.id);
+            }
+
+            if (t.type == L"audio") state_.audio_tracks.push_back(std::move(t));
+            else if (t.type == L"sub") state_.sub_tracks.push_back(std::move(t));
+        }
+    }
+    mpv_free_node_contents(&list);
+}
+
+void MpvEngine::refresh_chapters() {
+    state_.chapters.clear();
+    if (!mpv_) return;
+
+    mpv_node list{};
+    if (mpv_get_property(mpv_, "chapter-list", MPV_FORMAT_NODE, &list) < 0) return;
+
+    if (list.format == MPV_FORMAT_NODE_ARRAY && list.u.list) {
+        for (int i = 0; i < list.u.list->num; ++i) {
+            const mpv_node& item = list.u.list->values[i];
+            if (item.format != MPV_FORMAT_NODE_MAP || !item.u.list) continue;
+            ChapterInfo ch;
+            for (int j = 0; j < item.u.list->num; ++j) {
+                const char* key = item.u.list->keys[j];
+                const mpv_node& val = item.u.list->values[j];
+                if (!key) continue;
+                if (strcmp(key, "time") == 0 && val.format == MPV_FORMAT_DOUBLE) {
+                    ch.time = val.u.double_;
+                } else if (strcmp(key, "title") == 0 && val.format == MPV_FORMAT_STRING && val.u.string) {
+                    ch.title = utf8_to_utf16(val.u.string);
+                }
+            }
+            state_.chapters.push_back(std::move(ch));
+        }
+    }
+    mpv_free_node_contents(&list);
+}
