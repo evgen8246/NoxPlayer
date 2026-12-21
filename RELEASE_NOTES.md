@@ -12,4 +12,6 @@ NoxPlayer 1.2.0 для Windows x64.
 
 В комплект входят libmpv и FFmpeg в LGPL-сборках и Vulkan Loader. Подробности находятся в THIRD_PARTY.md. Исполняемые файлы без подписи Authenticode.
 
+Проверки выпуска прошли на Windows Server 2022 и 2025. Обновление с 1.1.0 проверено на Server 2022. [Протокол проверок](https://github.com/evgen8246/NoxPlayer/actions/runs/50779323031)
+
 [Руководство по NoxPlayer](https://github.com/evgen8246/NoxPlayer/blob/v1.2.0/README.md)

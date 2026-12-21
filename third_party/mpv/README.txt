@@ -1,11 +1,27 @@
-Положите локально бинарники и заголовки libmpv перед сборкой (build_release.bat):
+Зависимости NoxPlayer для Windows x64
+
+Для воспроизведения сборки CI запустите из x64 Native Tools Command Prompt
+в корне проекта:
+
+    powershell -NoProfile -File scripts/setup-libmpv.ps1
+    powershell -NoProfile -File scripts/setup-vulkan-loader.ps1
+    build_release.bat
+
+Первый скрипт требует 7-Zip в PATH. Он скачивает закреплённые LGPL-пакеты,
+проверяет SHA-256 и создаёт mpv.lib средствами MSVC. Второй собирает
+совместимый Vulkan Loader. Сторонние бинарные файлы игнорируются Git.
 
 third_party/mpv/
-├── include/
-│   └── mpv/
-│       └── client.h        (из официального libmpv-dev пакета для Windows x64)
-├── lib/
-│   └── mpv.lib             (import library для MSVC x64; можно сгенерировать из mpv.def через `lib /def:mpv.def /machine:x64 /out:mpv.lib`)
-└── bin/
-    ├── libmpv-2.dll        (обязательно — копируется рядом с NoxPlayer.exe)
-    └── ffmpeg.exe          (опционально — для генерации превью-миниатюр на таймлайне)
+  include/mpv/client.h
+  lib/mpv.lib
+  bin/libmpv-2.dll
+  bin/vulkan-1.dll
+  bin/VULKAN-LOADER-LICENSE.txt
+  bin/ffmpeg.exe
+
+Для сборки необходимы client.h, mpv.lib и libmpv-2.dll. Для поставляемой
+сборки libmpv также нужен Vulkan Loader. ffmpeg.exe используется для
+миниатюр локальных видео и входит в публикуемые пакеты. При ручной
+сборке с другим SDK проверьте совместимость файлов и лицензии.
+
+Сведения об источниках и лицензиях приведены в ../THIRD_PARTY.md.

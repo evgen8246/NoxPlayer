@@ -20,3 +20,5 @@ The Windows package includes the Vulkan loader built from
 [KhronosGroup/Vulkan-Loader 1.4.370](https://github.com/KhronosGroup/Vulkan-Loader/tree/664d675319b3b59671709f9af46563ac65a51e6b)
 with matching [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers/tree/ca4ece43971296ea761ab4d80425b2bdc142db71).
 See VULKAN-LOADER-LICENSE.txt for the license terms.
+
+For the SDK layout and local build scripts, see [the libmpv setup guide](mpv/README.txt). The Windows packages include these third-party binaries and the license files listed above.
