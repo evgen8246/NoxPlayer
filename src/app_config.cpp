@@ -14,7 +14,7 @@ AppConfig::AppConfig() {
     win_y = CW_USEDEFAULT;
 }
 
-std::wstring AppConfig::config_dir() {
+static std::wstring resolve_config_dir() {
     const DWORD capacity = GetEnvironmentVariableW(L"NOXPLAYER_CONFIG_DIR", nullptr, 0);
     if (capacity > 1) {
         std::wstring configured(capacity, L'\0');
@@ -42,6 +42,11 @@ std::wstring AppConfig::config_dir() {
     std::error_code ec;
     fs::create_directories(dir, ec);
     return dir.wstring();
+}
+
+std::wstring AppConfig::config_dir() {
+    static const std::wstring directory = resolve_config_dir();
+    return directory;
 }
 
 std::wstring AppConfig::config_file_path() {

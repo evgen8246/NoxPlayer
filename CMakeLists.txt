@@ -71,6 +71,7 @@ add_executable(NoxPlayer WIN32
     src/playback_state.hpp
     src/mpv_engine.hpp
     src/mpv_engine.cpp
+    src/mpv_startup.cpp
     src/mpv_commands.cpp
     src/mpv_metadata.cpp
     src/mpv_log.cpp
@@ -98,7 +99,7 @@ target_include_directories(NoxPlayer PRIVATE
     "${MPV_ROOT}/include"
 )
 
-target_link_options(NoxPlayer PRIVATE "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/resources/app.manifest")
+target_link_options(NoxPlayer PRIVATE "/DELAYLOAD:libmpv-2.dll" "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/resources/app.manifest")
 
 find_library(MPV_LIBRARY
     NAMES mpv libmpv libmpv-2
@@ -112,6 +113,7 @@ endif()
 target_link_libraries(NoxPlayer PRIVATE "${MPV_LIBRARY}")
 
 target_link_libraries(NoxPlayer PRIVATE
+    delayimp
     uuid
     d3d11
     dxgi

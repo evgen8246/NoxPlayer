@@ -19,13 +19,28 @@ struct ComApartmentGuard {
     }
 };
 
+std::wstring find_ffmpeg() {
+    std::wstring buf(32768, L'\0');
+    const DWORD len = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+    if (len == 0 || len >= buf.size()) return {};
+    buf.resize(len);
+
+    const size_t slash = buf.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) return {};
+    buf.resize(slash + 1);
+    buf += L"ffmpeg.exe";
+
+    const DWORD attrs = GetFileAttributesW(buf.c_str());
+    if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+        return buf;
+    }
+    return {};
+}
+
 } // namespace
 
-void ThumbGenerator::start(std::function<void()> notify_ready) {
-    if (worker_.joinable() || stop_.load(std::memory_order_relaxed)) return;
-    worker_ = std::thread([this, notify_ready = std::move(notify_ready)] {
-        worker_loop(notify_ready);
-    });
+void ThumbGenerator::set_ready_callback(std::function<void()> notify_ready) {
+    notify_ready_ = std::move(notify_ready);
 }
 
 ThumbGenerator::~ThumbGenerator() {
@@ -43,35 +58,14 @@ void ThumbGenerator::shutdown() {
     }
 }
 
-void ThumbGenerator::refresh_ffmpeg_status_locked() {
-    ffmpeg_path_.clear();
-
-    std::wstring buf(32768, L'\0');
-    const DWORD len = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
-    if (len == 0 || len >= buf.size()) return;
-    buf.resize(len);
-
-    const size_t slash = buf.find_last_of(L"\\/");
-    if (slash == std::wstring::npos) return;
-    buf.resize(slash + 1);
-    buf += L"ffmpeg.exe";
-
-    const DWORD attrs = GetFileAttributesW(buf.c_str());
-    if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
-        ffmpeg_path_ = std::move(buf);
-    }
-}
-
 void ThumbGenerator::set_media(std::wstring_view path) {
     std::lock_guard lock(mtx_);
     ++media_generation_;
     pending_.reset();
     cache_.clear();
     media_path_.clear();
-    ffmpeg_path_.clear();
     if (!supports_thumbnails(path)) return;
     media_path_.assign(path);
-    refresh_ffmpeg_status_locked();
 }
 
 ThumbFramePtr ThumbGenerator::try_get_cached(double seconds, int64_t bucket_step_sec) {
@@ -81,14 +75,19 @@ ThumbFramePtr ThumbGenerator::try_get_cached(double seconds, int64_t bucket_step
 
 void ThumbGenerator::request_thumbnail(double seconds, int64_t bucket_step_sec) {
     std::lock_guard lock(mtx_);
-    if (ffmpeg_path_.empty() || stop_.load(std::memory_order_relaxed)) return;
+    if (media_path_.empty() || stop_.load(std::memory_order_relaxed)) return;
     const auto request = ThumbnailRequest::at(seconds, bucket_step_sec);
     if (cache_.get(request.bucket)) return;
+    if (!worker_.joinable()) {
+        worker_ = std::thread([this, notify = notify_ready_] { worker_loop(notify); });
+    }
     pending_ = request;
     cv_.notify_one();
 }
 
 void ThumbGenerator::worker_loop(const std::function<void()>& notify_ready) {
+    const auto ffmpeg_path = find_ffmpeg();
+    if (ffmpeg_path.empty()) return;
     ComApartmentGuard com_guard;
     ComPtr<IWICImagingFactory> wic_factory;
     const HRESULT wic_hr = SUCCEEDED(com_guard.hr)
@@ -101,7 +100,6 @@ void ThumbGenerator::worker_loop(const std::function<void()>& notify_ready) {
 
     while (!stop_.load(std::memory_order_acquire)) {
         std::wstring media_path;
-        std::wstring ffmpeg_path;
         ThumbnailRequest request{};
         uint64_t generation = 0;
 
@@ -116,7 +114,6 @@ void ThumbGenerator::worker_loop(const std::function<void()>& notify_ready) {
             pending_.reset();
             if (cache_.get(request.bucket)) continue;
             media_path = media_path_;
-            ffmpeg_path = ffmpeg_path_;
             generation = media_generation_;
         }
 

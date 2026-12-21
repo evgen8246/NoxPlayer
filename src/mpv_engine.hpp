@@ -8,6 +8,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 struct mpv_handle;
@@ -27,9 +28,12 @@ public:
     MpvEngine(const MpvEngine&) = delete;
     MpvEngine& operator=(const MpvEngine&) = delete;
 
-    bool init(HWND video_hwnd, std::function<bool()> on_wakeup);
+    void begin_init(HWND video_hwnd, UINT ready_message);
+    bool finish_init(std::function<bool()> on_wakeup);
     void shutdown();
     void process_events();
+    void log_startup(int64_t window_ms, int64_t hud_ms);
+    std::function<void()> on_first_playback;
 
     void load_file(const PlaylistItem& item, bool disk_cache = false);
     void load_stream(const MediaOpenRequest& req);
@@ -58,6 +62,8 @@ public:
     std::function<void()> on_eof_reached;
 
 private:
+    mpv_handle* prepare(HWND video_hwnd);
+    void observe_properties();
     static void wakeup_trampoline(void* ctx);
     void request_wakeup();
 
@@ -70,10 +76,15 @@ private:
     void refresh_tracks();
     void refresh_chapters();
 
+    std::thread initializer_;
+    mpv_handle* prepared_ = nullptr;
     mpv_handle* mpv_ = nullptr;
     std::function<bool()> on_wakeup_;
     std::atomic_bool wakeup_queued_{false};
     PlaybackState state_{};
+    int64_t library_ms_ = 0;
+    int64_t engine_ms_ = 0;
+    bool first_playback_ = true;
     bool remote_media_ = false;
     bool log_disk_cache_pending_ = false;
     EndOfFile eof_;

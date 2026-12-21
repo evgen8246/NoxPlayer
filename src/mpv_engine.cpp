@@ -4,16 +4,14 @@
 
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
+#include <utility>
 #include <string_view>
 
-#include "app_config.hpp"
 #include "ipc_bridge.hpp"
 #include "win_util.hpp"
 #include "playback_options.hpp"
 #include "playlist_model.hpp"
-
-namespace fs = std::filesystem;
+#include "startup_clock.hpp"
 
 namespace {
 enum class Property : uint64_t {
@@ -58,51 +56,17 @@ void MpvEngine::request_wakeup() {
     }
 }
 
-bool MpvEngine::init(HWND video_hwnd, std::function<bool()> on_wakeup) {
-    shutdown();
-    on_wakeup_ = std::move(on_wakeup);
-
-    init_log_file();
-    mpv_ = mpv_create();
-    if (!mpv_) {
-        log_stream_ << "[error] mpv_create failed\n" << std::flush;
-        return false;
-    }
-
-    int64_t wid = reinterpret_cast<intptr_t>(video_hwnd);
-    mpv_set_option(mpv_, "wid", MPV_FORMAT_INT64, &wid);
-    mpv_set_option_string(mpv_, "config", "yes");
-    mpv_set_option_string(mpv_, "osc", "no");
-    mpv_set_option_string(mpv_, "osd-bar", "no");
-    mpv_set_option_string(mpv_, "input-default-bindings", "no");
-    mpv_set_option_string(mpv_, "input-vo-keyboard", "no");
-    mpv_set_option_string(mpv_, "keep-open", "yes");
-
-    const std::string wl_dir = utf16_to_utf8(AppConfig::watch_later_dir());
-    mpv_set_option_string(mpv_, "watch-later-directory", wl_dir.c_str());
-
-    const auto cache_dir = utf16_to_utf8((fs::path(AppConfig::config_dir()) / L"stream_cache").wstring());
-    mpv_set_option_string(mpv_, "demuxer-cache-dir", cache_dir.c_str());
-
-    const int result = mpv_initialize(mpv_);
-    if (result < 0) {
-        log_stream_ << "[error] mpv_initialize: " << mpv_error_string(result) << '\n' << std::flush;
-        mpv_terminate_destroy(mpv_);
-        mpv_ = nullptr;
-        return false;
-    }
-
-    mpv_request_log_messages(mpv_, "warn");
-
+void MpvEngine::observe_properties() {
     for (const auto& property : observations) {
         mpv_observe_property(mpv_, static_cast<uint64_t>(property.id), property.name, property.format);
     }
-
-    mpv_set_wakeup_callback(mpv_, &MpvEngine::wakeup_trampoline, this);
-    return true;
 }
 
 void MpvEngine::shutdown() {
+    if (initializer_.joinable()) {
+        initializer_.join();
+        if (prepared_) mpv_terminate_destroy(std::exchange(prepared_, nullptr));
+    }
     if (mpv_) {
         mpv_set_wakeup_callback(mpv_, nullptr, nullptr);
         mpv_terminate_destroy(mpv_);
@@ -148,6 +112,11 @@ void MpvEngine::process_events() {
                 changed = true;
                 break;
             case MPV_EVENT_PLAYBACK_RESTART: {
+                if (first_playback_) {
+                    first_playback_ = false;
+                    log_stream_ << "[startup] playback_ms=" << startup_ms() << '\n';
+                    if (on_first_playback) on_first_playback();
+                }
                 log_disk_cache();
                 if (log_stream_.is_open()) {
                     log_stream_ << "[info] Playback restarted\n" << std::flush;

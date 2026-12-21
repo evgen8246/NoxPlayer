@@ -103,8 +103,10 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
 void MainWindow::open_settings_dialog() {
     SettingsDialogState state{};
     state.config = config_;
-    state.config.volume = mpv_.state().volume;
-    state.config.speed = clamp_playback_speed(mpv_.state().speed);
+    if (initialized_) {
+        state.config.volume = mpv_.state().volume;
+        state.config.speed = clamp_playback_speed(mpv_.state().speed);
+    }
 
     const auto result = run_modal([&] {
         return DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_SETTINGS), hwnd_,

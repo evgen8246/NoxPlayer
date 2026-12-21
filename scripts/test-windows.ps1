@@ -45,6 +45,8 @@ try {
     Copy-Item $first (Join-Path $folder.FullName '10.mkv')
 
     if ($ThumbnailTest) {
+        $compareRelease = $env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_REF_TYPE -ne 'tag'
+        & (Join-Path $PSScriptRoot 'measure-startup.ps1') -Player $Player -Video $first -CompareRelease:$compareRelease
         & $ThumbnailTest $first (Join-Path $folder.FullName '10.mkv')
         if ($LASTEXITCODE -ne 0) { throw 'Thumbnail worker regression test failed.' }
     }

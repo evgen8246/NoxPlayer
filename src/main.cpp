@@ -7,8 +7,10 @@
 
 #include "ipc_bridge.hpp"
 #include "main_window.hpp"
+#include "startup_clock.hpp"
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
+    startup_ms();
     const HRESULT com_hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 
     int argc = 0;

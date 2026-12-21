@@ -4,7 +4,7 @@
 #include <shellapi.h>
 #include <windowsx.h>
 
-
+#include "startup_clock.hpp"
 #include "playback_options.hpp"
 #include "../resources/resource.h"
 
@@ -52,32 +52,41 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
-    if (!mpv_.init(hwnd_, [hwnd = hwnd_]() {
-        return PostMessageW(hwnd, kMsgMpvWakeup, 0, 0) != FALSE;
-    })) {
-        return false;
-    }
-
-    apply_playback_settings();
-
-    if (!overlay_.create(hInstance, hwnd_)) {
-        return false;
-    }
-
-    taskbar_.init(hwnd_);
-    smtc_.init(hwnd_, kMsgSmtcAction, kMsgSmtcSeek);
-
+    if (!overlay_.create(hInstance, hwnd_)) return false;
     wire_callbacks();
-    thumb_gen_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgThumbReady, 0, 0); });
-    import_worker_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgImportReady, 0, 0); });
-    ipc_bridge_.start_server(hwnd_, kMsgIpcOpenStream);
-    initialized_ = true;
     ShowWindow(hwnd_, config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
     UpdateWindow(hwnd_);
+    window_ms_ = startup_ms();
     if (config_.always_on_top) set_always_on_top(true, false);
     overlay_.sync_bounds_to_owner();
-    show_hud_temporarily();
+
+    // Show the real owner window before touching the media DLL or GPU driver.
+    overlay_.begin_graphics(kMsgGraphicsReady);
+    mpv_.begin_init(hwnd_, kMsgEngineReady);
+    import_worker_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgImportReady, 0, 0); });
+    ipc_bridge_.start_server(hwnd_, kMsgIpcOpenStream);
     return true;
+}
+
+void MainWindow::finish_engine_startup() {
+    if (initialized_ || startup_failed_) return;
+    if (!mpv_.finish_init([hwnd = hwnd_] {
+        return PostMessageW(hwnd, kMsgMpvWakeup, 0, 0) != FALSE;
+    })) {
+        startup_failed_ = true;
+        MessageBoxW(hwnd_, L"Не удалось запустить видеодвижок. Проверьте libmpv-2.dll рядом с NoxPlayer.exe.",
+                    L"NoxPlayer", MB_OK | MB_ICONERROR);
+        DestroyWindow(hwnd_);
+        return;
+    }
+    initialized_ = true;
+    if (hud_ms_ >= 0) mpv_.log_startup(window_ms_, hud_ms_);
+    apply_playback_settings();
+
+    // A folder import or URL dialog can finish before the engine. Play only
+    // the current selection, even if it changed several times during startup.
+    if (!playlist_.empty()) load_current_playlist_item();
+    open_pending_streams();
 }
 
 void MainWindow::shutdown() {
@@ -244,6 +253,23 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
     }
 
     switch (msg) {
+        case kMsgEngineReady:
+            finish_engine_startup();
+            return 0;
+
+        case kMsgGraphicsReady:
+            overlay_.finish_graphics();
+            hud_ms_ = startup_ms();
+            if (initialized_) mpv_.log_startup(window_ms_, hud_ms_);
+            show_hud_temporarily();
+            return 0;
+
+        case kMsgSystemMedia:
+            taskbar_.init(hwnd_);
+            smtc_.init(hwnd_, kMsgSmtcAction, kMsgSmtcSeek);
+            sync_overlay_state();
+            return 0;
+
         case kMsgMpvWakeup:
             mpv_.process_events();
             return 0;
@@ -267,7 +293,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
 
         case kMsgIpcOpenStream:
-            open_pending_streams();
+            if (initialized_) open_pending_streams();
             return 0;
 
         case WM_NCCALCSIZE:
@@ -366,7 +392,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_DESTROY:
             shutdown();
-            PostQuitMessage(0);
+            PostQuitMessage(startup_failed_ ? 1 : 0);
             return 0;
 
         default:

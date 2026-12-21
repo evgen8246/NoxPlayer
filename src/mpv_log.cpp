@@ -68,3 +68,8 @@ void MpvEngine::handle_log_message(const mpv_event_log_message* msg) {
         log_stream_.flush();
     }
 }
+
+void MpvEngine::log_startup(int64_t window_ms, int64_t hud_ms) {
+    log_stream_ << "[startup] window_ms=" << window_ms << " library_ms=" << library_ms_
+                << " engine_ms=" << engine_ms_ << " hud_ms=" << hud_ms << '\n' << std::flush;
+}
