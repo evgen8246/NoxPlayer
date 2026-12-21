@@ -104,8 +104,12 @@ bool OverlayWindow::attach_back_buffer() {
 }
 
 void OverlayWindow::resize_swap_chain(UINT width, UINT height) {
-    pixel_w_ = std::max<UINT>(1, width);
-    pixel_h_ = std::max<UINT>(1, height);
+    width = std::max<UINT>(1, width);
+    height = std::max<UINT>(1, height);
+    if (width == pixel_w_ && height == pixel_h_) return;
+
+    pixel_w_ = width;
+    pixel_h_ = height;
     if (!swap_chain_ || !d2d_context_) return;
 
     d2d_context_->SetTarget(nullptr);
