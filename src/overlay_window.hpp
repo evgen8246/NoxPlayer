@@ -89,6 +89,7 @@ public:
     std::function<void(int64_t id)> on_select_audio;
     std::function<void(int64_t id)> on_select_sub;
     std::function<void()> on_add_sub_file;
+    std::function<void()> on_open_url;
     std::function<void()> on_toggle_mute;
     std::function<void()> on_toggle_fullscreen;
     std::function<void()> on_minimize;
@@ -196,6 +197,7 @@ private:
     D2D1_RECT_F top_bar_rect_{};
     D2D1_RECT_F top_controls_rect_{};
     D2D1_RECT_F playlist_btn_rect_{};
+    D2D1_RECT_F url_btn_rect_{};
     D2D1_RECT_F win_btn_rects_[3]{};
     D2D1_RECT_F speed_chip_rect_{};
     D2D1_RECT_F av_btn_rect_{};

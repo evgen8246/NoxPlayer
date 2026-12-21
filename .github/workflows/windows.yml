@@ -43,7 +43,7 @@ jobs:
           Compress-Archive -Path dist/* -DestinationPath $zip
           $portable = Join-Path $env:RUNNER_TEMP 'NoxPlayer portable'
           Expand-Archive -LiteralPath $zip -DestinationPath $portable
-          ./scripts/test-windows.ps1 -Player (Join-Path $portable 'NoxPlayer.exe') -ThumbnailTest ./build-release/Release/thumbnails-test.exe
+          ./scripts/test-windows.ps1 -Player (Join-Path $portable 'NoxPlayer.exe') -ThumbnailTest ./build-release/Release/thumbnails-test.exe -UrlTest
       - name: Test clean installation and removal
         run: |
           $installer = Get-Item out_installer/NoxPlayer_Setup_*.exe

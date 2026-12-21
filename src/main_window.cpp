@@ -8,6 +8,7 @@
 #include <format>
 
 #include "win_util.hpp"
+#include "http_media_url.hpp"
 #include "../resources/resource.h"
 
 namespace fs = std::filesystem;
@@ -77,6 +78,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
 void MainWindow::wire_callbacks() {
     mpv_.on_state_changed = [this]() { sync_overlay_state(); };
 
+    overlay_.on_open_url = [this]() { open_url_dialog(); };
     overlay_.on_toggle_play = [this]() { mpv_.toggle_pause(); };
     overlay_.on_seek_fraction = [this](double fraction, ScrubPhase phase) {
         if (scrub_throttle_.should_seek(phase)) {
@@ -171,8 +173,9 @@ void MainWindow::load_current_playlist_item() {
     overlay_.clear_preview_thumbnail();
     thumb_gen_.set_media(*cur);
 
-    mpv_.load_file(*cur);
-    const std::wstring title = fs::path(*cur).filename().wstring();
+    const auto url = media::parse_http_media_url(*cur);
+    mpv_.load_file(*cur, config_.network_disk_cache);
+    const std::wstring title = url ? std::wstring(media::url_display_title(*url)) : fs::path(*cur).filename().wstring();
     SetWindowTextW(hwnd_, (title + L" — NoxPlayer").c_str());
     sync_playlist();
     smtc_.update_metadata(title);

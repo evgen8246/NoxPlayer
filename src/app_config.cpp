@@ -70,6 +70,7 @@ void AppConfig::load() {
             else if (key == "win_w") win_w = std::clamp(std::stoi(val), 480, 7680);
             else if (key == "win_h") win_h = std::clamp(std::stoi(val), 320, 4320);
             else if (key == "maximized") maximized = (val == "1" || val == "true");
+            else if (key == "network_disk_cache") network_disk_cache = (val == "1" || val == "true");
             else if (key == "volume") {
                 const double parsed = std::stod(val);
                 if (std::isfinite(parsed)) volume = std::clamp(parsed, 0.0, 150.0);
@@ -93,6 +94,7 @@ void AppConfig::save() const {
     out << std::format("win_w={}\n", win_w);
     out << std::format("win_h={}\n", win_h);
     out << std::format("maximized={}\n", maximized ? 1 : 0);
+    out << std::format("network_disk_cache={}\n", network_disk_cache ? 1 : 0);
     out << std::format("volume={:.1f}\n", volume);
     out << std::format("speed={:.2f}\n", clamp_playback_speed(speed));
     out.close();

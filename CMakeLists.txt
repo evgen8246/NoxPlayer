@@ -9,13 +9,16 @@ find_package(Threads REQUIRED)
 
 include(CTest)
 if (BUILD_TESTING)
-    add_executable(playlist-test tests/playlist.cpp src/media_inputs.cpp src/media_import.cpp src/playlist_model.cpp)
+    add_executable(playlist-test tests/playlist.cpp src/media_inputs.cpp src/media_import.cpp src/playlist_model.cpp src/http_media_url.cpp)
     target_include_directories(playlist-test PRIVATE src)
     target_link_libraries(playlist-test PRIVATE Threads::Threads)
     add_test(NAME playlist COMMAND playlist-test)
     add_executable(scrub-test tests/scrub_throttle.cpp)
     target_include_directories(scrub-test PRIVATE src)
     add_test(NAME scrub COMMAND scrub-test)
+    add_executable(http-media-url-test tests/http_media_url.cpp src/http_media_url.cpp)
+    target_include_directories(http-media-url-test PRIVATE src)
+    add_test(NAME http-media-url COMMAND http-media-url-test)
 endif()
 
 option(BUILD_PLAYER "Build the native Windows player" ${WIN32})
@@ -69,6 +72,8 @@ add_executable(NoxPlayer WIN32
     src/main_window.hpp
     src/main_window.cpp
     src/main_window_commands.cpp
+    src/main_window_url.cpp
+    src/http_media_url.cpp
     resources/resource.h
     resources/NoxPlayer.rc
 )

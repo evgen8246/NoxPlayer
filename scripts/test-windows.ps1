@@ -1,4 +1,4 @@
-param([string]$Player = 'dist/NoxPlayer.exe', [string]$ThumbnailTest)
+param([string]$Player = 'dist/NoxPlayer.exe', [string]$ThumbnailTest, [switch]$UrlTest)
 
 $ErrorActionPreference = 'Stop'
 $Player = (Resolve-Path $Player).Path
@@ -9,6 +9,7 @@ $previousConfig = $env:NOXPLAYER_CONFIG_DIR
 $env:NOXPLAYER_CONFIG_DIR = $config
 $log = Join-Path $config 'mpv.log'
 $process = $null
+$httpServer = $null
 New-Item -ItemType Directory -Path $config -Force | Out-Null
 # Seed a preference in the format written by 1.0.0.
 Set-Content -LiteralPath (Join-Path $config 'player.ini') -Value 'volume=37.0' -Encoding ascii
@@ -98,6 +99,40 @@ public static class NoxSmokeWindow {
             return false;
         }, IntPtr.Zero);
         return overlay;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+    [DllImport("user32.dll")]
+    private static extern bool CheckDlgButton(IntPtr dialog, int id, uint checkedState);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessage(IntPtr hwnd, uint message, UIntPtr wParam, string text);
+
+    public static bool ClickUrlButton(IntPtr overlay) {
+        if (overlay == IntPtr.Zero || !GetClientRect(overlay, out Rect rect)) return false;
+        double scale = GetDpiForWindow(overlay) / 96.0;
+        if (scale <= 0) return false;
+        int x = rect.Right - (int)Math.Round(212 * scale);
+        int y = (int)Math.Round(14 * scale);
+        return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | (x & 0xFFFF)));
+    }
+
+    public static IntPtr FindUrlDialog(IntPtr owner) {
+        IntPtr dialog = IntPtr.Zero;
+        EnumThreadWindows(GetWindowThreadProcessId(owner, out _), (hwnd, _) => {
+            if (GetWindow(hwnd, 4) != owner || GetDlgItem(hwnd, 1002) == IntPtr.Zero) return true;
+            dialog = hwnd;
+            return false;
+        }, IntPtr.Zero);
+        return dialog;
+    }
+
+    public static bool EnterUrl(IntPtr dialog, string url, bool cache) {
+        IntPtr input = GetDlgItem(dialog, 1001);
+        return input != IntPtr.Zero &&
+            SendMessage(input, 0x000c, UIntPtr.Zero, url) != IntPtr.Zero &&
+            CheckDlgButton(dialog, 1002, cache ? 1u : 0u) &&
+            PostMessage(input, 0x0100, new UIntPtr(0x0d), IntPtr.Zero);
     }
 
     // Follow the HUD's DIP layout and deliver mouse messages to its window.
@@ -201,10 +236,84 @@ public static class NoxSmokeWindow {
         (Get-ChildItem -LiteralPath $config -Filter 'player.*.tmp')) {
         throw 'Player settings were not saved or a temporary settings file remains.'
     }
+    if ($UrlTest) {
+        function Start-EmptyPlayer {
+            $instance = Start-Process -FilePath $Player -PassThru
+            for ($i = 0; $i -lt 100; $i++) {
+                $instance.Refresh()
+                if ($instance.HasExited) { throw 'Player exited during URL test startup.' }
+                if ($instance.MainWindowHandle -ne [IntPtr]::Zero) { return $instance }
+                Start-Sleep -Milliseconds 100
+            }
+            $instance.Kill()
+            throw 'Player did not show a window for the URL test.'
+        }
+
+        function Close-UrlPlayer {
+            if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
+                throw 'Player did not close cleanly after the URL test.'
+            }
+        }
+
+        Copy-Item $first (Join-Path $work 'stream')
+        $serverOut = Join-Path $work 'http-out.log'
+        $serverErr = Join-Path $work 'http-err.log'
+        $httpServer = Start-Process -FilePath python -ArgumentList "-u -m http.server 0 --bind 127.0.0.1 --directory `"$work`"" `
+            -RedirectStandardOutput $serverOut -RedirectStandardError $serverErr -PassThru
+        $port = $null
+        for ($i = 0; $i -lt 100; $i++) {
+            $binding = Select-String -LiteralPath $serverOut -Pattern 'port (\d+)'
+            if ($binding) {
+                $port = $binding[0].Matches[0].Groups[1].Value
+                break
+            }
+            if ($httpServer.HasExited) { throw 'Local HTTP server exited before binding.' }
+            Start-Sleep -Milliseconds 100
+        }
+        if (!$port) { throw 'Local HTTP server did not start.' }
+        $origin = "http://127.0.0.1:$port"
+        $process = Start-EmptyPlayer
+        $owner = $process.MainWindowHandle
+        $overlay = [NoxSmokeWindow]::FindOverlay($owner)
+        if (![NoxSmokeWindow]::ClickUrlButton($overlay)) { throw 'Could not click the URL button.' }
+        $dialog = [IntPtr]::Zero
+        for ($i = 0; $i -lt 100; $i++) {
+            $dialog = [NoxSmokeWindow]::FindUrlDialog($owner)
+            if ($dialog -ne [IntPtr]::Zero) { break }
+            Start-Sleep -Milliseconds 100
+        }
+        if ($dialog -eq [IntPtr]::Zero) { throw 'Clicking URL did not open the input dialog.' }
+
+        if (![NoxSmokeWindow]::EnterUrl($dialog, 'file:///local.mkv', $false)) {
+            throw 'Could not submit an unsupported URL for validation.'
+        }
+        Start-Sleep -Milliseconds 250
+        if ([NoxSmokeWindow]::FindUrlDialog($owner) -ne $dialog) {
+            throw 'The input dialog accepted an unsupported URL.'
+        }
+
+        $restartCount = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
+        if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/stream?example=1", $true)) {
+            throw 'Could not submit the HTTP URL in the dialog.'
+        }
+        Wait-ForPlayback 'stream' ($restartCount + 1)
+        if ($process.MainWindowTitle.Contains('?')) { throw 'A URL query was shown in the player title.' }
+        $cacheDir = Join-Path $config 'stream_cache'
+        if (!(Test-Path -LiteralPath $cacheDir) -or
+            !(Get-ChildItem -LiteralPath $cacheDir -File | Where-Object Length -gt 0)) {
+            throw 'HTTP playback did not write the requested temporary disk cache.'
+        }
+        Close-UrlPlayer
+        if (Get-ChildItem -LiteralPath $cacheDir -File) {
+            throw 'Temporary stream cache files remained after exit.'
+        }
+        Write-Host 'Verified URL button, Enter, HTTP playback, and temporary disk cache cleanup.'
+    }
 }
 finally {
     $env:NOXPLAYER_CONFIG_DIR = $previousConfig
     if ($process -and !$process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    if ($httpServer -and !$httpServer.HasExited) { $httpServer.Kill(); $httpServer.WaitForExit() }
     if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 40 }
     Remove-Item -LiteralPath $work -Recurse -Force
 }

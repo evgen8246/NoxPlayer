@@ -63,6 +63,7 @@ void MainWindow::show_context_menu(POINT screen_pt) {
     if (!menu) return;
 
     AppendMenuW(menu, MF_STRING, kCmdOpenFile, L"Открыть файл…\tCtrl+O");
+    AppendMenuW(menu, MF_STRING, kCmdOpenUrl, L"Открыть URL…");
     AppendMenuW(menu, MF_STRING, kCmdAppendFiles, L"Добавить в плейлист…\tCtrl+Shift+O");
     AppendMenuW(menu, MF_STRING | (overlay_.is_playlist_open() ? MF_CHECKED : 0),
                 kCmdTogglePlaylist, L"Боковая панель плейлиста (P)");
@@ -86,6 +87,8 @@ void MainWindow::show_context_menu(POINT screen_pt) {
 
     if (cmd == kCmdOpenFile) {
         open_file_dialog(false);
+    } else if (cmd == kCmdOpenUrl) {
+        open_url_dialog();
     } else if (cmd == kCmdAppendFiles) {
         open_file_dialog(true);
     } else if (cmd == kCmdTogglePlaylist) {

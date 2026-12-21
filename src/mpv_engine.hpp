@@ -28,7 +28,7 @@ public:
     void shutdown();
     void process_events();
 
-    void load_file(std::wstring_view path);
+    void load_file(std::wstring_view path, bool disk_cache = false);
     void toggle_pause();
     void set_pause(bool paused);
     void seek_relative(double delta_sec);
@@ -66,6 +66,7 @@ private:
     std::function<bool()> on_wakeup_;
     std::atomic_bool wakeup_queued_{false};
     PlaybackState state_{};
+    bool remote_media_ = false;
 
     std::ofstream log_stream_;
 };

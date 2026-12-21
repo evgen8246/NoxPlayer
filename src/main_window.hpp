@@ -39,6 +39,7 @@ private:
         kCmdOpenFile      = 1001,
         kCmdAppendFiles   = 1002,
         kCmdTogglePlaylist= 1003,
+        kCmdOpenUrl       = 1004,
         kCmdZoomBase      = 1200, // 1200..1205
         kCmdOpenMpvLog    = 1401,
         kCmdExit          = 1999,
@@ -61,6 +62,7 @@ private:
     void show_context_menu(POINT screen_pt);
     void open_file_dialog(bool append_to_playlist);
     void open_subtitle_dialog();
+    void open_url_dialog();
     void open_mpv_log();
     void capture_normal_window_rect();
 
