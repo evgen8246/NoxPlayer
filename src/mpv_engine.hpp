@@ -5,13 +5,13 @@
 #include <cstdint>
 #include <fstream>
 #include <functional>
-#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
 
 struct mpv_handle;
 struct mpv_event_log_message;
+struct mpv_event_property;
 
 #include "playback_state.hpp"
 
@@ -55,6 +55,8 @@ private:
     void init_log_file();
     void close_log_file();
     void handle_log_message(const mpv_event_log_message* msg);
+    bool apply_property(uint64_t id, const mpv_event_property* event);
+    void clear_media_state();
     void refresh_tracks();
     void refresh_chapters();
 
@@ -62,7 +64,5 @@ private:
     std::function<void()> on_wakeup_;
     PlaybackState state_{};
 
-    std::mutex log_mtx_;
     std::ofstream log_stream_;
-    std::wstring log_path_;
 };

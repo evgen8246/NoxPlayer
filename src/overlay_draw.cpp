@@ -471,7 +471,7 @@ void OverlayWindow::draw_playlist_drawer(float dip_w, float dip_h) {
 
     // Заголовок панели
     if (title_format_ && text_muted_brush_) {
-        const std::wstring hdr = std::format(L"Плейлист ({})", state_.playlist_titles.size());
+        const std::wstring hdr = std::format(L"Плейлист ({})", playlist_titles_.size());
         d2d_context_->DrawTextW(hdr.c_str(), static_cast<UINT32>(hdr.size()),
                                 title_format_.Get(),
                                 {left + 16.0f, top + 12.0f, left + pw - 16.0f, top + 30.0f},
@@ -483,21 +483,21 @@ void OverlayWindow::draw_playlist_drawer(float dip_w, float dip_h) {
     const float list_bottom = bottom - footer_h - 6.0f;
     const float row_h = 34.0f;
 
-    const float content_h = static_cast<float>(state_.playlist_titles.size()) * row_h;
+    const float content_h = static_cast<float>(playlist_titles_.size()) * row_h;
     const float max_scroll = std::max(0.0f, content_h - (list_bottom - list_top));
     playlist_scroll_y_ = std::clamp(playlist_scroll_y_, 0.0f, max_scroll);
 
     const D2D1_RECT_F clip_rc{left + 6.0f, list_top, left + pw - 6.0f, list_bottom};
     d2d_context_->PushAxisAlignedClip(clip_rc, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
-    for (size_t i = 0; i < state_.playlist_titles.size(); ++i) {
+    for (size_t i = 0; i < playlist_titles_.size(); ++i) {
         const float ry = list_top + static_cast<float>(i) * row_h - playlist_scroll_y_;
         const D2D1_RECT_F row_rc{left + 6.0f, ry, left + pw - 6.0f, ry + row_h};
         playlist_row_rects_.push_back(row_rc);
 
         if (row_rc.bottom < list_top || row_rc.top > list_bottom) continue;
 
-        const bool is_cur = (static_cast<int>(i) == state_.playlist_current_index);
+        const bool is_cur = (static_cast<int>(i) == playlist_current_index_);
         if (is_cur && glass_chip_active_) {
             d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(row_rc, 12.0f, 12.0f), glass_chip_active_.Get());
         } else if (static_cast<int>(i) == hovered_playlist_row_ && glass_hover_) {
@@ -505,7 +505,7 @@ void OverlayWindow::draw_playlist_drawer(float dip_w, float dip_h) {
         }
 
         if (text_format_ && text_white_brush_) {
-            const std::wstring label = std::format(L"{}. {}", i + 1, state_.playlist_titles[i]);
+            const std::wstring label = std::format(L"{}. {}", i + 1, playlist_titles_[i]);
             d2d_context_->DrawTextW(label.c_str(), static_cast<UINT32>(label.size()),
                                     text_format_.Get(),
                                     {row_rc.left + 12.0f, row_rc.top + 7.0f, row_rc.right - 12.0f, row_rc.bottom - 5.0f},

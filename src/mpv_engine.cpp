@@ -13,6 +13,30 @@
 
 namespace fs = std::filesystem;
 
+namespace {
+enum class Property : uint64_t {
+    Pause = 1, Position, Duration, Volume, Mute, Speed, Zoom, Title, Tracks
+};
+
+struct Observation {
+    Property id;
+    const char* name;
+    mpv_format format;
+};
+
+constexpr Observation observations[] = {
+    {Property::Pause, "pause", MPV_FORMAT_FLAG},
+    {Property::Position, "time-pos", MPV_FORMAT_DOUBLE},
+    {Property::Duration, "duration", MPV_FORMAT_DOUBLE},
+    {Property::Volume, "volume", MPV_FORMAT_DOUBLE},
+    {Property::Mute, "mute", MPV_FORMAT_FLAG},
+    {Property::Speed, "speed", MPV_FORMAT_DOUBLE},
+    {Property::Zoom, "video-zoom", MPV_FORMAT_DOUBLE},
+    {Property::Title, "media-title", MPV_FORMAT_STRING},
+    {Property::Tracks, "track-list", MPV_FORMAT_NONE},
+};
+}
+
 MpvEngine::~MpvEngine() {
     shutdown();
 }
@@ -25,15 +49,13 @@ void MpvEngine::wakeup_trampoline(void* ctx) {
 }
 
 void MpvEngine::init_log_file() {
-    std::lock_guard lock(log_mtx_);
     if (log_stream_.is_open()) return;
 
     const fs::path path = fs::path(AppConfig::config_dir()) / L"mpv.log";
-    log_path_ = path.wstring();
 
     std::error_code ec;
     if (fs::exists(path, ec) && fs::file_size(path, ec) > 2 * 1024 * 1024) {
-        const fs::path backup = fs::path(AppConfig::config_dir()) / L"mpv.log.old";
+        const fs::path backup = path.parent_path() / L"mpv.log.old";
         fs::remove(backup, ec);
         if (!ec) {
             fs::rename(path, backup, ec);
@@ -53,7 +75,6 @@ void MpvEngine::init_log_file() {
 }
 
 void MpvEngine::close_log_file() {
-    std::lock_guard lock(log_mtx_);
     if (log_stream_.is_open()) {
         log_stream_.flush();
         log_stream_.close();
@@ -61,7 +82,7 @@ void MpvEngine::close_log_file() {
 }
 
 void MpvEngine::handle_log_message(const mpv_event_log_message* msg) {
-    if (!msg || !msg->text || msg->log_level < MPV_LOG_LEVEL_WARN) return;
+    if (!msg || !msg->text || msg->log_level > MPV_LOG_LEVEL_WARN) return;
 
     std::string_view text(msg->text);
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) {
@@ -75,7 +96,6 @@ void MpvEngine::handle_log_message(const mpv_event_log_message* msg) {
     const char* prefix = msg->prefix ? msg->prefix : "mpv";
     const char* level = msg->level ? msg->level : "warn";
 
-    std::lock_guard lock(log_mtx_);
     if (!log_stream_.is_open()) return;
 
     log_stream_ << std::format(
@@ -121,15 +141,9 @@ bool MpvEngine::init(HWND video_hwnd, std::function<void()> on_wakeup) {
 
     mpv_request_log_messages(mpv_, "warn");
 
-    mpv_observe_property(mpv_, 1, "pause", MPV_FORMAT_FLAG);
-    mpv_observe_property(mpv_, 2, "time-pos", MPV_FORMAT_DOUBLE);
-    mpv_observe_property(mpv_, 3, "duration", MPV_FORMAT_DOUBLE);
-    mpv_observe_property(mpv_, 4, "volume", MPV_FORMAT_DOUBLE);
-    mpv_observe_property(mpv_, 5, "mute", MPV_FORMAT_FLAG);
-    mpv_observe_property(mpv_, 6, "speed", MPV_FORMAT_DOUBLE);
-    mpv_observe_property(mpv_, 7, "video-zoom", MPV_FORMAT_DOUBLE);
-    mpv_observe_property(mpv_, 8, "media-title", MPV_FORMAT_STRING);
-    mpv_observe_property(mpv_, 9, "track-list", MPV_FORMAT_NONE);
+    for (const auto& property : observations) {
+        mpv_observe_property(mpv_, static_cast<uint64_t>(property.id), property.name, property.format);
+    }
 
     mpv_set_wakeup_callback(mpv_, &MpvEngine::wakeup_trampoline, this);
     return true;
@@ -141,7 +155,9 @@ void MpvEngine::shutdown() {
         mpv_terminate_destroy(mpv_);
         mpv_ = nullptr;
     }
+    on_wakeup_ = {};
     close_log_file();
+    state_ = {};
 }
 
 void MpvEngine::process_events() {
@@ -161,22 +177,15 @@ void MpvEngine::process_events() {
             case MPV_EVENT_END_FILE: {
                 const auto* end = static_cast<const mpv_event_end_file*>(ev->data);
                 if (end && end->reason == MPV_END_FILE_REASON_ERROR) {
-                    std::lock_guard lock(log_mtx_);
                     log_stream_ << "[error] Playback failed: " << mpv_error_string(end->error) << '\n' << std::flush;
                 }
                 [[fallthrough]];
             }
             case MPV_EVENT_START_FILE:
-                state_.has_media = false;
-                state_.time_pos = 0.0;
-                state_.duration = 0.0;
-                state_.audio_tracks.clear();
-                state_.sub_tracks.clear();
-                state_.chapters.clear();
+                clear_media_state();
                 changed = true;
                 break;
             case MPV_EVENT_PLAYBACK_RESTART: {
-                std::lock_guard lock(log_mtx_);
                 if (log_stream_.is_open()) {
                     log_stream_ << "[info] Playback restarted\n" << std::flush;
                 }
@@ -189,32 +198,10 @@ void MpvEngine::process_events() {
                 changed = true;
                 break;
             }
-            case MPV_EVENT_PROPERTY_CHANGE: {
-                auto* prop = static_cast<mpv_event_property*>(ev->data);
-                if (ev->reply_userdata == 9) {
-                    refresh_tracks();
-                    changed = true;
-                    break;
-                }
-                if (!prop || !prop->data) break;
-                switch (ev->reply_userdata) {
-                    case 1: state_.paused = (*static_cast<int*>(prop->data) != 0); changed = true; break;
-                    case 2: state_.time_pos = *static_cast<double*>(prop->data); changed = true; break;
-                    case 3: state_.duration = *static_cast<double*>(prop->data); changed = true; break;
-                    case 4: state_.volume = *static_cast<double*>(prop->data); changed = true; break;
-                    case 5: state_.muted = (*static_cast<int*>(prop->data) != 0); changed = true; break;
-                    case 6: state_.speed = clamp_playback_speed(*static_cast<double*>(prop->data)); changed = true; break;
-                    case 7: state_.zoom = *static_cast<double*>(prop->data); changed = true; break;
-                    case 8: {
-                        const char* s = *static_cast<const char**>(prop->data);
-                        if (s) state_.media_title = utf8_to_utf16(s);
-                        changed = true;
-                        break;
-                    }
-                    default: break;
-                }
+            case MPV_EVENT_PROPERTY_CHANGE:
+                changed |= apply_property(ev->reply_userdata,
+                    static_cast<const mpv_event_property*>(ev->data));
                 break;
-            }
             default:
                 break;
         }
@@ -225,13 +212,62 @@ void MpvEngine::process_events() {
     }
 }
 
+void MpvEngine::clear_media_state() {
+    state_.has_media = false;
+    state_.time_pos = 0.0;
+    state_.duration = 0.0;
+    state_.audio_tracks.clear();
+    state_.sub_tracks.clear();
+    state_.chapters.clear();
+}
+
+bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
+    if (!event) return false;
+    const auto property = static_cast<Property>(id);
+    if (property == Property::Tracks) {
+        refresh_tracks();
+        return true;
+    }
+    if (!event->data) return false;
+
+    if (event->format == MPV_FORMAT_FLAG) {
+        const bool enabled = *static_cast<const int*>(event->data) != 0;
+        if (property == Property::Pause) state_.paused = enabled;
+        else if (property == Property::Mute) state_.muted = enabled;
+        else return false;
+        return true;
+    }
+    if (event->format == MPV_FORMAT_STRING && property == Property::Title) {
+        const auto* title = *static_cast<char* const*>(event->data);
+        if (!title) return false;
+        state_.media_title = utf8_to_utf16(title);
+        return true;
+    }
+    if (event->format != MPV_FORMAT_DOUBLE) return false;
+    const double value = *static_cast<const double*>(event->data);
+    if (!std::isfinite(value)) return false;
+    switch (property) {
+        case Property::Position: state_.time_pos = value; break;
+        case Property::Duration: state_.duration = value; break;
+        case Property::Volume: state_.volume = value; break;
+        case Property::Speed: state_.speed = clamp_playback_speed(value); break;
+        case Property::Zoom: state_.zoom = value; break;
+        default: return false;
+    }
+    return true;
+}
+
 void MpvEngine::load_file(std::wstring_view path) {
     if (!mpv_ || path.empty()) return;
-    state_.media_title = fs::path(path).filename().wstring();
-
     const std::string utf8 = utf16_to_utf8(path);
     const char* cmd[] = {"loadfile", utf8.c_str(), "replace", nullptr};
-    mpv_command_async(mpv_, 0, cmd);
+    const int result = mpv_command_async(mpv_, 0, cmd);
+    if (result < 0) {
+        log_stream_ << "[error] loadfile: " << mpv_error_string(result) << '\n' << std::flush;
+        return;
+    }
+    clear_media_state();
+    state_.media_title = fs::path(path).filename().wstring();
 }
 
 void MpvEngine::toggle_pause() {

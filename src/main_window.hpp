@@ -46,6 +46,7 @@ private:
 
     void wire_callbacks();
     void sync_overlay_state();
+    void sync_playlist();
     void load_current_playlist_item();
     void handle_smtc_action(SmtcAction action);
 

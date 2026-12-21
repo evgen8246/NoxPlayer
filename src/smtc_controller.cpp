@@ -37,9 +37,6 @@ SmtcController::~SmtcController() {
 
 bool SmtcController::init(HWND hwnd, UINT msg_action, UINT msg_seek) {
     shutdown();
-    hwnd_ = hwnd;
-    msg_action_ = msg_action;
-    msg_seek_ = msg_seek;
 
     ComPtr<ISystemMediaTransportControlsInterop> interop;
     const HStringReference class_id(RuntimeClass_Windows_Media_SystemMediaTransportControls);
@@ -48,7 +45,7 @@ bool SmtcController::init(HWND hwnd, UINT msg_action, UINT msg_seek) {
         return false;
     }
 
-    hr = interop->GetForWindow(hwnd_, IID_PPV_ARGS(&smtc_));
+    hr = interop->GetForWindow(hwnd, IID_PPV_ARGS(&smtc_));
     if (FAILED(hr) || !smtc_) {
         return false;
     }
@@ -64,9 +61,9 @@ bool SmtcController::init(HWND hwnd, UINT msg_action, UINT msg_seek) {
     smtc_->put_PlaybackStatus(WMedia::MediaPlaybackStatus_Stopped);
 
     auto btn_cb = Callback<ButtonPressedHandler>(
-        [this](WMedia::ISystemMediaTransportControls*,
+        [hwnd, msg_action](WMedia::ISystemMediaTransportControls*,
                WMedia::ISystemMediaTransportControlsButtonPressedEventArgs* args) -> HRESULT {
-            if (!args || !hwnd_) return S_OK;
+            if (!args) return S_OK;
             WMedia::SystemMediaTransportControlsButton btn{};
             if (FAILED(args->get_Button(&btn))) return S_OK;
 
@@ -79,7 +76,7 @@ bool SmtcController::init(HWND hwnd, UINT msg_action, UINT msg_seek) {
                 case WMedia::SystemMediaTransportControlsButton_Previous: act = SmtcAction::Previous; break;
                 default: return S_OK;
             }
-            PostMessageW(hwnd_, msg_action_, static_cast<WPARAM>(act), 0);
+            PostMessageW(hwnd, msg_action, static_cast<WPARAM>(act), 0);
             return S_OK;
         });
 
@@ -89,13 +86,13 @@ bool SmtcController::init(HWND hwnd, UINT msg_action, UINT msg_seek) {
 
     if (smtc2_) {
         auto seek_cb = Callback<PositionChangeHandler>(
-            [this](WMedia::ISystemMediaTransportControls*,
+            [hwnd, msg_seek](WMedia::ISystemMediaTransportControls*,
                    WMedia::IPlaybackPositionChangeRequestedEventArgs* args) -> HRESULT {
-                if (!args || !hwnd_) return S_OK;
+                if (!args) return S_OK;
                 WFound::TimeSpan pos{};
                 if (FAILED(args->get_RequestedPlaybackPosition(&pos))) return S_OK;
                 const int64_t ms = std::max<int64_t>(0, pos.Duration / 10'000);
-                PostMessageW(hwnd_, msg_seek_, static_cast<WPARAM>(ms), 0);
+                PostMessageW(hwnd, msg_seek, static_cast<WPARAM>(ms), 0);
                 return S_OK;
             });
 
@@ -122,7 +119,6 @@ void SmtcController::shutdown() {
     }
     smtc2_.Reset();
     smtc_.Reset();
-    hwnd_ = nullptr;
     initialized_ = false;
     last_title_.clear();
     last_timeline_push_sec_ = -1.0;
@@ -171,7 +167,8 @@ void SmtcController::update_timeline(double time_pos, double duration) {
 
     ComPtr<WMedia::ISystemMediaTransportControlsTimelineProperties> props;
     const HStringReference cls(RuntimeClass_Windows_Media_SystemMediaTransportControlsTimelineProperties);
-    if (FAILED(RoActivateInstance(cls.Get(), reinterpret_cast<IInspectable**>(props.GetAddressOf()))) || !props) {
+    ComPtr<IInspectable> instance;
+    if (FAILED(RoActivateInstance(cls.Get(), &instance)) || !instance || FAILED(instance.As(&props))) {
         return;
     }
 

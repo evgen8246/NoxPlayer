@@ -44,8 +44,6 @@ struct OverlayState {
     std::vector<TrackInfo> audio_tracks;
     std::vector<TrackInfo> sub_tracks;
     std::vector<ChapterInfo> chapters;
-    std::vector<std::wstring> playlist_titles;
-    int playlist_current_index = -1;
 };
 
 class OverlayWindow {
@@ -61,7 +59,8 @@ public:
     void sync_bounds_to_owner();
     void set_dpi(float dpi);
 
-    void update_state(const OverlayState& st);
+    void update_state(OverlayState state);
+    void update_playlist(std::vector<std::wstring> titles, int current_index);
     void set_hud_visible(bool visible);
     bool is_hud_visible() const { return hud_visible_; }
     bool is_cursor_over_controls() const;
@@ -158,6 +157,8 @@ private:
     float hud_alpha_ = 1.0f;
 
     OverlayState state_{};
+    std::vector<std::wstring> playlist_titles_;
+    int playlist_current_index_ = -1;
 
     bool scrubbing_ = false;
     bool progress_hovered_ = false;
