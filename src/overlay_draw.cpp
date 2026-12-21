@@ -389,36 +389,35 @@ void OverlayWindow::draw_timeline_tooltip(float dip_w) {
 void OverlayWindow::draw_button_tooltip(float dip_w, float dip_h) {
     if (!d2d_context_ || !dwrite_factory_ || !badge_format_ || !text_white_brush_ || scrubbing_) return;
 
+    enum class Area { Top, Controls, Playlist };
     struct Tip {
         D2D1_RECT_F rect;
         const wchar_t* text;
-        bool below;
+        Area area;
     };
 
     const Tip tips[] = {
-        {settings_btn_rect_,       L"Настройки",                                        true},
-        {url_btn_rect_,            L"Открыть URL",                                      true},
-        {playlist_btn_rect_,       L"Плейлист (P)",                                     true},
-        {win_btn_rects_[0],        L"Свернуть",                                         true},
-        {win_btn_rects_[1],        maximized_ ? L"Восстановить" : L"Развернуть",  true},
-        {win_btn_rects_[2],        L"Закрыть",                                          true},
-        {play_capsule_rect_,       state_.paused ? L"Воспроизвести (Пробел)" : L"Пауза (Пробел)", false},
-        {speed_chip_rect_,         L"Скорость воспроизведения",                         false},
-        {av_btn_rect_,             L"Аудио и субтитры",                                 false},
-        {vol_btn_rect_,            state_.muted ? L"Включить звук (M)" : L"Выключить звук (M)", false},
-        {fs_btn_rect_,             fullscreen_ ? L"Обычный режим (F)" : L"Во весь экран (F)", false},
-        {playlist_add_btn_rect_,   L"Добавить файлы (Ctrl+Shift+O)",                    false},
-        {playlist_clear_btn_rect_, L"Очистить плейлист",                                false},
+        {settings_btn_rect_,       L"Настройки",                                        Area::Top},
+        {url_btn_rect_,            L"Открыть URL",                                      Area::Top},
+        {playlist_btn_rect_,       L"Плейлист (P)",                                     Area::Top},
+        {win_btn_rects_[0],        L"Свернуть",                                         Area::Top},
+        {win_btn_rects_[1],        maximized_ ? L"Восстановить" : L"Развернуть",  Area::Top},
+        {win_btn_rects_[2],        L"Закрыть",                                          Area::Top},
+        {play_capsule_rect_,       state_.paused ? L"Воспроизвести (Пробел)" : L"Пауза (Пробел)", Area::Controls},
+        {speed_chip_rect_,         L"Скорость воспроизведения",                         Area::Controls},
+        {av_btn_rect_,             L"Аудио и субтитры",                                 Area::Controls},
+        {vol_btn_rect_,            state_.muted ? L"Включить звук (M)" : L"Выключить звук (M)", Area::Controls},
+        {fs_btn_rect_,             fullscreen_ ? L"Обычный режим (F)" : L"Во весь экран (F)", Area::Controls},
+        {playlist_add_btn_rect_,   L"Добавить файлы (Ctrl+Shift+O)",                    Area::Playlist},
+        {playlist_clear_btn_rect_, L"Очистить плейлист",                                Area::Playlist},
     };
 
     const Tip* active = nullptr;
-    for (size_t i = 0; i < std::size(tips); ++i) {
-        const bool is_playlist_btn = (i >= 11);
-        if (is_playlist_btn && !playlist_open_) continue;
-        if (!is_playlist_btn && !hud_visible_) continue;
-        if (i >= 6 && i <= 10 && active_popup_ != ActivePopupMenu::None) continue;
-        if (pt_in_rect(tips[i].rect, cursor_dip_.x, cursor_dip_.y)) {
-            active = &tips[i];
+    for (const auto& tip : tips) {
+        if (tip.area == Area::Playlist ? !playlist_open_ : !hud_visible_) continue;
+        if (tip.area == Area::Controls && active_popup_ != ActivePopupMenu::None) continue;
+        if (pt_in_rect(tip.rect, cursor_dip_.x, cursor_dip_.y)) {
+            active = &tip;
             break;
         }
     }
@@ -438,7 +437,7 @@ void OverlayWindow::draw_button_tooltip(float dip_w, float dip_h) {
     const float h = 24.0f;
     const float center_x = (active->rect.left + active->rect.right) * 0.5f;
     const float left = std::clamp(center_x - w * 0.5f, 8.0f, std::max(8.0f, dip_w - w - 8.0f));
-    const float top = active->below
+    const float top = active->area == Area::Top
         ? std::min(dip_h - h - 8.0f, active->rect.bottom + 6.0f)
         : std::max(8.0f, active->rect.top - h - 6.0f);
     const D2D1_RECT_F card{left, top, left + w, top + h};

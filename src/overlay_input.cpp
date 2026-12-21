@@ -5,7 +5,29 @@
 #include <algorithm>
 #include <cmath>
 
-#include "playback_format.hpp"
+bool OverlayWindow::over_scrubber(float x, float y) const {
+    return pt_in_rect({track_rect_.left - 8.0f, scrub_capsule_rect_.top + 6.0f,
+                       track_rect_.right + 8.0f, scrub_capsule_rect_.bottom - 6.0f}, x, y);
+}
+
+// Closing a menu redraws it and can invalidate popup_rows_. Keep the action by value.
+void OverlayWindow::activate_popup_row(PopupRowHit row) {
+    set_popup_menu(ActivePopupMenu::None);
+    switch (row.action) {
+        case PopupAction::Speed:
+            if (on_select_speed) on_select_speed(row.speed);
+            break;
+        case PopupAction::Audio:
+            if (on_select_audio) on_select_audio(row.track_id);
+            break;
+        case PopupAction::Subtitles:
+            if (on_select_sub) on_select_sub(row.track_id);
+            break;
+        case PopupAction::AddSubtitle:
+            if (on_add_sub_file) on_add_sub_file();
+            break;
+    }
+}
 
 std::optional<size_t> OverlayWindow::playlist_row_at(float x, float y) const {
     if (!playlist_open_ || x < playlist_panel_rect_.left + 6.0f || x > playlist_panel_rect_.right - 6.0f) {
@@ -83,12 +105,8 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (on_user_activity) on_user_activity();
 
-            const D2D1_RECT_F scrub_hit{
-                track_rect_.left - 8.0f, scrub_capsule_rect_.top + 6.0f,
-                track_rect_.right + 8.0f, scrub_capsule_rect_.bottom - 6.0f
-            };
             const bool was_progress_hovered = progress_hovered_;
-            const bool next_hovered = pt_in_rect(scrub_hit, x, y);
+            const bool next_hovered = over_scrubber(x, y);
             progress_hovered_ = next_hovered;
 
             if (scrubbing_) {
@@ -196,18 +214,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, x, y)) {
                 for (const auto& row : popup_rows_) {
                     if (!pt_in_rect(row.rect, x, y)) continue;
-                    if (row.group == 0 && on_select_speed) {
-                        on_select_speed(kSpeedPresets[static_cast<size_t>(row.index)]);
-                    } else if (row.group == 1 && on_select_audio) {
-                        on_select_audio(row.track_id);
-                    } else if (row.group == 2 && on_select_sub) {
-                        on_select_sub(row.track_id);
-                    } else if (row.group == 3 && on_add_sub_file) {
-                        set_popup_menu(ActivePopupMenu::None);
-                        on_add_sub_file();
-                        return 0;
-                    }
-                    set_popup_menu(ActivePopupMenu::None);
+                    activate_popup_row(row);
                     return 0;
                 }
                 return 0;
@@ -257,11 +264,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             // 5. Начало скраббинга
-            const D2D1_RECT_F scrub_hit{
-                track_rect_.left - 8.0f, scrub_capsule_rect_.top + 6.0f,
-                track_rect_.right + 8.0f, scrub_capsule_rect_.bottom - 6.0f
-            };
-            if (pt_in_rect(scrub_hit, x, y)) {
+            if (over_scrubber(x, y)) {
                 scrubbing_ = true;
                 SetCapture(hwnd_);
                 scrub_fraction_ = fraction_from_x(x);

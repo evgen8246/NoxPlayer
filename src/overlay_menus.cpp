@@ -54,11 +54,11 @@ void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
         y += 28.0f;
     };
 
-    auto draw_row = [&](int group, int idx, int64_t track_id,
+    auto draw_row = [&](PopupAction action, double speed, int64_t track_id,
                         const std::wstring& label, const std::wstring& right_hint, bool checked) {
         const D2D1_RECT_F row_rc{left + 6.0f, y, left + mw - 6.0f, y + 34.0f};
         const int hit_idx = static_cast<int>(popup_rows_.size());
-        popup_rows_.push_back({active_popup_, group, idx, track_id, row_rc});
+        popup_rows_.push_back({action, speed, track_id, row_rc});
 
         if (checked && glass_chip_active_) {
             d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(row_rc, 12.0f, 12.0f), glass_chip_active_.Get());
@@ -91,16 +91,14 @@ void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
 
     if (is_speed) {
         draw_header(L"Скорость");
-        for (int i = 0; i < static_cast<int>(kSpeedPresets.size()); ++i) {
-            const double sp = kSpeedPresets[i];
+        for (double sp : kSpeedPresets) {
             const bool active = std::abs(state_.speed - sp) < 0.01;
-            draw_row(0, i, 0, format_speed_menu_label(sp), L"", active);
+            draw_row(PopupAction::Speed, sp, 0, format_speed_menu_label(sp), L"", active);
         }
     } else {
         draw_header(L"Аудио");
-        for (int i = 0; i < static_cast<int>(state_.audio_tracks.size()); ++i) {
-            const auto& tr = state_.audio_tracks[i];
-            draw_row(1, i, tr.id, tr.title, tr.channels, tr.selected);
+        for (const auto& tr : state_.audio_tracks) {
+            draw_row(PopupAction::Audio, 0, tr.id, tr.title, tr.channels, tr.selected);
         }
 
         if (glass_divider_) {
@@ -114,12 +112,11 @@ void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
         for (const auto& s : state_.sub_tracks) {
             if (s.selected) any_sub_selected = true;
         }
-        draw_row(2, -1, 0, L"Выкл.", L"", !any_sub_selected);
-        for (int i = 0; i < static_cast<int>(state_.sub_tracks.size()); ++i) {
-            const auto& tr = state_.sub_tracks[i];
-            draw_row(2, i, tr.id, tr.title, L"", tr.selected);
+        draw_row(PopupAction::Subtitles, 0, 0, L"Выкл.", L"", !any_sub_selected);
+        for (const auto& tr : state_.sub_tracks) {
+            draw_row(PopupAction::Subtitles, 0, tr.id, tr.title, L"", tr.selected);
         }
-        draw_row(3, 0, 0, L"Добавить файл…", L"", false);
+        draw_row(PopupAction::AddSubtitle, 0, 0, L"Добавить файл…", L"", false);
     }
 
     d2d_context_->SetTransform(old_transform);

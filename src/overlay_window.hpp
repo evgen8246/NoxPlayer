@@ -25,12 +25,13 @@ enum class ActivePopupMenu : uint8_t {
     AudioSubtitles
 };
 
+enum class PopupAction { Speed, Audio, Subtitles, AddSubtitle };
+
 struct PopupRowHit {
-    ActivePopupMenu menu = ActivePopupMenu::None;
-    int group = -1; // 0 = speed, 1 = audio, 2 = subtitles, 3 = add_sub_file
-    int index = -1;
-    int64_t track_id = 0;
-    D2D1_RECT_F rect{};
+    PopupAction action;
+    double speed;
+    int64_t track_id;
+    D2D1_RECT_F rect;
 };
 
 class OverlayWindow {
@@ -106,6 +107,8 @@ private:
     void resize_swap_chain(UINT width, UINT height);
 
     void set_popup_menu(ActivePopupMenu menu);
+    void activate_popup_row(PopupRowHit row);
+    bool over_scrubber(float x, float y) const;
     void step_popup_animation();
     void stop_popup_timer();
 
