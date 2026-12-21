@@ -113,7 +113,7 @@ public static class NoxSmokeWindow {
         if (overlay == IntPtr.Zero || !GetClientRect(overlay, out Rect rect)) return false;
         double scale = GetDpiForWindow(overlay) / 96.0;
         if (scale <= 0) return false;
-        int x = rect.Right - (int)Math.Round(212 * scale);
+        int x = rect.Right - (int)Math.Round(151 * scale);
         int y = (int)Math.Round(14 * scale);
         return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | (x & 0xFFFF)));
     }
@@ -151,7 +151,7 @@ public static class NoxSmokeWindow {
         right -= showTimes ? 78 : 20;
         if (right <= left) return false;
         int x = (int)Math.Round((left + (right - left) * fraction) * scale);
-        int y = rect.Bottom - (int)Math.Round((28 + 32) * scale);
+        int y = rect.Bottom - (int)Math.Round((100 + 32) * scale);
         var position = new IntPtr((y << 16) | (x & 0xFFFF));
         return PostMessage(hwnd, message, new UIntPtr(message == 0x0202 ? 0u : 1u), position);
     }
