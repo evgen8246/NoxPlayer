@@ -5,10 +5,13 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+find_package(Threads REQUIRED)
+
 include(CTest)
 if (BUILD_TESTING)
-    add_executable(playlist-test tests/playlist.cpp src/media_inputs.cpp src/playlist_model.cpp)
+    add_executable(playlist-test tests/playlist.cpp src/media_inputs.cpp src/media_import.cpp src/playlist_model.cpp)
     target_include_directories(playlist-test PRIVATE src)
+    target_link_libraries(playlist-test PRIVATE Threads::Threads)
     add_test(NAME playlist COMMAND playlist-test)
 endif()
 
@@ -46,6 +49,8 @@ add_executable(NoxPlayer WIN32
     src/playlist_model.cpp
     src/media_inputs.cpp
     src/media_inputs.hpp
+    src/media_import.cpp
+    src/media_import.hpp
     src/taskbar_progress.hpp
     src/taskbar_progress.cpp
     src/smtc_controller.hpp
@@ -104,6 +109,7 @@ target_link_libraries(NoxPlayer PRIVATE
     dcomp
     dwmapi
     nox_thumbnails
+    Threads::Threads
     runtimeobject
     shell32
     comdlg32

@@ -28,7 +28,7 @@
 Проверка модели и импорта на Linux из корня проекта (C++20)
 
 ```sh
-g++ -std=c++20 -Isrc tests/playlist.cpp src/media_inputs.cpp src/playlist_model.cpp -o /tmp/playlist-test
+g++ -std=c++20 -pthread -Isrc tests/playlist.cpp src/media_inputs.cpp src/media_import.cpp src/playlist_model.cpp -o /tmp/playlist-test
 /tmp/playlist-test
 ```
 
@@ -64,7 +64,7 @@ g++ -std=c++20 -Isrc tests/playlist.cpp src/media_inputs.cpp src/playlist_model.
 | Закрыть плейлист, затем выйти из полноэкранного режима | Esc |
 | Дополнительные команды и журнал | Правая кнопка мыши |
 
-Для папок предусмотрены расширения MP4, MKV, AVI, MOV, WebM, TS, M4V, MPG, MPEG, M2TS, WMV, FLV, OGV и VOB. Регистр расширения не важен. Успешное декодирование зависит от сборки libmpv. Папки просматриваются синхронно, поэтому большая сетевая папка может временно замедлить интерфейс.
+Для папок предусмотрены расширения MP4, MKV, AVI, MOV, WebM, TS, M4V, MPG, MPEG, M2TS, WMV, FLV, OGV и VOB. Регистр расширения не важен. Успешное декодирование зависит от сборки libmpv. Папки просматриваются в фоновом потоке. Новое открытие с заменой очереди отменяет предыдущие запросы, а добавление обрабатывается в порядке команд.
 
 ### Подготовка Windows и проверка сборки
 

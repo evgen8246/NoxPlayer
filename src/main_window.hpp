@@ -7,6 +7,7 @@
 
 #include "app_config.hpp"
 #include "mpv_engine.hpp"
+#include "media_import.hpp"
 #include "overlay_window.hpp"
 #include "playlist_model.hpp"
 #include "smtc_controller.hpp"
@@ -28,6 +29,7 @@ private:
     static constexpr UINT kMsgSmtcAction = WM_APP + 2;
     static constexpr UINT kMsgSmtcSeek   = WM_APP + 3;
     static constexpr UINT kMsgThumbReady = WM_APP + 4;
+    static constexpr UINT kMsgImportReady = WM_APP + 5;
 
     static constexpr UINT_PTR kTimerHideHud = 10;
     static constexpr UINT     kHudHideMs    = 2000;
@@ -48,6 +50,7 @@ private:
     void sync_overlay_state();
     void sync_playlist();
     void load_current_playlist_item();
+    void apply_import(const media::ImportResult& result);
     void handle_smtc_action(SmtcAction action);
 
     void show_hud_temporarily();
@@ -68,6 +71,7 @@ private:
     SmtcController smtc_{};
     TaskbarProgress taskbar_{};
     PlaylistModel playlist_{};
+    media::ImportWorker import_worker_;
 
     bool initialized_ = false;
 

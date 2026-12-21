@@ -8,7 +8,6 @@
 #include <format>
 
 #include "win_util.hpp"
-#include "media_inputs.hpp"
 #include "../resources/resource.h"
 
 namespace fs = std::filesystem;
@@ -66,6 +65,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
 
     wire_callbacks();
     thumb_gen_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgThumbReady, 0, 0); });
+    import_worker_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgImportReady, 0, 0); });
     initialized_ = true;
     ShowWindow(hwnd_, config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
     UpdateWindow(hwnd_);
@@ -117,6 +117,7 @@ void MainWindow::wire_callbacks() {
     };
     overlay_.on_add_playlist_files = [this]() { open_file_dialog(true); };
     overlay_.on_clear_playlist = [this]() {
+        import_worker_.cancel();
         playlist_.clear();
         sync_playlist();
         sync_overlay_state();
@@ -137,15 +138,18 @@ int MainWindow::run_message_loop() {
 }
 
 void MainWindow::open_files(const std::vector<std::wstring>& paths, bool append) {
-    if (paths.empty()) return;
-    const media::Paths inputs(paths.begin(), paths.end());
+    import_worker_.submit(media::Paths(paths.begin(), paths.end()), append);
+}
+
+void MainWindow::apply_import(const media::ImportResult& result) {
     std::vector<std::wstring> files;
-    for (const auto& file : media::expand(inputs)) files.push_back(file.wstring());
+    files.reserve(result.files.size());
+    for (const auto& file : result.files) files.push_back(file.wstring());
     if (files.empty()) {
         overlay_.show_osd(L"В папке нет доступных видео");
         return;
     }
-    if (append && !playlist_.empty()) {
+    if (result.append && !playlist_.empty()) {
         playlist_.append_files(files);
         sync_playlist();
         sync_overlay_state();
@@ -325,6 +329,10 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
 
+        case kMsgImportReady:
+            for (const auto& result : import_worker_.take_ready()) apply_import(result);
+            return 0;
+
         case kMsgThumbReady:
             overlay_.refresh_preview_thumbnail();
             return 0;
@@ -461,6 +469,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                 initialized_ = false;
             }
             overlay_.invalidate_visual_cache();
+            import_worker_.shutdown();
             thumb_gen_.shutdown();
             smtc_.shutdown();
             taskbar_.shutdown();
