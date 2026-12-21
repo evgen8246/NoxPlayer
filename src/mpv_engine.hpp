@@ -17,6 +17,7 @@ struct mpv_event_property;
 struct MediaOpenRequest;
 struct PlaylistItem;
 struct StartupTimings;
+struct FirstPaint;
 
 #include "playback_state.hpp"
 #include "playback_events.hpp"
@@ -29,7 +30,7 @@ public:
     MpvEngine(const MpvEngine&) = delete;
     MpvEngine& operator=(const MpvEngine&) = delete;
 
-    void begin_init(HWND video_hwnd, UINT ready_message);
+    void begin_init(HWND video_hwnd, UINT ready_message, const FirstPaint& paint);
     bool finish_init(std::function<bool()> on_wakeup);
     void shutdown();
     void process_events();

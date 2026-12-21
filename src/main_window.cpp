@@ -60,15 +60,16 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     if (!overlay_.create(hInstance, hwnd_)) return false;
     startup_.overlay = startup_ms();
     wire_callbacks();
-    // Do not put initialization behind a potentially slow ShowWindow.
-    // The workers prepare resources only. The message loop adopts them.
-    overlay_.begin_graphics(kMsgGraphicsReady);
-    mpv_.begin_init(hwnd_, kMsgEngineReady);
+    std::promise<void> shown;
+    const FirstPaint paint{shown.get_future().share()};
+    overlay_.begin_graphics(kMsgGraphicsReady, paint);
+    mpv_.begin_init(hwnd_, kMsgEngineReady, paint);
     startup_.workers = startup_ms();
     ShowWindow(hwnd_, config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
     startup_.shown = startup_ms();
     UpdateWindow(hwnd_);
     startup_.window = startup_ms();
+    shown.set_value();
     if (config_.always_on_top) set_always_on_top(true, false);
     overlay_.sync_bounds_to_owner();
 

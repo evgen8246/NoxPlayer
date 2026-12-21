@@ -41,11 +41,12 @@ bool load_mpv_library() {
 
 } // namespace
 
-void MpvEngine::begin_init(HWND hwnd, UINT ready_message) {
+void MpvEngine::begin_init(HWND hwnd, UINT ready_message, const FirstPaint& paint) {
     // The UI can use state_ while the worker exclusively owns prepared_ and
     // the log. No UI command reaches libmpv until finish_init publishes mpv_.
-    initializer_ = std::thread([this, hwnd, ready_message] {
+    initializer_ = std::thread([this, hwnd, ready_message, paint] {
         try {
+            paint.wait();
             prepared_ = prepare(hwnd);
         } catch (...) {
             prepared_ = nullptr;

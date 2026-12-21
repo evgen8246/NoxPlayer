@@ -1,4 +1,5 @@
 #include "overlay_window.hpp"
+#include "startup_clock.hpp"
 
 #include <algorithm>
 
@@ -22,10 +23,11 @@ ComPtr<ID3D11Device> create_overlay_device() {
 }
 }
 
-void OverlayWindow::begin_graphics(UINT ready_message) {
+void OverlayWindow::begin_graphics(UINT ready_message, const FirstPaint& paint) {
     // ID3D11Device is free-threaded. Direct2D, composition and presentation
     // stay on the owner thread, including all recovery after device loss.
-    device_worker_ = std::thread([this, owner = owner_hwnd_, ready_message] {
+    device_worker_ = std::thread([this, owner = owner_hwnd_, ready_message, paint] {
+        paint.wait();
         prepared_device_ = create_overlay_device();
         PostMessageW(owner, ready_message, 0, 0);
     });

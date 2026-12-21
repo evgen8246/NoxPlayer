@@ -20,6 +20,8 @@
 #include "scrub_throttle.hpp"
 #include "thumb_cache.hpp"
 
+struct FirstPaint;
+
 enum class ActivePopupMenu : uint8_t {
     None = 0,
     Speed,
@@ -46,7 +48,7 @@ public:
     OverlayWindow& operator=(const OverlayWindow&) = delete;
 
     bool create(HINSTANCE hInstance, HWND owner_hwnd);
-    void begin_graphics(UINT ready_message);
+    void begin_graphics(UINT ready_message, const FirstPaint& paint);
     void finish_graphics();
     void destroy();
     void sync_bounds_to_owner();
