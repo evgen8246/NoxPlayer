@@ -26,9 +26,11 @@ try {
     $prefix = Join-Path $work 'install'
     $headersBuild = Join-Path $work 'headers-build'
     $loaderBuild = Join-Path $work 'loader-build'
-    Invoke-CMake -S $headers -B $headersBuild -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_INSTALL_PREFIX=$prefix"
+    $generator = @('-G', 'Visual Studio 17 2022', '-A', 'x64')
+    if ($env:NOXPLAYER_CMAKE_GENERATOR) { $generator = @('-G', $env:NOXPLAYER_CMAKE_GENERATOR) }
+    Invoke-CMake -S $headers -B $headersBuild @generator "-DCMAKE_INSTALL_PREFIX=$prefix"
     Invoke-CMake --install $headersBuild --config Release
-    Invoke-CMake -S $loader -B $loaderBuild -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_PREFIX_PATH=$prefix" "-DCMAKE_INSTALL_PREFIX=$prefix" -DBUILD_TESTS=OFF -DDYNAMIC_LINK_MSVC_RUNTIME_LIBRARY=OFF
+    Invoke-CMake -S $loader -B $loaderBuild @generator "-DCMAKE_PREFIX_PATH=$prefix" "-DCMAKE_INSTALL_PREFIX=$prefix" -DBUILD_TESTS=OFF -DDYNAMIC_LINK_MSVC_RUNTIME_LIBRARY=OFF
     Invoke-CMake --build $loaderBuild --config Release --parallel
     Invoke-CMake --install $loaderBuild --config Release
 
