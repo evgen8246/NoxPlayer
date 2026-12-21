@@ -40,6 +40,7 @@ void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
     top_controls_rect_ = D2D1::RectF(dip_w - 8.0f - 90.0f, 3.0f, dip_w - 8.0f, 25.0f);
     playlist_btn_rect_ = D2D1::RectF(top_controls_rect_.left - 8.0f - 76.0f, 3.0f,
                                      top_controls_rect_.left - 8.0f, 25.0f);
+    url_btn_rect_ = D2D1::RectF(playlist_btn_rect_.left - 52.0f, 3.0f, playlist_btn_rect_.left - 8.0f, 25.0f);
     for (int i = 0; i < 3; ++i) {
         const float l = top_controls_rect_.left + i * 30.0f;
         win_btn_rects_[i] = D2D1::RectF(l, top_controls_rect_.top, l + 30.0f, top_controls_rect_.bottom);
@@ -82,7 +83,7 @@ void OverlayWindow::draw_top_bar(float dip_w) {
         d2d_context_->FillRectangle(top_bar_rect_, top_shade_brush_.Get());
     }
     if (title_format_ && text_white_brush_ && !state_.title.empty()) {
-        const D2D1_RECT_F tr = D2D1::RectF(12.0f, 4.0f, playlist_btn_rect_.left - 12.0f, 24.0f);
+        const D2D1_RECT_F tr = D2D1::RectF(12.0f, 4.0f, url_btn_rect_.left - 12.0f, 24.0f);
         d2d_context_->DrawTextW(state_.title.c_str(), static_cast<UINT32>(state_.title.size()),
                                 title_format_.Get(), tr, text_white_brush_.Get(),
                                 D2D1_DRAW_TEXT_OPTIONS_CLIP);
@@ -99,6 +100,14 @@ void OverlayWindow::draw_top_bar(float dip_w) {
         const wchar_t* pl_lbl = L"Плейлист";
         d2d_context_->DrawTextW(pl_lbl, static_cast<UINT32>(wcslen(pl_lbl)),
                                 badge_format_.Get(), playlist_btn_rect_, text_white_brush_.Get());
+    }
+
+    draw_glass_surface(url_btn_rect_, 11.0f, false, 1.0f);
+    if (pt_in_rect(url_btn_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
+        d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(url_btn_rect_, 11.0f, 11.0f), glass_hover_.Get());
+    }
+    if (badge_format_ && text_white_brush_) {
+        d2d_context_->DrawTextW(L"URL", 3, badge_format_.Get(), url_btn_rect_, text_white_brush_.Get());
     }
 
     draw_glass_surface(top_controls_rect_, 11.0f, false, 1.0f);

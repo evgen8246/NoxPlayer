@@ -28,7 +28,7 @@ public:
     void shutdown();
     void process_events();
 
-    void load_file(std::wstring_view path);
+    void load_file(std::wstring_view path, bool disk_cache = false);
     void toggle_pause();
     void set_pause(bool paused);
     void seek_relative(double delta_sec);
@@ -49,6 +49,7 @@ public:
     const PlaybackState& state() const { return state_; }
 
     std::function<void()> on_state_changed;
+    std::function<void(bool network)> on_playback_error;
 
 private:
     static void wakeup_trampoline(void* ctx);
@@ -59,6 +60,7 @@ private:
     void handle_log_message(const mpv_event_log_message* msg);
     bool apply_property(uint64_t id, const mpv_event_property* event);
     void clear_media_state();
+    void log_disk_cache();
     void refresh_tracks();
     void refresh_chapters();
 
@@ -66,6 +68,8 @@ private:
     std::function<bool()> on_wakeup_;
     std::atomic_bool wakeup_queued_{false};
     PlaybackState state_{};
+    bool remote_media_ = false;
+    bool log_disk_cache_pending_ = false;
 
     std::ofstream log_stream_;
 };

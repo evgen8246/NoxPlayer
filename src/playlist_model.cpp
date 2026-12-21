@@ -1,4 +1,5 @@
 #include "playlist_model.hpp"
+#include "http_media_url.hpp"
 
 #include <filesystem>
 
@@ -6,6 +7,7 @@ namespace fs = std::filesystem;
 
 std::wstring PlaylistModel::extract_title(const std::wstring& path) {
     if (path.empty()) return {};
+    if (const auto url = media::parse_http_media_url(path)) return std::wstring(media::url_display_title(*url));
     const std::wstring fname = fs::path(path).filename().wstring();
     return fname.empty() ? path : fname;
 }

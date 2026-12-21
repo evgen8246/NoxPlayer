@@ -10,6 +10,7 @@
 
 #include "app_config.hpp"
 #include "win_util.hpp"
+#include "http_media_url.hpp"
 
 namespace fs = std::filesystem;
 
@@ -112,6 +113,34 @@ void MpvEngine::handle_log_message(const mpv_event_log_message* msg) {
     }
 }
 
+void MpvEngine::log_disk_cache() {
+    if (!log_disk_cache_pending_ || !log_stream_.is_open()) return;
+    log_disk_cache_pending_ = false;
+
+    mpv_node cache{};
+    if (mpv_get_property(mpv_, "demuxer-cache-state", MPV_FORMAT_NODE, &cache) < 0) {
+        log_stream_ << "[warn] Network cache state unavailable\n" << std::flush;
+        return;
+    }
+    int64_t bytes = -1;
+    if (cache.format == MPV_FORMAT_NODE_MAP && cache.u.list) {
+        const auto& entries = *cache.u.list;
+        for (int i = 0; i < entries.num; ++i) {
+            if (std::string_view(entries.keys[i]) == "file-cache-bytes" &&
+                entries.values[i].format == MPV_FORMAT_INT64) {
+                bytes = entries.values[i].u.int64;
+                break;
+            }
+        }
+    }
+    mpv_free_node_contents(&cache);
+    if (bytes >= 0) {
+        log_stream_ << "[info] Network disk cache active (" << bytes << " bytes)\n" << std::flush;
+    } else {
+        log_stream_ << "[warn] Network disk cache unavailable for this stream\n" << std::flush;
+    }
+}
+
 bool MpvEngine::init(HWND video_hwnd, std::function<bool()> on_wakeup) {
     shutdown();
     on_wakeup_ = std::move(on_wakeup);
@@ -134,6 +163,9 @@ bool MpvEngine::init(HWND video_hwnd, std::function<bool()> on_wakeup) {
 
     const std::string wl_dir = utf16_to_utf8(AppConfig::watch_later_dir());
     mpv_set_option_string(mpv_, "watch-later-directory", wl_dir.c_str());
+
+    const auto cache_dir = utf16_to_utf8((fs::path(AppConfig::config_dir()) / L"stream_cache").wstring());
+    mpv_set_option_string(mpv_, "demuxer-cache-dir", cache_dir.c_str());
 
     const int result = mpv_initialize(mpv_);
     if (result < 0) {
@@ -163,6 +195,8 @@ void MpvEngine::shutdown() {
     wakeup_queued_.store(false, std::memory_order_relaxed);
     close_log_file();
     state_ = {};
+    remote_media_ = false;
+    log_disk_cache_pending_ = false;
 }
 
 void MpvEngine::process_events() {
@@ -187,6 +221,7 @@ void MpvEngine::process_events() {
                 const auto* end = static_cast<const mpv_event_end_file*>(ev->data);
                 if (end && end->reason == MPV_END_FILE_REASON_ERROR) {
                     log_stream_ << "[error] Playback failed: " << mpv_error_string(end->error) << '\n' << std::flush;
+                    if (on_playback_error) on_playback_error(remote_media_);
                 }
                 [[fallthrough]];
             }
@@ -195,6 +230,7 @@ void MpvEngine::process_events() {
                 changed = true;
                 break;
             case MPV_EVENT_PLAYBACK_RESTART: {
+                log_disk_cache();
                 if (log_stream_.is_open()) {
                     log_stream_ << "[info] Playback restarted\n" << std::flush;
                 }
@@ -249,7 +285,7 @@ bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
     }
     if (event->format == MPV_FORMAT_STRING && property == Property::Title) {
         const auto* title = *static_cast<char* const*>(event->data);
-        if (!title) return false;
+        if (!title || remote_media_) return false;
         state_.media_title = utf8_to_utf16(title);
         return true;
     }
@@ -267,17 +303,26 @@ bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
     return true;
 }
 
-void MpvEngine::load_file(std::wstring_view path) {
+void MpvEngine::load_file(std::wstring_view path, bool disk_cache) {
     if (!mpv_ || path.empty()) return;
     const std::string utf8 = utf16_to_utf8(path);
-    const char* cmd[] = {"loadfile", utf8.c_str(), "replace", nullptr};
-    const int result = mpv_command_async(mpv_, 0, cmd);
+    const auto url = media::parse_http_media_url(path);
+    const char* local[] = {"loadfile", utf8.c_str(), "replace", nullptr};
+    const char* network[] = {"loadfile", utf8.c_str(), "replace", "-1",
+        disk_cache
+            ? "cache=yes,cache-on-disk=yes,demuxer-cache-unlink-files=whendone,tls-verify=yes"
+            : "cache=yes,cache-on-disk=no,tls-verify=yes",
+        nullptr};
+    const int result = mpv_command_async(mpv_, 0, url ? network : local);
     if (result < 0) {
         log_stream_ << "[error] loadfile: " << mpv_error_string(result) << '\n' << std::flush;
+        if (on_playback_error) on_playback_error(url.has_value());
         return;
     }
     clear_media_state();
-    state_.media_title = fs::path(path).filename().wstring();
+    remote_media_ = url.has_value();
+    log_disk_cache_pending_ = remote_media_ && disk_cache;
+    state_.media_title = url ? std::wstring(media::url_display_title(*url)) : fs::path(path).filename().wstring();
 }
 
 void MpvEngine::toggle_pause() {

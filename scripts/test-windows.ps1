@@ -1,4 +1,4 @@
-param([string]$Player = 'dist/NoxPlayer.exe', [string]$ThumbnailTest)
+param([string]$Player = 'dist/NoxPlayer.exe', [string]$ThumbnailTest, [switch]$UrlTest)
 
 $ErrorActionPreference = 'Stop'
 $Player = (Resolve-Path $Player).Path
@@ -9,6 +9,8 @@ $previousConfig = $env:NOXPLAYER_CONFIG_DIR
 $env:NOXPLAYER_CONFIG_DIR = $config
 $log = Join-Path $config 'mpv.log'
 $process = $null
+$httpServer = $null
+$httpsServer = $null
 New-Item -ItemType Directory -Path $config -Force | Out-Null
 # Seed a preference in the format written by 1.0.0.
 Set-Content -LiteralPath (Join-Path $config 'player.ini') -Value 'volume=37.0' -Encoding ascii
@@ -98,6 +100,40 @@ public static class NoxSmokeWindow {
             return false;
         }, IntPtr.Zero);
         return overlay;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+    [DllImport("user32.dll")]
+    private static extern bool CheckDlgButton(IntPtr dialog, int id, uint checkedState);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessage(IntPtr hwnd, uint message, UIntPtr wParam, string text);
+
+    public static bool ClickUrlButton(IntPtr overlay) {
+        if (overlay == IntPtr.Zero || !GetClientRect(overlay, out Rect rect)) return false;
+        double scale = GetDpiForWindow(overlay) / 96.0;
+        if (scale <= 0) return false;
+        int x = rect.Right - (int)Math.Round(212 * scale);
+        int y = (int)Math.Round(14 * scale);
+        return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | (x & 0xFFFF)));
+    }
+
+    public static IntPtr FindUrlDialog(IntPtr owner) {
+        IntPtr dialog = IntPtr.Zero;
+        EnumThreadWindows(GetWindowThreadProcessId(owner, out _), (hwnd, _) => {
+            if (GetWindow(hwnd, 4) != owner || GetDlgItem(hwnd, 1002) == IntPtr.Zero) return true;
+            dialog = hwnd;
+            return false;
+        }, IntPtr.Zero);
+        return dialog;
+    }
+
+    public static bool EnterUrl(IntPtr dialog, string url, bool cache) {
+        IntPtr input = GetDlgItem(dialog, 1001);
+        return input != IntPtr.Zero &&
+            SendMessage(input, 0x000c, UIntPtr.Zero, url) != IntPtr.Zero &&
+            CheckDlgButton(dialog, 1002, cache ? 1u : 0u) &&
+            PostMessage(input, 0x0100, new UIntPtr(0x0d), IntPtr.Zero);
     }
 
     // Follow the HUD's DIP layout and deliver mouse messages to its window.
@@ -201,10 +237,180 @@ public static class NoxSmokeWindow {
         (Get-ChildItem -LiteralPath $config -Filter 'player.*.tmp')) {
         throw 'Player settings were not saved or a temporary settings file remains.'
     }
+    if ($UrlTest) {
+        function Start-EmptyPlayer {
+            $instance = Start-Process -FilePath $Player -PassThru
+            for ($i = 0; $i -lt 100; $i++) {
+                $instance.Refresh()
+                if ($instance.HasExited) { throw 'Player exited during URL test startup.' }
+                if ($instance.MainWindowHandle -ne [IntPtr]::Zero) { return $instance }
+                Start-Sleep -Milliseconds 100
+            }
+            $instance.Kill()
+            throw 'Player did not show a window for the URL test.'
+        }
+
+        function Close-UrlPlayer {
+            if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
+                throw 'Player did not close cleanly after the URL test.'
+            }
+        }
+
+        Copy-Item $first (Join-Path $work 'stream')
+        Copy-Item $first (Join-Path $work 'memory-stream')
+        $serverOut = Join-Path $work 'http-out.log'
+        $serverErr = Join-Path $work 'http-err.log'
+        $httpServer = Start-Process -FilePath python -ArgumentList "-u -m http.server 0 --bind 127.0.0.1 --directory `"$work`"" `
+            -RedirectStandardOutput $serverOut -RedirectStandardError $serverErr -PassThru
+        $port = $null
+        for ($i = 0; $i -lt 100; $i++) {
+            $binding = Select-String -LiteralPath $serverOut -Pattern 'port (\d+)'
+            if ($binding) {
+                $port = $binding[0].Matches[0].Groups[1].Value
+                break
+            }
+            if ($httpServer.HasExited) { throw 'Local HTTP server exited before binding.' }
+            Start-Sleep -Milliseconds 100
+        }
+        if (!$port) { throw 'Local HTTP server did not start.' }
+        $origin = "http://127.0.0.1:$port"
+        $process = Start-EmptyPlayer
+        $owner = $process.MainWindowHandle
+        $overlay = [NoxSmokeWindow]::FindOverlay($owner)
+        function Open-UrlTestDialog {
+            if (![NoxSmokeWindow]::ClickUrlButton($overlay)) { throw 'Could not click the URL button.' }
+            for ($i = 0; $i -lt 100; $i++) {
+                $window = [NoxSmokeWindow]::FindUrlDialog($owner)
+                if ($window -ne [IntPtr]::Zero) { return $window }
+                if ($process.HasExited) { throw 'Player exited while opening the URL dialog.' }
+                Start-Sleep -Milliseconds 100
+            }
+            throw 'Clicking URL did not open the input dialog.'
+        }
+
+        $dialog = Open-UrlTestDialog
+        if (![NoxSmokeWindow]::EnterUrl($dialog, 'file:///local.mkv', $false)) {
+            throw 'Could not submit an unsupported URL for validation.'
+        }
+        Start-Sleep -Milliseconds 250
+        if ([NoxSmokeWindow]::FindUrlDialog($owner) -ne $dialog) {
+            throw 'The input dialog accepted an unsupported URL.'
+        }
+
+        if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/missing.mkv", $false)) {
+            throw 'Could not submit a missing HTTP video.'
+        }
+        $failedAsExpected = $false
+        for ($i = 0; $i -lt 100; $i++) {
+            if ($process.HasExited) { throw 'Player closed after an HTTP failure.' }
+            if (Select-String -LiteralPath $log -Pattern '[error] Playback failed:' -SimpleMatch -Quiet) {
+                $failedAsExpected = $true
+                break
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        if (!$failedAsExpected) { throw 'The missing HTTP video was not reported as a playback failure.' }
+
+        # Keep the certificate untrusted and verify that playback rejects it.
+        $rsa = [Security.Cryptography.RSA]::Create(2048)
+        try {
+            $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                'CN=127.0.0.1', $rsa, [Security.Cryptography.HashAlgorithmName]::SHA256,
+                [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            $san = [Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new()
+            $san.AddIpAddress([Net.IPAddress]::Loopback)
+            $request.CertificateExtensions.Add($san.Build())
+            $certificate = $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddHours(1))
+            try {
+                Set-Content -LiteralPath (Join-Path $work 'cert.pem') -Value $certificate.ExportCertificatePem() -Encoding ascii
+                Set-Content -LiteralPath (Join-Path $work 'key.pem') -Value $rsa.ExportPkcs8PrivateKeyPem() -Encoding ascii
+            }
+            finally { $certificate.Dispose() }
+        }
+        finally { $rsa.Dispose() }
+
+        $tlsFixture = Join-Path $work 'https-fixture.py'
+        @'
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from functools import partial
+import ssl
+
+root = Path(__file__).parent
+with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(root))) as server:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(root / "cert.pem", root / "key.pem")
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    print(server.server_port, flush=True)
+    server.serve_forever()
+'@ | Set-Content -LiteralPath $tlsFixture -Encoding ascii
+        $tlsOut = Join-Path $work 'https-out.log'
+        $tlsErr = Join-Path $work 'https-err.log'
+        $httpsServer = Start-Process -FilePath python -ArgumentList ('"' + $tlsFixture + '"') `
+            -RedirectStandardOutput $tlsOut -RedirectStandardError $tlsErr -PassThru
+        $tlsPort = $null
+        for ($i = 0; $i -lt 100; $i++) {
+            $tlsPort = Get-Content -LiteralPath $tlsOut -TotalCount 1
+            if ($tlsPort -match '^\d+$') { break }
+            if ($httpsServer.HasExited) { throw 'Local HTTPS server exited before binding.' }
+            Start-Sleep -Milliseconds 100
+        }
+        if ($tlsPort -notmatch '^\d+$') { throw 'Local HTTPS server did not start.' }
+
+        $failures = @(Select-String -LiteralPath $log -Pattern '[error] Playback failed:' -SimpleMatch).Count
+        $beforeTls = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
+        $dialog = Open-UrlTestDialog
+        if (![NoxSmokeWindow]::EnterUrl($dialog, "https://127.0.0.1:$tlsPort/stream", $false)) {
+            throw 'Could not submit the untrusted HTTPS URL.'
+        }
+        $rejected = $false
+        for ($i = 0; $i -lt 100; $i++) {
+            if ($process.HasExited) { throw 'Player closed after a TLS failure.' }
+            if (@(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count -gt $beforeTls) {
+                throw 'Playback accepted an untrusted HTTPS certificate.'
+            }
+            if (@(Select-String -LiteralPath $log -Pattern '[error] Playback failed:' -SimpleMatch).Count -gt $failures) {
+                $rejected = $true
+                break
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        if (!$rejected) { throw 'Playback did not report rejection of the untrusted HTTPS certificate.' }
+        Write-Host 'Verified untrusted HTTPS certificate rejection.'
+
+        $dialog = Open-UrlTestDialog
+        $restartCount = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
+        if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/stream?example=1", $true)) {
+            throw 'Could not submit the HTTP URL in the dialog.'
+        }
+        Wait-ForPlayback 'stream' ($restartCount + 1)
+        if ($process.MainWindowTitle.Contains('?')) { throw 'A URL query was shown in the player title.' }
+        $cacheDir = Join-Path $config 'stream_cache'
+        # Windows directory metadata can report an old size while a file is open.
+        $cacheActive = Select-String -LiteralPath $log -Pattern 'Network disk cache active \(([1-9]\d*) bytes\)' -Quiet
+        if (!$cacheActive -or !(Test-Path -LiteralPath $cacheDir) -or
+            !(Get-ChildItem -LiteralPath $cacheDir -Filter 'mpv-cache-*.dat' -File -Force)) {
+            throw 'HTTP playback did not write the requested temporary disk cache.'
+        }
+        # Verify that switching to memory removes the previous stream's cache.
+        $restartCount = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
+        $dialog = Open-UrlTestDialog
+        if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/memory-stream", $false)) {
+            throw 'Could not submit the HTTP URL with disk cache disabled.'
+        }
+        Wait-ForPlayback 'memory-stream' ($restartCount + 1)
+        if (Get-ChildItem -LiteralPath $cacheDir -File -Force) {
+            throw 'Switching streams did not remove the previous stream disk cache.'
+        }
+        Close-UrlPlayer
+        Write-Host 'Verified URL dialog, HTTP failure recovery, playback, and switching from disk to memory cache.'
+    }
 }
 finally {
     $env:NOXPLAYER_CONFIG_DIR = $previousConfig
     if ($process -and !$process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    if ($httpsServer -and !$httpsServer.HasExited) { $httpsServer.Kill(); $httpsServer.WaitForExit() }
+    if ($httpServer -and !$httpServer.HasExited) { $httpServer.Kill(); $httpServer.WaitForExit() }
     if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 40 }
     Remove-Item -LiteralPath $work -Recurse -Force
 }
