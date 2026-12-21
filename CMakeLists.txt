@@ -23,6 +23,19 @@ enable_language(RC)
 
 set(MPV_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpv" CACHE PATH "Path to libmpv SDK")
 
+add_library(nox_thumbnails STATIC src/thumb_cache.cpp src/thumb_generator.cpp)
+target_compile_definitions(nox_thumbnails PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(nox_thumbnails PRIVATE /W4 /permissive- /utf-8 /EHsc)
+set_property(TARGET nox_thumbnails PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_include_directories(nox_thumbnails PUBLIC src)
+target_link_libraries(nox_thumbnails PRIVATE windowscodecs ole32 uuid)
+
+if (BUILD_TESTING)
+    add_executable(thumbnails-test tests/thumbnails.cpp)
+    set_property(TARGET thumbnails-test PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    target_link_libraries(thumbnails-test PRIVATE nox_thumbnails)
+endif()
+
 add_executable(NoxPlayer WIN32
     src/main.cpp
     src/app_config.hpp
@@ -37,10 +50,6 @@ add_executable(NoxPlayer WIN32
     src/taskbar_progress.cpp
     src/smtc_controller.hpp
     src/smtc_controller.cpp
-    src/thumb_cache.hpp
-    src/thumb_cache.cpp
-    src/thumb_generator.hpp
-    src/thumb_generator.cpp
     src/playback_state.hpp
     src/mpv_engine.hpp
     src/mpv_engine.cpp
@@ -94,7 +103,7 @@ target_link_libraries(NoxPlayer PRIVATE
     dwrite
     dcomp
     dwmapi
-    windowscodecs
+    nox_thumbnails
     runtimeobject
     shell32
     comdlg32

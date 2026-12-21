@@ -214,9 +214,9 @@ std::optional<ThumbFrame> ThumbGenerator::decode_frame_ffmpeg(
     const std::wstring& media_path,
     double sec,
     int64_t bucket_sec,
-    void* wic_factory_ptr)
+    IWICImagingFactory* wic_factory)
 {
-    if (stop_.load(std::memory_order_acquire) || !wic_factory_ptr) {
+    if (stop_.load(std::memory_order_acquire) || !wic_factory) {
         return std::nullopt;
     }
 
@@ -231,15 +231,19 @@ std::optional<ThumbFrame> ThumbGenerator::decode_frame_ffmpeg(
     }
     UniqueHandle stdout_read(raw_read);
     UniqueHandle stdout_write(raw_write);
-    SetHandleInformation(stdout_read.get(), HANDLE_FLAG_INHERIT, 0);
+    if (!SetHandleInformation(stdout_read.get(), HANDLE_FLAG_INHERIT, 0)) return std::nullopt;
+    UniqueHandle dev_null(CreateFileW(
+        L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+    if (!dev_null) return std::nullopt;
 
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
     si.wShowWindow = SW_HIDE;
     si.hStdOutput = stdout_write.get();
-    si.hStdError = stdout_write.get();
-    si.hStdInput = nullptr;
+    si.hStdError = dev_null.get();
+    si.hStdInput = dev_null.get();
 
     PROCESS_INFORMATION pi{};
     std::wstring cmd = build_ffmpeg_command(ffmpeg_path, media_path, sec);
@@ -296,7 +300,7 @@ std::optional<ThumbFrame> ThumbGenerator::decode_frame_ffmpeg(
             DWORD exit_code = 0;
             if (!GetExitCodeProcess(proc.get(), &exit_code) || exit_code != 0) return std::nullopt;
             return decode_png_bytes_with_wic(
-                png_data, bucket_sec, static_cast<IWICImagingFactory*>(wic_factory_ptr));
+                png_data, bucket_sec, wic_factory);
         }
         if (wait != WAIT_TIMEOUT) break;
     }

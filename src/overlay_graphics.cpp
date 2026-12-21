@@ -22,7 +22,7 @@ void OverlayWindow::release_glass_brushes() {
 void OverlayWindow::release_device_resources() {
     invalidate_visual_cache();
     release_glass_brushes();
-    stop_popup_timer();
+    if (d2d_context_) d2d_context_->SetTarget(nullptr);
     target_bitmap_.Reset();
     dcomp_visual_.Reset();
     dcomp_target_.Reset();
@@ -37,7 +37,12 @@ void OverlayWindow::release_device_resources() {
 bool OverlayWindow::ensure_device_resources() {
     if (d2d_context_ && swap_chain_ && target_bitmap_) return true;
     if (!hwnd_ || !d2d_factory_) return false;
+    if (create_device_resources()) return true;
+    release_device_resources();
+    return false;
+}
 
+bool OverlayWindow::create_device_resources() {
     const UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
     D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
     auto create_device = [&](D3D_DRIVER_TYPE driver) {
@@ -76,10 +81,14 @@ bool OverlayWindow::ensure_device_resources() {
     if (FAILED(DCompositionCreateDevice(dxgi_device_.Get(), IID_PPV_ARGS(&dcomp_device_)))) return false;
     if (FAILED(dcomp_device_->CreateTargetForHwnd(hwnd_, TRUE, &dcomp_target_))) return false;
     if (FAILED(dcomp_device_->CreateVisual(&dcomp_visual_))) return false;
-    dcomp_visual_->SetContent(swap_chain_.Get());
-    dcomp_target_->SetRoot(dcomp_visual_.Get());
-    dcomp_device_->Commit();
+    if (FAILED(dcomp_visual_->SetContent(swap_chain_.Get())) ||
+        FAILED(dcomp_target_->SetRoot(dcomp_visual_.Get())) ||
+        FAILED(dcomp_device_->Commit())) return false;
 
+    return attach_back_buffer();
+}
+
+bool OverlayWindow::attach_back_buffer() {
     ComPtr<IDXGISurface> surface;
     if (FAILED(swap_chain_->GetBuffer(0, IID_PPV_ARGS(&surface)))) return false;
     D2D1_BITMAP_PROPERTIES1 bp = D2D1::BitmapProperties1(
@@ -102,22 +111,9 @@ void OverlayWindow::resize_swap_chain(UINT width, UINT height) {
     d2d_context_->SetTarget(nullptr);
     target_bitmap_.Reset();
 
-    const HRESULT hr = swap_chain_->ResizeBuffers(0, pixel_w_, pixel_h_, DXGI_FORMAT_UNKNOWN, 0);
-    if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
+    if (FAILED(swap_chain_->ResizeBuffers(0, pixel_w_, pixel_h_, DXGI_FORMAT_UNKNOWN, 0)) ||
+        !attach_back_buffer()) {
         release_device_resources();
-        return;
-    }
-
-    ComPtr<IDXGISurface> surface;
-    if (SUCCEEDED(swap_chain_->GetBuffer(0, IID_PPV_ARGS(&surface)))) {
-        D2D1_BITMAP_PROPERTIES1 bp = D2D1::BitmapProperties1(
-            D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
-            dpi_, dpi_
-        );
-        if (SUCCEEDED(d2d_context_->CreateBitmapFromDxgiSurface(surface.Get(), &bp, &target_bitmap_))) {
-            d2d_context_->SetTarget(target_bitmap_.Get());
-        }
     }
 }
 

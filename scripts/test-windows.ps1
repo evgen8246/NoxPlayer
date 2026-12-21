@@ -1,4 +1,4 @@
-param([string]$Player = 'dist/NoxPlayer.exe')
+param([string]$Player = 'dist/NoxPlayer.exe', [string]$ThumbnailTest)
 
 $ErrorActionPreference = 'Stop'
 $Player = (Resolve-Path $Player).Path
@@ -39,6 +39,11 @@ try {
     & $ffmpeg -nostdin -hide_banner -loglevel error -i $sample -c:v ffv1 -y $first
     if ($LASTEXITCODE -ne 0) { throw 'Failed to encode the sample Matroska video.' }
     Copy-Item $first (Join-Path $folder.FullName '10.mkv')
+
+    if ($ThumbnailTest) {
+        & $ThumbnailTest $first (Join-Path $folder.FullName '10.mkv')
+        if ($LASTEXITCODE -ne 0) { throw 'Thumbnail worker regression test failed.' }
+    }
 
     Add-Type -TypeDefinition @'
 using System;

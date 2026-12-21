@@ -12,6 +12,8 @@
 
 #include "thumb_cache.hpp"
 
+struct IWICImagingFactory;
+
 class ThumbGenerator {
 public:
     ThumbGenerator() = default;
@@ -35,7 +37,7 @@ private:
                                                   const std::wstring& media_path,
                                                   double sec,
                                                   int64_t bucket_sec,
-                                                  void* wic_factory_ptr);
+                                                  IWICImagingFactory* wic_factory);
 
     std::mutex mtx_;
     std::condition_variable cv_;

@@ -108,6 +108,8 @@ private:
     LRESULT handle_message(UINT msg, WPARAM wp, LPARAM lp);
 
     bool ensure_device_resources();
+    bool create_device_resources();
+    bool attach_back_buffer();
     void release_device_resources();
     void ensure_glass_brushes();
     void release_glass_brushes();

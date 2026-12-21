@@ -568,12 +568,11 @@ void OverlayWindow::render() {
     }
     draw_osd(dip_w);
 
-    const HRESULT end_hr = d2d_context_->EndDraw();
-    const HRESULT pres_hr = swap_chain_->Present(1, 0);
-    if (end_hr == D2DERR_RECREATE_TARGET ||
-        pres_hr == DXGI_ERROR_DEVICE_REMOVED ||
-        pres_hr == DXGI_ERROR_DEVICE_RESET) {
+    if (FAILED(d2d_context_->EndDraw())) {
+        release_device_resources();
+        return;
+    }
+    if (FAILED(swap_chain_->Present(1, 0))) {
         release_device_resources();
     }
 }
-
