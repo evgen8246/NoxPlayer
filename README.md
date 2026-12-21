@@ -57,8 +57,22 @@
 
 ## Разработка
 
+- [Подробное описание проекта, стадии разработки и handoff для следующего агента](docs/PROJECT_HANDOFF.md)
 - [Сборка, устройство проекта, тесты и выпуск](docs/development.md)
 - [Разбор рефакторинга](docs/refactoring.md)
-- [Заметки к текущему выпуску](RELEASE_NOTES.md)
+- [Заметки к текущему выпуску (1.3.0)](RELEASE_NOTES.md)
 - [Зависимости и лицензии](third_party/THIRD_PARTY.md)
 - [Исторический handoff MiniPlayer v3](HANDOFF_FULL.md)
+
+### Быстрый старт для сборки
+
+Нужны Visual Studio 2022 (`VCTools` + Windows SDK), CMake 3.24+ и 7-Zip в `PATH`. Из **x64 Native Tools Command Prompt**:
+
+```cmd
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-libmpv.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-vulkan-loader.ps1
+build_release.bat
+ctest --test-dir build-release -C Release --output-on-failure
+```
+
+Готовый портативный пакет создаётся в `dist/`. Для установщика скомпилируйте `installer.iss` в Inno Setup 6.
