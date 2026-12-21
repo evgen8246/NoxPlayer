@@ -13,6 +13,28 @@ double OverlayWindow::fraction_from_x(float dip_x) const {
     return std::clamp(static_cast<double>(dip_x - track_rect_.left) / static_cast<double>(w), 0.0, 1.0);
 }
 
+int OverlayWindow::hit_test_resize_border(float dip_x, float dip_y) const {
+    if (state_.fullscreen || state_.maximized || dpi_ <= 0.0f) return HTNOWHERE;
+    const float dip_w = static_cast<float>(pixel_w_) * 96.0f / dpi_;
+    const float dip_h = static_cast<float>(pixel_h_) * 96.0f / dpi_;
+    constexpr float kBorder = 8.0f;
+
+    const bool left   = dip_x >= 0.0f && dip_x < kBorder;
+    const bool right  = dip_x <= dip_w && dip_x > dip_w - kBorder;
+    const bool top    = dip_y >= 0.0f && dip_y < kBorder;
+    const bool bottom = dip_y <= dip_h && dip_y > dip_h - kBorder;
+
+    if (top && left) return HTTOPLEFT;
+    if (top && right) return HTTOPRIGHT;
+    if (bottom && left) return HTBOTTOMLEFT;
+    if (bottom && right) return HTBOTTOMRIGHT;
+    if (left) return HTLEFT;
+    if (right) return HTRIGHT;
+    if (top) return HTTOP;
+    if (bottom) return HTBOTTOM;
+    return HTNOWHERE;
+}
+
 LRESULT CALLBACK OverlayWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     OverlayWindow* self = nullptr;
     if (msg == WM_NCCREATE) {
@@ -119,11 +141,48 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             if (window_shown_) render();
             return 0;
         }
+        case WM_SETCURSOR: {
+            if (LOWORD(lp) == HTCLIENT && owner_hwnd_ && dpi_ > 0.0f) {
+                POINT pt{};
+                if (GetCursorPos(&pt) && ScreenToClient(hwnd_, &pt)) {
+                    const float x = static_cast<float>(pt.x) * 96.0f / dpi_;
+                    const float y = static_cast<float>(pt.y) * 96.0f / dpi_;
+                    const int hit = hit_test_resize_border(x, y);
+                    if (hit != HTNOWHERE) {
+                        LPCWSTR cursor_id = IDC_ARROW;
+                        switch (hit) {
+                            case HTLEFT:
+                            case HTRIGHT:       cursor_id = IDC_SIZEWE; break;
+                            case HTTOP:
+                            case HTBOTTOM:      cursor_id = IDC_SIZENS; break;
+                            case HTTOPLEFT:
+                            case HTBOTTOMRIGHT: cursor_id = IDC_SIZENWSE; break;
+                            case HTTOPRIGHT:
+                            case HTBOTTOMLEFT:  cursor_id = IDC_SIZENESW; break;
+                            default: break;
+                        }
+                        SetCursor(LoadCursorW(nullptr, cursor_id));
+                        return TRUE;
+                    }
+                }
+            }
+            break;
+        }
         case WM_LBUTTONDOWN: {
             const float x = static_cast<float>(GET_X_LPARAM(lp)) * 96.0f / dpi_;
             const float y = static_cast<float>(GET_Y_LPARAM(lp)) * 96.0f / dpi_;
             cursor_dip_ = {x, y};
             if (on_user_activity) on_user_activity();
+
+            // 0. Изменение размера окна за края/углы
+            if (owner_hwnd_) {
+                const int resize_hit = hit_test_resize_border(x, y);
+                if (resize_hit != HTNOWHERE) {
+                    ReleaseCapture();
+                    SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, static_cast<WPARAM>(resize_hit), 0);
+                    return 0;
+                }
+            }
 
             // 1. Клик по боковой панели плейлиста
             if (playlist_open_ && pt_in_rect(playlist_panel_rect_, x, y)) {
@@ -173,6 +232,10 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             // 3. Верхняя панель: кнопка плейлиста и оконные кнопки
+            if (pt_in_rect(settings_btn_rect_, x, y)) {
+                if (on_open_settings) on_open_settings();
+                return 0;
+            }
             if (pt_in_rect(url_btn_rect_, x, y)) {
                 if (on_open_url) on_open_url();
                 return 0;

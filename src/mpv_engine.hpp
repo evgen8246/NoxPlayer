@@ -13,6 +13,7 @@
 struct mpv_handle;
 struct mpv_event_log_message;
 struct mpv_event_property;
+struct MediaOpenRequest;
 
 #include "playback_state.hpp"
 
@@ -29,6 +30,7 @@ public:
     void process_events();
 
     void load_file(std::wstring_view path, bool disk_cache = false);
+    void load_stream(const MediaOpenRequest& req);
     void toggle_pause();
     void set_pause(bool paused);
     void seek_relative(double delta_sec);
@@ -39,6 +41,7 @@ public:
     void adjust_volume(double delta);
     void toggle_mute();
     void set_speed(double speed);
+    void set_ram_cache_mb(int total_mb);
     void set_zoom(double zoom);
     void adjust_zoom(double delta);
     void select_audio_track(int64_t id);
@@ -50,6 +53,7 @@ public:
 
     std::function<void()> on_state_changed;
     std::function<void(bool network)> on_playback_error;
+    std::function<void()> on_eof_reached;
 
 private:
     static void wakeup_trampoline(void* ctx);
@@ -70,6 +74,8 @@ private:
     PlaybackState state_{};
     bool remote_media_ = false;
     bool log_disk_cache_pending_ = false;
+    bool eof_notified_ = false;
+    bool eof_pending_callback_ = false;
 
     std::ofstream log_stream_;
 };

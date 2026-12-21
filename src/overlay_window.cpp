@@ -159,7 +159,8 @@ bool OverlayWindow::is_cursor_over_controls() const {
         pt_in_rect(scrub_capsule_rect_, x, y) ||
         pt_in_rect(ctl_capsule_rect_, x, y) ||
         pt_in_rect(top_controls_rect_, x, y) ||
-        pt_in_rect(playlist_btn_rect_, x, y) || pt_in_rect(url_btn_rect_, x, y)) {
+        pt_in_rect(playlist_btn_rect_, x, y) || pt_in_rect(url_btn_rect_, x, y) ||
+        pt_in_rect(settings_btn_rect_, x, y)) {
         return true;
     }
     if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, x, y)) {

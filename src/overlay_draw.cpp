@@ -38,9 +38,11 @@ void OverlayWindow::draw_glass_surface(const D2D1_RECT_F& rect, float radius,
 void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
     top_bar_rect_ = D2D1::RectF(0.0f, 0.0f, dip_w, 28.0f);
     top_controls_rect_ = D2D1::RectF(dip_w - 8.0f - 90.0f, 3.0f, dip_w - 8.0f, 25.0f);
-    playlist_btn_rect_ = D2D1::RectF(top_controls_rect_.left - 8.0f - 76.0f, 3.0f,
-                                     top_controls_rect_.left - 8.0f, 25.0f);
-    url_btn_rect_ = D2D1::RectF(playlist_btn_rect_.left - 52.0f, 3.0f, playlist_btn_rect_.left - 8.0f, 25.0f);
+    top_actions_rect_ = D2D1::RectF(top_controls_rect_.left - 8.0f - 90.0f, 3.0f,
+                                    top_controls_rect_.left - 8.0f, 25.0f);
+    settings_btn_rect_ = D2D1::RectF(top_actions_rect_.left, 3.0f, top_actions_rect_.left + 30.0f, 25.0f);
+    url_btn_rect_ = D2D1::RectF(top_actions_rect_.left + 30.0f, 3.0f, top_actions_rect_.left + 60.0f, 25.0f);
+    playlist_btn_rect_ = D2D1::RectF(top_actions_rect_.left + 60.0f, 3.0f, top_actions_rect_.right, 25.0f);
     for (int i = 0; i < 3; ++i) {
         const float l = top_controls_rect_.left + i * 30.0f;
         win_btn_rects_[i] = D2D1::RectF(l, top_controls_rect_.top, l + 30.0f, top_controls_rect_.bottom);
@@ -53,7 +55,12 @@ void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
         (dip_w - kCapsuleHeight - ctl_w - 2.0f * kCapsuleGap - 100.0f) * 0.5f,
         12.0f, 160.0f
     );
-    const float side_pad = std::clamp(dip_w * 0.125f, 12.0f, max_pad);
+    float side_pad = std::clamp(dip_w * 0.125f, 12.0f, max_pad);
+    if (state_.fullscreen) {
+        const float normal_scrub_w = dip_w - 2.0f * side_pad - kCapsuleHeight - ctl_w - 2.0f * kCapsuleGap;
+        const float shrunk_scrub_w = std::max(140.0f, normal_scrub_w * 0.70f);
+        side_pad += (normal_scrub_w - shrunk_scrub_w) * 0.5f;
+    }
 
     play_capsule_rect_ = D2D1::RectF(side_pad, top, side_pad + kCapsuleHeight, bottom);
     ctl_capsule_rect_ = D2D1::RectF(dip_w - side_pad - ctl_w, top, dip_w - side_pad, bottom);
@@ -83,31 +90,65 @@ void OverlayWindow::draw_top_bar(float dip_w) {
         d2d_context_->FillRectangle(top_bar_rect_, top_shade_brush_.Get());
     }
     if (title_format_ && text_white_brush_ && !state_.title.empty()) {
-        const D2D1_RECT_F tr = D2D1::RectF(12.0f, 4.0f, url_btn_rect_.left - 12.0f, 24.0f);
+        const D2D1_RECT_F tr = D2D1::RectF(12.0f, 4.0f, settings_btn_rect_.left - 12.0f, 24.0f);
         d2d_context_->DrawTextW(state_.title.c_str(), static_cast<UINT32>(state_.title.size()),
                                 title_format_.Get(), tr, text_white_brush_.Get(),
                                 D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
 
-    // Кнопка боковой панели плейлиста
-    draw_glass_surface(playlist_btn_rect_, 11.0f, false, 1.0f);
-    if (playlist_open_ && glass_chip_active_) {
-        d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(playlist_btn_rect_, 11.0f, 11.0f), glass_chip_active_.Get());
-    } else if (pt_in_rect(playlist_btn_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
-        d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(playlist_btn_rect_, 11.0f, 11.0f), glass_hover_.Get());
-    }
-    if (badge_format_ && text_white_brush_) {
-        const wchar_t* pl_lbl = L"Плейлист";
-        d2d_context_->DrawTextW(pl_lbl, static_cast<UINT32>(wcslen(pl_lbl)),
-                                badge_format_.Get(), playlist_btn_rect_, text_white_brush_.Get());
-    }
+    // Компактная капсула действий: Настройки / URL / Плейлист
+    draw_glass_surface(top_actions_rect_, 11.0f, false, 1.0f);
+    if (text_white_brush_) {
+        // 1. Настройки (иконка шестерёнки)
+        if (pt_in_rect(settings_btn_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
+            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(settings_btn_rect_, 11.0f, 11.0f), glass_hover_.Get());
+        }
+        {
+            const float cx = (settings_btn_rect_.left + settings_btn_rect_.right) * 0.5f;
+            const float cy = (settings_btn_rect_.top + settings_btn_rect_.bottom) * 0.5f;
+            d2d_context_->DrawEllipse(D2D1::Ellipse({cx, cy}, 3.6f, 3.6f), text_white_brush_.Get(), 1.25f);
+            for (int t = 0; t < 6; ++t) {
+                const float angle = t * (3.14159265f / 3.0f);
+                const float dx = std::cos(angle);
+                const float dy = std::sin(angle);
+                d2d_context_->DrawLine(
+                    {cx + dx * 3.8f, cy + dy * 3.8f},
+                    {cx + dx * 5.6f, cy + dy * 5.6f},
+                    text_white_brush_.Get(), 1.4f
+                );
+            }
+        }
 
-    draw_glass_surface(url_btn_rect_, 11.0f, false, 1.0f);
-    if (pt_in_rect(url_btn_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
-        d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(url_btn_rect_, 11.0f, 11.0f), glass_hover_.Get());
-    }
-    if (badge_format_ && text_white_brush_) {
-        d2d_context_->DrawTextW(L"URL", 3, badge_format_.Get(), url_btn_rect_, text_white_brush_.Get());
+        // 2. URL (иконка ссылки)
+        if (pt_in_rect(url_btn_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
+            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(url_btn_rect_, 11.0f, 11.0f), glass_hover_.Get());
+        }
+        {
+            const float cx = (url_btn_rect_.left + url_btn_rect_.right) * 0.5f;
+            const float cy = (url_btn_rect_.top + url_btn_rect_.bottom) * 0.5f;
+            d2d_context_->DrawRoundedRectangle(
+                D2D1::RoundedRect({cx - 5.5f, cy - 2.6f, cx + 0.5f, cy + 2.6f}, 2.4f, 2.4f),
+                text_white_brush_.Get(), 1.2f
+            );
+            d2d_context_->DrawRoundedRectangle(
+                D2D1::RoundedRect({cx - 0.5f, cy - 2.6f, cx + 5.5f, cy + 2.6f}, 2.4f, 2.4f),
+                text_white_brush_.Get(), 1.2f
+            );
+        }
+
+        // 3. Плейлист (3 минималистичные полоски)
+        if (playlist_open_ && glass_chip_active_) {
+            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(playlist_btn_rect_, 11.0f, 11.0f), glass_chip_active_.Get());
+        } else if (pt_in_rect(playlist_btn_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
+            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(playlist_btn_rect_, 11.0f, 11.0f), glass_hover_.Get());
+        }
+        {
+            const float cx = (playlist_btn_rect_.left + playlist_btn_rect_.right) * 0.5f;
+            const float cy = (playlist_btn_rect_.top + playlist_btn_rect_.bottom) * 0.5f;
+            d2d_context_->DrawLine({cx - 5.0f, cy - 3.6f}, {cx + 5.0f, cy - 3.6f}, text_white_brush_.Get(), 1.3f);
+            d2d_context_->DrawLine({cx - 5.0f, cy},        {cx + 5.0f, cy},        text_white_brush_.Get(), 1.3f);
+            d2d_context_->DrawLine({cx - 5.0f, cy + 3.6f}, {cx + 5.0f, cy + 3.6f}, text_white_brush_.Get(), 1.3f);
+        }
     }
 
     draw_glass_surface(top_controls_rect_, 11.0f, false, 1.0f);
@@ -547,6 +588,68 @@ void OverlayWindow::draw_playlist_drawer(float dip_w, float dip_h) {
     draw_footer_btn(playlist_clear_btn_rect_, L"Очистить");
 }
 
+void OverlayWindow::draw_button_tooltip(float dip_w, float dip_h) {
+    if (!d2d_context_ || !dwrite_factory_ || !badge_format_ || !text_white_brush_ || scrubbing_) return;
+
+    struct Tip {
+        D2D1_RECT_F rect;
+        const wchar_t* text;
+        bool below;
+    };
+
+    const Tip tips[] = {
+        {settings_btn_rect_,       L"Настройки",                                        true},
+        {url_btn_rect_,            L"Открыть URL",                                      true},
+        {playlist_btn_rect_,       L"Плейлист (P)",                                     true},
+        {win_btn_rects_[0],        L"Свернуть",                                         true},
+        {win_btn_rects_[1],        state_.maximized ? L"Восстановить" : L"Развернуть",  true},
+        {win_btn_rects_[2],        L"Закрыть",                                          true},
+        {play_capsule_rect_,       state_.paused ? L"Воспроизвести (Пробел)" : L"Пауза (Пробел)", false},
+        {speed_chip_rect_,         L"Скорость воспроизведения",                         false},
+        {av_btn_rect_,             L"Аудио и субтитры",                                 false},
+        {vol_btn_rect_,            state_.muted ? L"Включить звук (M)" : L"Выключить звук (M)", false},
+        {fs_btn_rect_,             state_.fullscreen ? L"Обычный режим (F)" : L"Во весь экран (F)", false},
+        {playlist_add_btn_rect_,   L"Добавить файлы (Ctrl+Shift+O)",                    false},
+        {playlist_clear_btn_rect_, L"Очистить плейлист",                                false},
+    };
+
+    const Tip* active = nullptr;
+    for (size_t i = 0; i < std::size(tips); ++i) {
+        const bool is_playlist_btn = (i >= 11);
+        if (is_playlist_btn && !playlist_open_) continue;
+        if (!is_playlist_btn && !hud_visible_) continue;
+        if (i >= 6 && i <= 10 && active_popup_ != ActivePopupMenu::None) continue;
+        if (pt_in_rect(tips[i].rect, cursor_dip_.x, cursor_dip_.y)) {
+            active = &tips[i];
+            break;
+        }
+    }
+    if (!active) return;
+
+    const UINT32 len = static_cast<UINT32>(wcslen(active->text));
+    ComPtr<IDWriteTextLayout> layout;
+    if (FAILED(dwrite_factory_->CreateTextLayout(
+            active->text, len, badge_format_.Get(), 400.0f, 24.0f, &layout)) || !layout) {
+        return;
+    }
+    DWRITE_TEXT_METRICS metrics{};
+    layout->GetMetrics(&metrics);
+
+    const float pad_x = 10.0f;
+    const float w = std::ceil(metrics.widthIncludingTrailingWhitespace) + pad_x * 2.0f;
+    const float h = 24.0f;
+    const float center_x = (active->rect.left + active->rect.right) * 0.5f;
+    const float left = std::clamp(center_x - w * 0.5f, 8.0f, std::max(8.0f, dip_w - w - 8.0f));
+    const float top = active->below
+        ? std::min(dip_h - h - 8.0f, active->rect.bottom + 6.0f)
+        : std::max(8.0f, active->rect.top - h - 6.0f);
+    const D2D1_RECT_F card{left, top, left + w, top + h};
+
+    draw_glass_surface(card, 8.0f, true, 1.0f);
+    d2d_context_->DrawTextW(active->text, len, badge_format_.Get(), card, text_white_brush_.Get(),
+                            D2D1_DRAW_TEXT_OPTIONS_CLIP);
+}
+
 void OverlayWindow::draw_osd(float dip_w) {
     if (!osd_visible_ || osd_text_.empty() || !osd_format_ || !text_white_brush_) return;
     const float w = std::clamp(static_cast<float>(osd_text_.size()) * 11.0f + 36.0f, 120.0f, 420.0f);
@@ -574,6 +677,7 @@ void OverlayWindow::render() {
         draw_timeline_tooltip(dip_w);
         draw_popup_menus(dip_w, dip_h);
         draw_playlist_drawer(dip_w, dip_h);
+        draw_button_tooltip(dip_w, dip_h);
     }
     draw_osd(dip_w);
 

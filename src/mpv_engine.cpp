@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "app_config.hpp"
+#include "ipc_bridge.hpp"
 #include "win_util.hpp"
 #include "http_media_url.hpp"
 
@@ -16,7 +17,8 @@ namespace fs = std::filesystem;
 
 namespace {
 enum class Property : uint64_t {
-    Pause = 1, Position, Duration, Volume, Mute, Speed, Zoom, Title, Tracks
+    Pause = 1, Position, Duration, Volume, Mute, Speed, Zoom, Title, Tracks,
+    PausedForCache, CacheBufferingState, EofReached
 };
 
 struct Observation {
@@ -35,6 +37,9 @@ constexpr Observation observations[] = {
     {Property::Zoom, "video-zoom", MPV_FORMAT_DOUBLE},
     {Property::Title, "media-title", MPV_FORMAT_STRING},
     {Property::Tracks, "track-list", MPV_FORMAT_NONE},
+    {Property::PausedForCache, "paused-for-cache", MPV_FORMAT_FLAG},
+    {Property::CacheBufferingState, "cache-buffering-state", MPV_FORMAT_INT64},
+    {Property::EofReached, "eof-reached", MPV_FORMAT_FLAG},
 };
 }
 
@@ -256,10 +261,18 @@ void MpvEngine::process_events() {
     if (changed && on_state_changed) {
         on_state_changed();
     }
+    if (eof_pending_callback_) {
+        eof_pending_callback_ = false;
+        if (on_eof_reached) on_eof_reached();
+    }
 }
 
 void MpvEngine::clear_media_state() {
     state_.has_media = false;
+    state_.paused_for_cache = false;
+    state_.cache_buffering_state = 100;
+    eof_notified_ = false;
+    eof_pending_callback_ = false;
     state_.time_pos = 0.0;
     state_.duration = 0.0;
     state_.audio_tracks.clear();
@@ -280,7 +293,21 @@ bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
         const bool enabled = *static_cast<const int*>(event->data) != 0;
         if (property == Property::Pause) state_.paused = enabled;
         else if (property == Property::Mute) state_.muted = enabled;
+        else if (property == Property::PausedForCache) state_.paused_for_cache = enabled;
+        else if (property == Property::EofReached) {
+            if (enabled && state_.has_media && !eof_notified_) {
+                eof_notified_ = true;
+                eof_pending_callback_ = true;
+            } else if (!enabled) {
+                eof_notified_ = false;
+            }
+            return false;
+        }
         else return false;
+        return true;
+    }
+    if (event->format == MPV_FORMAT_INT64 && property == Property::CacheBufferingState) {
+        state_.cache_buffering_state = std::clamp<int64_t>(*static_cast<const int64_t*>(event->data), 0, 100);
         return true;
     }
     if (event->format == MPV_FORMAT_STRING && property == Property::Title) {
@@ -305,6 +332,12 @@ bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
 
 void MpvEngine::load_file(std::wstring_view path, bool disk_cache) {
     if (!mpv_ || path.empty()) return;
+    // Reset per-stream headers/title so they never leak into subsequent local files or plain URLs.
+    mpv_set_property_string(mpv_, "referrer", "");
+    mpv_set_property_string(mpv_, "user-agent", "");
+    mpv_set_property_string(mpv_, "http-header-fields", "");
+    mpv_set_property_string(mpv_, "force-media-title", "");
+
     const std::string utf8 = utf16_to_utf8(path);
     const auto url = media::parse_http_media_url(path);
     const char* local[] = {"loadfile", utf8.c_str(), "replace", nullptr};
@@ -323,6 +356,59 @@ void MpvEngine::load_file(std::wstring_view path, bool disk_cache) {
     remote_media_ = url.has_value();
     log_disk_cache_pending_ = remote_media_ && disk_cache;
     state_.media_title = url ? std::wstring(media::url_display_title(*url)) : fs::path(path).filename().wstring();
+}
+
+void MpvEngine::load_stream(const MediaOpenRequest& req) {
+    if (!mpv_ || req.url.empty()) return;
+
+    const std::wstring display_title = !req.title.empty() ? req.title : req.url;
+    const std::string ref_u8 = utf16_to_utf8(req.referer);
+    const std::string ua_u8 = utf16_to_utf8(req.user_agent);
+    const std::string title_u8 = utf16_to_utf8(display_title);
+
+    mpv_set_property_string(mpv_, "referrer", ref_u8.c_str());
+    mpv_set_property_string(mpv_, "user-agent", ua_u8.c_str());
+    mpv_set_property_string(mpv_, "force-media-title", title_u8.c_str());
+
+    std::vector<std::string> headers;
+    if (!req.origin.empty()) headers.push_back("Origin: " + utf16_to_utf8(req.origin));
+    if (!req.cookie.empty()) headers.push_back("Cookie: " + utf16_to_utf8(req.cookie));
+
+    if (headers.empty()) {
+        mpv_set_property_string(mpv_, "http-header-fields", "");
+    } else {
+        std::vector<mpv_node> nodes(headers.size());
+        for (size_t i = 0; i < headers.size(); ++i) {
+            nodes[i].format = MPV_FORMAT_STRING;
+            nodes[i].u.string = const_cast<char*>(headers[i].c_str());
+        }
+        mpv_node_list list{};
+        list.num = static_cast<int>(nodes.size());
+        list.values = nodes.data();
+
+        mpv_node arr{};
+        arr.format = MPV_FORMAT_NODE_ARRAY;
+        arr.u.list = &list;
+        mpv_set_property(mpv_, "http-header-fields", MPV_FORMAT_NODE, &arr);
+    }
+
+    const std::string url_u8 = utf16_to_utf8(req.url);
+    const char* cmd[] = {
+        "loadfile", url_u8.c_str(), "replace", "-1",
+        "cache=yes,cache-on-disk=no,demuxer-seekable-cache=yes,hr-seek=no,tls-verify=yes",
+        nullptr
+    };
+    const int result = mpv_command_async(mpv_, 0, cmd);
+    if (result < 0) {
+        log_stream_ << "[error] loadfile(stream): " << mpv_error_string(result) << '\n' << std::flush;
+        if (on_playback_error) on_playback_error(true);
+        return;
+    }
+
+    clear_media_state();
+    remote_media_ = true;
+    log_disk_cache_pending_ = false;
+    state_.media_title = display_title;
 }
 
 void MpvEngine::toggle_pause() {
@@ -345,7 +431,9 @@ void MpvEngine::seek_relative(double delta_sec) {
 void MpvEngine::seek_absolute(double sec, bool exact) {
     if (!mpv_) return;
     const std::string val = std::format("{:.3f}", std::max(0.0, sec));
-    const char* cmd[] = {"seek", val.c_str(), exact ? "absolute+exact" : "absolute", nullptr};
+    // On HLS/remote streams, exact seeking often lands mid-GOP without SPS/PPS and stalls the decoder.
+    const char* mode = (!remote_media_ && exact) ? "absolute+exact" : "absolute+keyframes";
+    const char* cmd[] = {"seek", val.c_str(), mode, nullptr};
     mpv_command_async(mpv_, 0, cmd);
 }
 
@@ -381,6 +469,21 @@ void MpvEngine::set_speed(double speed) {
     if (!mpv_) return;
     double s = clamp_playback_speed(speed);
     mpv_set_property_async(mpv_, 0, "speed", MPV_FORMAT_DOUBLE, &s);
+}
+
+void MpvEngine::set_ram_cache_mb(int total_mb) {
+    if (!mpv_) return;
+    const int normalized = AppConfig::normalize_ram_cache_mb(total_mb);
+    const int64_t fwd_mb = (normalized * 3) / 4;
+    const int64_t back_mb = normalized - fwd_mb;
+    const int64_t readahead_sec = (normalized <= 64) ? 120 : (normalized <= 256 ? 300 : 600);
+
+    const std::string fwd = std::format("{}MiB", fwd_mb);
+    const std::string back = std::format("{}MiB", back_mb);
+    const std::string readahead = std::to_string(readahead_sec);
+    mpv_set_property_string(mpv_, "demuxer-max-bytes", fwd.c_str());
+    mpv_set_property_string(mpv_, "demuxer-max-back-bytes", back.c_str());
+    mpv_set_property_string(mpv_, "demuxer-readahead-secs", readahead.c_str());
 }
 
 void MpvEngine::set_zoom(double zoom) {

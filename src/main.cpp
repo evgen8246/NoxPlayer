@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "ipc_bridge.hpp"
 #include "main_window.hpp"
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
@@ -22,7 +23,21 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
     }
 
     int exit_code = 0;
-    {
+    bool handled_cli_mode = false;
+    for (size_t i = 0; i < args.size(); ++i) {
+        if (args[i] == L"--native-host") {
+            exit_code = IpcBridge::run_native_host_mode();
+            handled_cli_mode = true;
+            break;
+        }
+        if (args[i] == L"--register-browser" && i + 1 < args.size()) {
+            exit_code = IpcBridge::register_native_messaging_host(args[i + 1]) ? 0 : 1;
+            handled_cli_mode = true;
+            break;
+        }
+    }
+
+    if (!handled_cli_mode) {
         MainWindow window;
         if (!window.create(hInstance, nCmdShow)) {
             exit_code = 1;

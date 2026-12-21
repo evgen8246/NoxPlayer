@@ -62,11 +62,17 @@ void MainWindow::show_context_menu(POINT screen_pt) {
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
 
+    modal_dialog_open_ = true;
+    KillTimer(hwnd_, kTimerHideHud);
+    ensure_cursor_visible();
+
     AppendMenuW(menu, MF_STRING, kCmdOpenFile, L"Открыть файл…\tCtrl+O");
     AppendMenuW(menu, MF_STRING, kCmdOpenUrl, L"Открыть URL…");
     AppendMenuW(menu, MF_STRING, kCmdAppendFiles, L"Добавить в плейлист…\tCtrl+Shift+O");
     AppendMenuW(menu, MF_STRING | (overlay_.is_playlist_open() ? MF_CHECKED : 0),
                 kCmdTogglePlaylist, L"Боковая панель плейлиста (P)");
+    AppendMenuW(menu, MF_STRING | (config_.always_on_top ? MF_CHECKED : 0),
+                kCmdAlwaysOnTop, L"Поверх всех окон\tT");
 
     HMENU zoom_menu = CreatePopupMenu();
     for (UINT i = 0; i < ARRAYSIZE(kZoomPresets); ++i) {
@@ -76,6 +82,7 @@ void MainWindow::show_context_menu(POINT screen_pt) {
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(zoom_menu), L"Масштаб видео");
 
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kCmdSettings, L"Настройки…");
     AppendMenuW(menu, MF_STRING, kCmdOpenMpvLog, L"Открыть лог (mpv.log)");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kCmdExit, L"Выход");
@@ -84,6 +91,8 @@ void MainWindow::show_context_menu(POINT screen_pt) {
     const UINT cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
                                     screen_pt.x, screen_pt.y, 0, hwnd_, nullptr);
     DestroyMenu(menu);
+    modal_dialog_open_ = false;
+    show_hud_temporarily();
 
     if (cmd == kCmdOpenFile) {
         open_file_dialog(false);
@@ -93,10 +102,14 @@ void MainWindow::show_context_menu(POINT screen_pt) {
         open_file_dialog(true);
     } else if (cmd == kCmdTogglePlaylist) {
         overlay_.toggle_playlist();
+    } else if (cmd == kCmdAlwaysOnTop) {
+        toggle_always_on_top();
     } else if (cmd >= kCmdZoomBase && cmd < kCmdZoomBase + ARRAYSIZE(kZoomPresets)) {
         const double z = kZoomPresets[cmd - kCmdZoomBase];
         mpv_.set_zoom(z);
         overlay_.show_osd(std::wstring(L"Масштаб: ") + kZoomLabels[cmd - kCmdZoomBase]);
+    } else if (cmd == kCmdSettings) {
+        open_settings_dialog();
     } else if (cmd == kCmdOpenMpvLog) {
         open_mpv_log();
     } else if (cmd == kCmdExit) {

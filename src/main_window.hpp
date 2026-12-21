@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "app_config.hpp"
+#include "ipc_bridge.hpp"
 #include "mpv_engine.hpp"
 #include "media_import.hpp"
 #include "overlay_window.hpp"
@@ -29,8 +30,9 @@ private:
     static constexpr UINT kMsgMpvWakeup  = WM_APP + 1;
     static constexpr UINT kMsgSmtcAction = WM_APP + 2;
     static constexpr UINT kMsgSmtcSeek   = WM_APP + 3;
-    static constexpr UINT kMsgThumbReady = WM_APP + 4;
-    static constexpr UINT kMsgImportReady = WM_APP + 5;
+    static constexpr UINT kMsgThumbReady    = WM_APP + 4;
+    static constexpr UINT kMsgImportReady   = WM_APP + 5;
+    static constexpr UINT kMsgIpcOpenStream = WM_APP + 6;
 
     static constexpr UINT_PTR kTimerHideHud = 10;
     static constexpr UINT     kHudHideMs    = 2000;
@@ -40,6 +42,8 @@ private:
         kCmdAppendFiles   = 1002,
         kCmdTogglePlaylist= 1003,
         kCmdOpenUrl       = 1004,
+        kCmdSettings      = 1005,
+        kCmdAlwaysOnTop   = 1006,
         kCmdZoomBase      = 1200, // 1200..1205
         kCmdOpenMpvLog    = 1401,
         kCmdExit          = 1999,
@@ -57,12 +61,16 @@ private:
 
     void show_hud_temporarily();
     void hide_hud_and_cursor();
+    void ensure_cursor_visible();
     void toggle_fullscreen();
+    void set_always_on_top(bool enabled, bool show_osd = true);
+    void toggle_always_on_top();
     void handle_mouse_wheel(WPARAM wp);
     void show_context_menu(POINT screen_pt);
     void open_file_dialog(bool append_to_playlist);
     void open_subtitle_dialog();
     void open_url_dialog();
+    void open_settings_dialog();
     void open_mpv_log();
     void capture_normal_window_rect();
 
@@ -76,10 +84,15 @@ private:
     PlaylistModel playlist_{};
     ScrubThrottle scrub_throttle_;
     media::ImportWorker import_worker_;
+    IpcBridge ipc_bridge_{};
 
     bool initialized_ = false;
+    bool modal_dialog_open_ = false;
+    bool last_paused_for_cache_ = false;
+    int64_t last_cache_percent_ = -1;
 
     bool fullscreen_ = false;
+    bool fs_restore_maximized_ = false;
     WINDOWPLACEMENT prev_placement_{sizeof(WINDOWPLACEMENT)};
     POINT last_mouse_pos_{-1, -1};
     bool cursor_hidden_ = false;

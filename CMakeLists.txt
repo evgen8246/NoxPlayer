@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NoxPlayer VERSION 1.2.0 LANGUAGES CXX)
+project(NoxPlayer VERSION 1.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -73,7 +73,10 @@ add_executable(NoxPlayer WIN32
     src/main_window.cpp
     src/main_window_commands.cpp
     src/main_window_url.cpp
+    src/main_window_settings.cpp
     src/http_media_url.cpp
+    src/ipc_bridge.hpp
+    src/ipc_bridge.cpp
     resources/resource.h
     resources/NoxPlayer.rc
 )
@@ -123,6 +126,7 @@ target_link_libraries(NoxPlayer PRIVATE
     comdlg32
     ole32
     shlwapi
+    advapi32
     user32
     gdi32
 )

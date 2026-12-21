@@ -1,5 +1,6 @@
 #include "main_window.hpp"
 
+#include <dwmapi.h>
 #include <shellapi.h>
 #include <windowsx.h>
 
@@ -48,6 +49,15 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     );
     if (!hwnd_) return false;
 
+    const BOOL dark_mode = TRUE;
+    DwmSetWindowAttribute(hwnd_, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark_mode, sizeof(dark_mode));
+    const DWORD no_border = 0xFFFFFFFE; /* DWMWA_COLOR_NONE */
+    DwmSetWindowAttribute(hwnd_, 34 /* DWMWA_BORDER_COLOR */, &no_border, sizeof(no_border));
+    const MARGINS margins{0, 0, 0, 0};
+    DwmExtendFrameIntoClientArea(hwnd_, &margins);
+    SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+
     if (!mpv_.init(hwnd_, [hwnd = hwnd_]() {
         return PostMessageW(hwnd, kMsgMpvWakeup, 0, 0) != FALSE;
     })) {
@@ -56,6 +66,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
 
     mpv_.set_volume(config_.volume);
     mpv_.set_speed(config_.speed);
+    mpv_.set_ram_cache_mb(config_.ram_cache_mb);
 
     if (!overlay_.create(hInstance, hwnd_)) {
         return false;
@@ -67,9 +78,11 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     wire_callbacks();
     thumb_gen_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgThumbReady, 0, 0); });
     import_worker_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgImportReady, 0, 0); });
+    ipc_bridge_.start_server(hwnd_, kMsgIpcOpenStream);
     initialized_ = true;
     ShowWindow(hwnd_, config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
     UpdateWindow(hwnd_);
+    if (config_.always_on_top) set_always_on_top(true, false);
     overlay_.sync_bounds_to_owner();
     show_hud_temporarily();
     return true;
@@ -82,8 +95,15 @@ void MainWindow::wire_callbacks() {
             ? L"Не удалось открыть видео. Проверьте ссылку и подключение."
             : L"Не удалось открыть видео.");
     };
+    mpv_.on_eof_reached = [this]() {
+        if (config_.auto_next && playlist_.next()) {
+            load_current_playlist_item();
+            mpv_.set_pause(false);
+        }
+    };
 
     overlay_.on_open_url = [this]() { open_url_dialog(); };
+    overlay_.on_open_settings = [this]() { open_settings_dialog(); };
     overlay_.on_toggle_play = [this]() { mpv_.toggle_pause(); };
     overlay_.on_seek_fraction = [this](double fraction, ScrubPhase phase) {
         if (scrub_throttle_.should_seek(phase)) {
@@ -117,6 +137,10 @@ void MainWindow::wire_callbacks() {
     overlay_.on_toggle_fullscreen = [this]() { toggle_fullscreen(); };
     overlay_.on_minimize = [this]() { ShowWindow(hwnd_, SW_MINIMIZE); };
     overlay_.on_maximize_restore = [this]() {
+        if (fullscreen_) {
+            toggle_fullscreen();
+            return;
+        }
         ShowWindow(hwnd_, IsZoomed(hwnd_) ? SW_RESTORE : SW_MAXIMIZE);
     };
     overlay_.on_close = [this]() { PostMessageW(hwnd_, WM_CLOSE, 0, 0); };
@@ -234,25 +258,53 @@ void MainWindow::sync_overlay_state() {
         smtc_.update_metadata(s.media_title);
     }
     smtc_.update_timeline(s.time_pos, s.duration);
+
+    const int64_t cache_pct = std::clamp<int64_t>(s.cache_buffering_state, 0, 100);
+    if (s.paused_for_cache) {
+        if (!last_paused_for_cache_ || cache_pct != last_cache_percent_) {
+            overlay_.show_osd(std::format(L"Буферизация… {}%", cache_pct));
+            last_cache_percent_ = cache_pct;
+        }
+    } else if (last_paused_for_cache_) {
+        last_cache_percent_ = -1;
+    }
+    last_paused_for_cache_ = s.paused_for_cache;
 }
 
-void MainWindow::show_hud_temporarily() {
+void MainWindow::ensure_cursor_visible() {
     if (cursor_hidden_) {
         ShowCursor(TRUE);
         cursor_hidden_ = false;
     }
+}
+
+void MainWindow::show_hud_temporarily() {
+    ensure_cursor_visible();
     if (!overlay_.is_hud_visible()) {
         overlay_.set_hud_visible(true);
     }
     KillTimer(hwnd_, kTimerHideHud);
-    if (!overlay_.is_cursor_over_controls() && !overlay_.has_open_popup()) {
+    if (!modal_dialog_open_ && !overlay_.is_cursor_over_controls() && !overlay_.has_open_popup()) {
         SetTimer(hwnd_, kTimerHideHud, kHudHideMs, nullptr);
     }
 }
 
 void MainWindow::hide_hud_and_cursor() {
     KillTimer(hwnd_, kTimerHideHud);
-    if (overlay_.is_cursor_over_controls() || overlay_.has_open_popup()) return;
+    if (modal_dialog_open_ || overlay_.is_cursor_over_controls() || overlay_.has_open_popup()) return;
+
+    const HWND fg = GetForegroundWindow();
+    if (fg != hwnd_ && fg != overlay_.hwnd()) {
+        ensure_cursor_visible();
+        return;
+    }
+
+    POINT cursor_pt{};
+    RECT win_rc{};
+    if (!GetCursorPos(&cursor_pt) || !GetWindowRect(hwnd_, &win_rc) || !PtInRect(&win_rc, cursor_pt)) {
+        ensure_cursor_visible();
+        return;
+    }
 
     last_mouse_pos_ = {-1, -1};
     overlay_.set_hud_visible(false);
@@ -262,26 +314,53 @@ void MainWindow::hide_hud_and_cursor() {
     }
 }
 
+void MainWindow::set_always_on_top(bool enabled, bool show_osd) {
+    config_.always_on_top = enabled;
+    if (hwnd_) {
+        SetWindowPos(hwnd_, enabled ? HWND_TOPMOST : HWND_NOTOPMOST,
+                     0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+    if (show_osd) {
+        overlay_.show_osd(enabled ? L"Поверх всех окон: вкл." : L"Поверх всех окон: выкл.");
+    }
+}
+
+void MainWindow::toggle_always_on_top() {
+    set_always_on_top(!config_.always_on_top, true);
+}
+
 void MainWindow::toggle_fullscreen() {
     const DWORD style = static_cast<DWORD>(GetWindowLongW(hwnd_, GWL_STYLE));
+
     if (!fullscreen_) {
+        fs_restore_maximized_ = (IsZoomed(hwnd_) != FALSE);
         GetWindowPlacement(hwnd_, &prev_placement_);
         MONITORINFO mi{sizeof(mi)};
-        if (GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY), &mi)) {
-            SetWindowLongW(hwnd_, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
-            SetWindowPos(hwnd_, HWND_TOP,
-                         mi.rcMonitor.left, mi.rcMonitor.top,
-                         mi.rcMonitor.right - mi.rcMonitor.left,
-                         mi.rcMonitor.bottom - mi.rcMonitor.top,
-                         SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
-            fullscreen_ = true;
-        }
+        if (!GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY), &mi)) return;
+
+        fullscreen_ = true;
+        SetWindowLongW(hwnd_, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
+        SetWindowPos(hwnd_, HWND_TOP,
+                     mi.rcMonitor.left, mi.rcMonitor.top,
+                     mi.rcMonitor.right - mi.rcMonitor.left,
+                     mi.rcMonitor.bottom - mi.rcMonitor.top,
+                     SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     } else {
-        SetWindowLongW(hwnd_, GWL_STYLE, style | WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU);
-        SetWindowPlacement(hwnd_, &prev_placement_);
-        SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
-                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
         fullscreen_ = false;
+        SetWindowLongW(hwnd_, GWL_STYLE, style | WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU);
+        if (fs_restore_maximized_) {
+            fs_restore_maximized_ = false;
+            ShowWindow(hwnd_, SW_MAXIMIZE);
+            SetWindowPos(hwnd_, config_.always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
+                         0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+        } else {
+            const RECT& r = prev_placement_.rcNormalPosition;
+            SetWindowPos(hwnd_, config_.always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
+                         r.left, r.top,
+                         r.right - r.left, r.bottom - r.top,
+                         SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+        }
     }
     overlay_.sync_bounds_to_owner();
     sync_overlay_state();
@@ -349,10 +428,53 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             overlay_.refresh_preview_thumbnail();
             return 0;
 
+        case kMsgIpcOpenStream: {
+            while (auto req = ipc_bridge_.pop_pending_request()) {
+                if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
+                SetForegroundWindow(hwnd_);
+                import_worker_.cancel();
+                overlay_.clear_preview_thumbnail();
+                thumb_gen_.set_media(req->url);
+                mpv_.load_stream(*req);
+                const std::wstring title = !req->title.empty() ? req->title : req->url;
+                SetWindowTextW(hwnd_, (title + L" — NoxPlayer").c_str());
+                smtc_.update_metadata(title);
+                sync_overlay_state();
+                overlay_.show_osd(L"Загрузка потока…");
+            }
+            return 0;
+        }
+
+        case WM_NCCALCSIZE:
+            if (wp == TRUE) {
+                if (IsZoomed(hwnd_) && !fullscreen_) {
+                    auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lp);
+                    MONITORINFO mi{sizeof(mi)};
+                    if (GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &mi)) {
+                        params->rgrc[0] = mi.rcWork;
+                    }
+                }
+                return 0;
+            }
+            break;
+
+        case WM_NCPAINT:
+            return 0;
+
+        case WM_NCACTIVATE:
+            return TRUE;
+
         case WM_TIMER:
             if (wp == kTimerHideHud) {
                 hide_hud_and_cursor();
                 return 0;
+            }
+            break;
+
+        case WM_ACTIVATE:
+            if (LOWORD(wp) == WA_INACTIVE) {
+                KillTimer(hwnd_, kTimerHideHud);
+                ensure_cursor_visible();
             }
             break;
 
@@ -438,6 +560,9 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                 case VK_F11:
                     toggle_fullscreen();
                     return 0;
+                case 'T':
+                    if (!ctrl) toggle_always_on_top();
+                    return 0;
                 case 'M':
                     mpv_.toggle_mute();
                     return 0;
@@ -481,6 +606,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                 initialized_ = false;
             }
             overlay_.invalidate_visual_cache();
+            ipc_bridge_.stop_server();
             import_worker_.shutdown();
             thumb_gen_.shutdown();
             smtc_.shutdown();

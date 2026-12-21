@@ -19,10 +19,12 @@ ctest --test-dir build-release -C Release --output-on-failure
 
 | Участок | Ответственность |
 |---|---|
-| [main.cpp](../src/main.cpp), [main_window.cpp](../src/main_window.cpp) | Запуск приложения, сообщения Win32 и координация модулей |
-| [main_window_commands.cpp](../src/main_window_commands.cpp), [main_window_url.cpp](../src/main_window_url.cpp) | Контекстное меню, диалоги файлов и URL |
-| [mpv_engine.cpp](../src/mpv_engine.cpp), [playback_state.hpp](../src/playback_state.hpp) | Команды libmpv, события, состояние, журнал и параметры каждого сетевого открытия |
-| [overlay_window.cpp](../src/overlay_window.cpp), [overlay_input.cpp](../src/overlay_input.cpp), [overlay_draw.cpp](../src/overlay_draw.cpp), [overlay_graphics.cpp](../src/overlay_graphics.cpp) | Жизненный цикл HUD, ввод, отрисовка и ресурсы DirectX |
+| [main.cpp](../src/main.cpp), [main_window.cpp](../src/main_window.cpp) | Запуск приложения, флаги `--native-host` / `--register-browser`, сообщения Win32 и координация модулей |
+| [main_window_commands.cpp](../src/main_window_commands.cpp), [main_window_url.cpp](../src/main_window_url.cpp), [main_window_settings.cpp](../src/main_window_settings.cpp) | Контекстное меню, диалоги файлов, URL и настроек |
+| [ipc_bridge.hpp](../src/ipc_bridge.hpp), [ipc_bridge.cpp](../src/ipc_bridge.cpp) | Native Messaging хост (`--native-host`), регистрация в реестре HKCU для Chrome/Edge и Named Pipe сервер |
+| [browser_extension/](../browser_extension/) | Расширение Manifest V3 для перехвата HLS/DASH-потоков (включая `iframe` Kodik) |
+| [mpv_engine.cpp](../src/mpv_engine.cpp), [playback_state.hpp](../src/playback_state.hpp) | Команды libmpv (`load_file`, `load_stream`), лимиты буфера ОЗУ, `eof-reached`, события, состояние и журнал |
+| [overlay_window.cpp](../src/overlay_window.cpp), [overlay_input.cpp](../src/overlay_input.cpp), [overlay_draw.cpp](../src/overlay_draw.cpp), [overlay_graphics.cpp](../src/overlay_graphics.cpp) | Жизненный цикл HUD, ввод (включая ресайз за края), компактная верхняя панель, тултипы и ресурсы DirectX |
 | [media_import.cpp](../src/media_import.cpp), [media_inputs.cpp](../src/media_inputs.cpp), [playlist_model.cpp](../src/playlist_model.cpp) | Фоновый обход папок, фильтрация, сортировка и очередь |
 | [thumb_generator.cpp](../src/thumb_generator.cpp), [thumb_decoder.cpp](../src/thumb_decoder.cpp), [thumb_cache.cpp](../src/thumb_cache.cpp) | Рабочий поток миниатюр, FFmpeg/WIC и LRU |
 | [app_config.cpp](../src/app_config.cpp), [smtc_controller.cpp](../src/smtc_controller.cpp), [taskbar_progress.cpp](../src/taskbar_progress.cpp) | Настройки, системные медиакнопки и прогресс на панели задач |

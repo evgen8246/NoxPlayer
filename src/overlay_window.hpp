@@ -90,6 +90,7 @@ public:
     std::function<void(int64_t id)> on_select_sub;
     std::function<void()> on_add_sub_file;
     std::function<void()> on_open_url;
+    std::function<void()> on_open_settings;
     std::function<void()> on_toggle_mute;
     std::function<void()> on_toggle_fullscreen;
     std::function<void()> on_minimize;
@@ -130,9 +131,11 @@ private:
     void draw_timeline_tooltip(float dip_w);
     void draw_popup_menus(float dip_w, float dip_h);
     void draw_playlist_drawer(float dip_w, float dip_h);
+    void draw_button_tooltip(float dip_w, float dip_h);
     void draw_osd(float dip_w);
 
     double fraction_from_x(float dip_x) const;
+    int hit_test_resize_border(float dip_x, float dip_y) const;
     std::wstring chapter_title_at(double seconds) const;
 
     static constexpr UINT_PTR kTimerPopupAnim   = 41;
@@ -142,12 +145,12 @@ private:
     static constexpr float kCapsuleHeight       = 64.0f;
     static constexpr float kCapsuleRadius       = 32.0f;
     static constexpr float kCapsuleGap          = 12.0f;
-    static constexpr float kBottomMargin        = 28.0f;
+    static constexpr float kBottomMargin        = 100.0f;
     static constexpr float kSpeedMenuWidth      = 184.0f;
     static constexpr float kSpeedMenuHeight     = 244.0f;
     static constexpr float kAvMenuWidth         = 232.0f;
     static constexpr float kAvMenuHeight        = 318.0f;
-    static constexpr float kMenuBottomOffset    = 104.0f;
+    static constexpr float kMenuBottomOffset    = 176.0f;
     static constexpr float kMenuRadius          = 24.0f;
     static constexpr float kPlaylistWidth       = 300.0f;
 
@@ -196,8 +199,10 @@ private:
     D2D1_RECT_F thumb_rect_{};
     D2D1_RECT_F top_bar_rect_{};
     D2D1_RECT_F top_controls_rect_{};
+    D2D1_RECT_F top_actions_rect_{};
     D2D1_RECT_F playlist_btn_rect_{};
     D2D1_RECT_F url_btn_rect_{};
+    D2D1_RECT_F settings_btn_rect_{};
     D2D1_RECT_F win_btn_rects_[3]{};
     D2D1_RECT_F speed_chip_rect_{};
     D2D1_RECT_F av_btn_rect_{};

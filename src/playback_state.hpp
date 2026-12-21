@@ -22,6 +22,8 @@ struct PlaybackState {
     bool has_media = false;
     bool paused = true;
     bool muted = false;
+    bool paused_for_cache = false;
+    int64_t cache_buffering_state = 100;
     double time_pos = 0.0;
     double duration = 0.0;
     double volume = 100.0;

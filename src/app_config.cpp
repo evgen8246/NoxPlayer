@@ -13,6 +13,13 @@
 
 namespace fs = std::filesystem;
 
+int AppConfig::normalize_ram_cache_mb(int mb) {
+    if (mb <= 64) return 64;
+    if (mb <= 256) return 256;
+    if (mb <= 512) return 512;
+    return 1024;
+}
+
 std::wstring AppConfig::config_dir() {
     const DWORD capacity = GetEnvironmentVariableW(L"NOXPLAYER_CONFIG_DIR", nullptr, 0);
     if (capacity > 1) {
@@ -70,7 +77,10 @@ void AppConfig::load() {
             else if (key == "win_w") win_w = std::clamp(std::stoi(val), 480, 7680);
             else if (key == "win_h") win_h = std::clamp(std::stoi(val), 320, 4320);
             else if (key == "maximized") maximized = (val == "1" || val == "true");
+            else if (key == "always_on_top") always_on_top = (val == "1" || val == "true");
+            else if (key == "auto_next") auto_next = (val == "1" || val == "true");
             else if (key == "network_disk_cache") network_disk_cache = (val == "1" || val == "true");
+            else if (key == "ram_cache_mb") ram_cache_mb = normalize_ram_cache_mb(std::stoi(val));
             else if (key == "volume") {
                 const double parsed = std::stod(val);
                 if (std::isfinite(parsed)) volume = std::clamp(parsed, 0.0, 150.0);
@@ -94,7 +104,10 @@ void AppConfig::save() const {
     out << std::format("win_w={}\n", win_w);
     out << std::format("win_h={}\n", win_h);
     out << std::format("maximized={}\n", maximized ? 1 : 0);
+    out << std::format("always_on_top={}\n", always_on_top ? 1 : 0);
+    out << std::format("auto_next={}\n", auto_next ? 1 : 0);
     out << std::format("network_disk_cache={}\n", network_disk_cache ? 1 : 0);
+    out << std::format("ram_cache_mb={}\n", normalize_ram_cache_mb(ram_cache_mb));
     out << std::format("volume={:.1f}\n", volume);
     out << std::format("speed={:.2f}\n", clamp_playback_speed(speed));
     out.close();
