@@ -18,6 +18,8 @@ struct StartupTimings {
     int64_t owner = 0;
     int64_t frame = 0;
     int64_t overlay = 0;
-    int64_t window = 0;
+    int64_t shown = 0;
+    int64_t window = -1;
+    int64_t focus = 0;
     int64_t hud = -1;
 };

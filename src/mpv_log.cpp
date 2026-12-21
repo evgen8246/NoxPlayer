@@ -74,6 +74,7 @@ void MpvEngine::log_startup(const StartupTimings& times) {
     log_stream_ << "[startup] entry_ms=" << times.entry << " settings_ms=" << times.settings
                 << " class_ms=" << times.registration << " owner_ms=" << times.owner
                 << " frame_ms=" << times.frame << " overlay_ms=" << times.overlay
-                << " window_ms=" << times.window << " library_ms=" << library_ms_
+                << " shown_ms=" << times.shown << " window_ms=" << times.window
+                << " focus_ms=" << times.focus << " library_ms=" << library_ms_
                 << " engine_ms=" << engine_ms_ << " hud_ms=" << times.hud << '\n' << std::flush;
 }
