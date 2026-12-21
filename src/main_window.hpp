@@ -55,7 +55,6 @@ private:
     void apply_playback_settings();
     void wire_callbacks();
     void sync_overlay_state();
-    void sync_playlist();
     void load_current_playlist_item();
     void apply_import(const media::ImportResult& result);
     void handle_smtc_action(SmtcAction action);
@@ -78,11 +77,11 @@ private:
     HWND hwnd_ = nullptr;
     AppConfig config_{};
     MpvEngine mpv_{};
-    OverlayWindow overlay_{};
+    PlaylistModel playlist_{};
+    OverlayWindow overlay_{mpv_.state(), playlist_};
     ThumbGenerator thumb_gen_{};
     SmtcController smtc_{};
     TaskbarProgress taskbar_{};
-    PlaylistModel playlist_{};
     ScrubThrottle scrub_throttle_;
     media::ImportWorker import_worker_;
     IpcBridge ipc_bridge_{};

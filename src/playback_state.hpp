@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -33,4 +34,8 @@ struct PlaybackState {
     std::vector<TrackInfo> audio_tracks;
     std::vector<TrackInfo> sub_tracks;
     std::vector<ChapterInfo> chapters;
+
+    double position_fraction() const {
+        return duration > 0 ? std::clamp(time_pos / duration, 0.0, 1.0) : 0.0;
+    }
 };

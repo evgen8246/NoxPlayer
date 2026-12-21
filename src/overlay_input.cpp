@@ -7,6 +7,13 @@
 
 #include "playback_format.hpp"
 
+std::optional<size_t> OverlayWindow::playlist_row_at(float x, float y) const {
+    if (!playlist_open_ || x < playlist_panel_rect_.left + 6.0f || x > playlist_panel_rect_.right - 6.0f) {
+        return {};
+    }
+    return playlist_viewport_.hit_test(y);
+}
+
 double OverlayWindow::fraction_from_x(float dip_x) const {
     const float w = track_rect_.right - track_rect_.left;
     if (w <= 1.0f) return 0.0;
@@ -14,7 +21,7 @@ double OverlayWindow::fraction_from_x(float dip_x) const {
 }
 
 int OverlayWindow::hit_test_resize_border(float dip_x, float dip_y) const {
-    if (state_.fullscreen || state_.maximized || dpi_ <= 0.0f) return HTNOWHERE;
+    if (fullscreen_ || maximized_ || dpi_ <= 0.0f) return HTNOWHERE;
     const float dip_w = static_cast<float>(pixel_w_) * 96.0f / dpi_;
     const float dip_h = static_cast<float>(pixel_h_) * 96.0f / dpi_;
     constexpr float kBorder = 8.0f;
@@ -76,7 +83,6 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (on_user_activity) on_user_activity();
 
-            bool needs_redraw = true;
             const D2D1_RECT_F scrub_hit{
                 track_rect_.left - 8.0f, scrub_capsule_rect_.top + 6.0f,
                 track_rect_.right + 8.0f, scrub_capsule_rect_.bottom - 6.0f
@@ -113,20 +119,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                 hovered_popup_row_ = new_hov;
             }
 
-            if (playlist_open_ && pt_in_rect(playlist_panel_rect_, x, y)) {
-                int pl_hov = -1;
-                for (int i = 0; i < static_cast<int>(playlist_row_rects_.size()); ++i) {
-                    if (pt_in_rect(playlist_row_rects_[i], x, y)) {
-                        pl_hov = i;
-                        break;
-                    }
-                }
-                hovered_playlist_row_ = pl_hov;
-            } else {
-                hovered_playlist_row_ = -1;
-            }
-
-            if (window_shown_ && needs_redraw) render();
+            if (window_shown_) render();
             return 0;
         }
         case WM_MOUSELEAVE: {
@@ -134,7 +127,6 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             cursor_dip_ = {-1000.0f, -1000.0f};
             progress_hovered_ = false;
             hovered_popup_row_ = -1;
-            hovered_playlist_row_ = -1;
             if (!scrubbing_) {
                 clear_preview_thumbnail();
             }
@@ -194,11 +186,8 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                     if (on_clear_playlist) on_clear_playlist();
                     return 0;
                 }
-                for (size_t i = 0; i < playlist_row_rects_.size(); ++i) {
-                    if (pt_in_rect(playlist_row_rects_[i], x, y)) {
-                        if (on_select_playlist_item) on_select_playlist_item(i);
-                        return 0;
-                    }
+                if (const auto row = playlist_row_at(x, y); row && on_select_playlist_item) {
+                    on_select_playlist_item(*row);
                 }
                 return 0;
             }

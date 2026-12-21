@@ -5,14 +5,10 @@
 #include <windowsx.h>
 
 #include <algorithm>
-#include <filesystem>
 #include <format>
 
 #include "playback_format.hpp"
-#include "http_media_url.hpp"
 #include "../resources/resource.h"
-
-namespace fs = std::filesystem;
 
 namespace {
 constexpr wchar_t kMainClassName[] = L"MiniPlayerMainWindowClass";
@@ -158,7 +154,6 @@ void MainWindow::wire_callbacks() {
     overlay_.on_clear_playlist = [this]() {
         import_worker_.cancel();
         playlist_.clear();
-        sync_playlist();
         sync_overlay_state();
     };
 
@@ -189,29 +184,23 @@ void MainWindow::apply_import(const media::ImportResult& result) {
         return;
     }
     if (result.append && !playlist_.empty()) {
-        playlist_.append_files(files);
-        sync_playlist();
+        playlist_.append_files(std::move(files));
         sync_overlay_state();
-        overlay_.show_osd(std::format(L"Добавлено файлов: {}", files.size()));
+        overlay_.show_osd(std::format(L"Добавлено файлов: {}", result.files.size()));
         return;
     }
-    playlist_.set_files(files);
+    playlist_.set_files(std::move(files));
     load_current_playlist_item();
 }
 
 void MainWindow::load_current_playlist_item() {
-    const auto cur = playlist_.current_path();
-    if (!cur.has_value()) return;
+    const auto* item = playlist_.current();
+    if (!item) return;
 
     overlay_.clear_preview_thumbnail();
-    thumb_gen_.set_media(*cur);
-
-    const auto url = media::parse_http_media_url(*cur);
-    mpv_.load_file(*cur, config_.network_disk_cache);
-    const std::wstring title = url ? std::wstring(media::url_display_title(*url)) : fs::path(*cur).filename().wstring();
-    SetWindowTextW(hwnd_, (title + L" — NoxPlayer").c_str());
-    sync_playlist();
-    smtc_.update_metadata(title);
+    thumb_gen_.set_media(item->path);
+    mpv_.load_file(*item, config_.network_disk_cache);
+    SetWindowTextW(hwnd_, (item->title + L" — NoxPlayer").c_str());
     sync_overlay_state();
 }
 
@@ -233,28 +222,9 @@ void MainWindow::handle_smtc_action(SmtcAction action) {
     }
 }
 
-void MainWindow::sync_playlist() {
-    overlay_.update_playlist(playlist_.titles(),
-        playlist_.empty() ? -1 : static_cast<int>(playlist_.current_index()));
-}
-
 void MainWindow::sync_overlay_state() {
     const PlaybackState& s = mpv_.state();
-    OverlayState os{};
-    os.paused = s.paused;
-    os.muted = s.muted;
-    os.fullscreen = fullscreen_;
-    os.maximized = (IsZoomed(hwnd_) != FALSE);
-    os.time_pos = s.time_pos;
-    os.duration = s.duration;
-    os.position_frac = (s.duration > 0.0) ? std::clamp(s.time_pos / s.duration, 0.0, 1.0) : 0.0;
-    os.volume = s.volume;
-    os.speed = s.speed;
-    os.title = s.media_title;
-    os.audio_tracks = s.audio_tracks;
-    os.sub_tracks = s.sub_tracks;
-    os.chapters = s.chapters;
-    overlay_.update_state(std::move(os));
+    overlay_.update_state(fullscreen_, IsZoomed(hwnd_) != FALSE);
 
     taskbar_.update(s.has_media, s.paused, s.time_pos, s.duration);
     smtc_.update_playback(s.has_media, s.paused, playlist_.has_prev(), playlist_.has_next());

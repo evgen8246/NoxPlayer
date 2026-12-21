@@ -12,7 +12,7 @@
 #include "ipc_bridge.hpp"
 #include "win_util.hpp"
 #include "playback_options.hpp"
-#include "http_media_url.hpp"
+#include "playlist_model.hpp"
 
 namespace fs = std::filesystem;
 
@@ -331,32 +331,31 @@ bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
     return true;
 }
 
-void MpvEngine::load_file(std::wstring_view path, bool disk_cache) {
-    if (!mpv_ || path.empty()) return;
+void MpvEngine::load_file(const PlaylistItem& item, bool disk_cache) {
+    if (!mpv_ || item.path.empty()) return;
     // Reset per-stream headers/title so they never leak into subsequent local files or plain URLs.
     mpv_set_property_string(mpv_, "referrer", "");
     mpv_set_property_string(mpv_, "user-agent", "");
     mpv_set_property_string(mpv_, "http-header-fields", "");
     mpv_set_property_string(mpv_, "force-media-title", "");
 
-    const std::string utf8 = utf16_to_utf8(path);
-    const auto url = media::parse_http_media_url(path);
+    const std::string utf8 = utf16_to_utf8(item.path);
     const char* local[] = {"loadfile", utf8.c_str(), "replace", nullptr};
     const char* network[] = {"loadfile", utf8.c_str(), "replace", "-1",
         disk_cache
             ? "cache=yes,cache-on-disk=yes,demuxer-cache-unlink-files=whendone,tls-verify=yes"
             : "cache=yes,cache-on-disk=no,tls-verify=yes",
         nullptr};
-    const int result = mpv_command_async(mpv_, 0, url ? network : local);
+    const int result = mpv_command_async(mpv_, 0, item.remote ? network : local);
     if (result < 0) {
         log_stream_ << "[error] loadfile: " << mpv_error_string(result) << '\n' << std::flush;
-        if (on_playback_error) on_playback_error(url.has_value());
+        if (on_playback_error) on_playback_error(item.remote);
         return;
     }
     clear_media_state();
-    remote_media_ = url.has_value();
+    remote_media_ = item.remote;
     log_disk_cache_pending_ = remote_media_ && disk_cache;
-    state_.media_title = url ? std::wstring(media::url_display_title(*url)) : fs::path(path).filename().wstring();
+    state_.media_title = item.title;
 }
 
 void MpvEngine::load_stream(const MediaOpenRequest& req) {
