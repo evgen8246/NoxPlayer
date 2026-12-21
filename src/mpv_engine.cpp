@@ -310,8 +310,8 @@ void MpvEngine::load_file(std::wstring_view path, bool disk_cache) {
     const char* local[] = {"loadfile", utf8.c_str(), "replace", nullptr};
     const char* network[] = {"loadfile", utf8.c_str(), "replace", "-1",
         disk_cache
-            ? "cache=yes,cache-on-disk=yes,demuxer-cache-unlink-files=whendone"
-            : "cache=yes,cache-on-disk=no",
+            ? "cache=yes,cache-on-disk=yes,demuxer-cache-unlink-files=whendone,tls-verify=yes"
+            : "cache=yes,cache-on-disk=no,tls-verify=yes",
         nullptr};
     const int result = mpv_command_async(mpv_, 0, url ? network : local);
     if (result < 0) {

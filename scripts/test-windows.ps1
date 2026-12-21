@@ -10,6 +10,7 @@ $env:NOXPLAYER_CONFIG_DIR = $config
 $log = Join-Path $config 'mpv.log'
 $process = $null
 $httpServer = $null
+$httpsServer = $null
 New-Item -ItemType Directory -Path $config -Force | Out-Null
 # Seed a preference in the format written by 1.0.0.
 Set-Content -LiteralPath (Join-Path $config 'player.ini') -Value 'volume=37.0' -Encoding ascii
@@ -310,6 +311,73 @@ public static class NoxSmokeWindow {
         }
         if (!$failedAsExpected) { throw 'The missing HTTP video was not reported as a playback failure.' }
 
+        # Keep the certificate untrusted and verify that playback rejects it.
+        $rsa = [Security.Cryptography.RSA]::Create(2048)
+        try {
+            $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                'CN=127.0.0.1', $rsa, [Security.Cryptography.HashAlgorithmName]::SHA256,
+                [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+            $san = [Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder]::new()
+            $san.AddIpAddress([Net.IPAddress]::Loopback)
+            $request.CertificateExtensions.Add($san.Build())
+            $certificate = $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddHours(1))
+            try {
+                Set-Content -LiteralPath (Join-Path $work 'cert.pem') -Value $certificate.ExportCertificatePem() -Encoding ascii
+                Set-Content -LiteralPath (Join-Path $work 'key.pem') -Value $rsa.ExportPkcs8PrivateKeyPem() -Encoding ascii
+            }
+            finally { $certificate.Dispose() }
+        }
+        finally { $rsa.Dispose() }
+
+        $tlsFixture = Join-Path $work 'https-fixture.py'
+        @'
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from functools import partial
+import ssl
+
+root = Path(__file__).parent
+with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(root))) as server:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(root / "cert.pem", root / "key.pem")
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    print(server.server_port, flush=True)
+    server.serve_forever()
+'@ | Set-Content -LiteralPath $tlsFixture -Encoding ascii
+        $tlsOut = Join-Path $work 'https-out.log'
+        $tlsErr = Join-Path $work 'https-err.log'
+        $httpsServer = Start-Process -FilePath python -ArgumentList ('"' + $tlsFixture + '"') `
+            -RedirectStandardOutput $tlsOut -RedirectStandardError $tlsErr -PassThru
+        $tlsPort = $null
+        for ($i = 0; $i -lt 100; $i++) {
+            $tlsPort = Get-Content -LiteralPath $tlsOut -TotalCount 1
+            if ($tlsPort -match '^\d+$') { break }
+            if ($httpsServer.HasExited) { throw 'Local HTTPS server exited before binding.' }
+            Start-Sleep -Milliseconds 100
+        }
+        if ($tlsPort -notmatch '^\d+$') { throw 'Local HTTPS server did not start.' }
+
+        $failures = @(Select-String -LiteralPath $log -Pattern '[error] Playback failed:' -SimpleMatch).Count
+        $beforeTls = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
+        $dialog = Open-UrlTestDialog
+        if (![NoxSmokeWindow]::EnterUrl($dialog, "https://127.0.0.1:$tlsPort/stream", $false)) {
+            throw 'Could not submit the untrusted HTTPS URL.'
+        }
+        $rejected = $false
+        for ($i = 0; $i -lt 100; $i++) {
+            if ($process.HasExited) { throw 'Player closed after a TLS failure.' }
+            if (@(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count -gt $beforeTls) {
+                throw 'Playback accepted an untrusted HTTPS certificate.'
+            }
+            if (@(Select-String -LiteralPath $log -Pattern '[error] Playback failed:' -SimpleMatch).Count -gt $failures) {
+                $rejected = $true
+                break
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        if (!$rejected) { throw 'Playback did not report rejection of the untrusted HTTPS certificate.' }
+        Write-Host 'Verified untrusted HTTPS certificate rejection.'
+
         $dialog = Open-UrlTestDialog
         $restartCount = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
         if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/stream?example=1", $true)) {
@@ -341,6 +409,7 @@ public static class NoxSmokeWindow {
 finally {
     $env:NOXPLAYER_CONFIG_DIR = $previousConfig
     if ($process -and !$process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    if ($httpsServer -and !$httpsServer.HasExited) { $httpsServer.Kill(); $httpsServer.WaitForExit() }
     if ($httpServer -and !$httpServer.HasExited) { $httpServer.Kill(); $httpServer.WaitForExit() }
     if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 40 }
     Remove-Item -LiteralPath $work -Recurse -Force
