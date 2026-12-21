@@ -6,6 +6,7 @@
 #include <format>
 
 #include "app_config.hpp"
+#include "startup_clock.hpp"
 
 namespace fs = std::filesystem;
 
@@ -67,4 +68,13 @@ void MpvEngine::handle_log_message(const mpv_event_log_message* msg) {
     if (msg->log_level <= MPV_LOG_LEVEL_ERROR) {
         log_stream_.flush();
     }
+}
+
+void MpvEngine::log_startup(const StartupTimings& times) {
+    log_stream_ << "[startup] entry_ms=" << times.entry << " settings_ms=" << times.settings
+                << " class_ms=" << times.registration << " owner_ms=" << times.owner
+                << " frame_ms=" << times.frame << " overlay_ms=" << times.overlay
+                << " workers_ms=" << times.workers << " shown_ms=" << times.shown
+                << " window_ms=" << times.window << " library_ms=" << library_ms_
+                << " engine_ms=" << engine_ms_ << " hud_ms=" << times.hud << '\n' << std::flush;
 }

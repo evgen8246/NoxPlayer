@@ -4,7 +4,7 @@
 #include <shellapi.h>
 #include <windowsx.h>
 
-
+#include "startup_clock.hpp"
 #include "playback_options.hpp"
 #include "../resources/resource.h"
 
@@ -17,7 +17,9 @@ MainWindow::~MainWindow() {
 }
 
 bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
+    startup_.entry = startup_ms();
     config_.load();
+    startup_.settings = startup_ms();
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
@@ -29,6 +31,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
     wc.lpszClassName = kMainClassName;
     RegisterClassExW(&wc);
+    startup_.registration = startup_ms();
 
     hwnd_ = CreateWindowExW(
         WS_EX_ACCEPTFILES,
@@ -42,6 +45,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
         this
     );
     if (!hwnd_) return false;
+    startup_.owner = startup_ms();
 
     const BOOL dark_mode = TRUE;
     DwmSetWindowAttribute(hwnd_, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark_mode, sizeof(dark_mode));
@@ -52,32 +56,47 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
-    if (!mpv_.init(hwnd_, [hwnd = hwnd_]() {
-        return PostMessageW(hwnd, kMsgMpvWakeup, 0, 0) != FALSE;
-    })) {
-        return false;
-    }
-
-    apply_playback_settings();
-
-    if (!overlay_.create(hInstance, hwnd_)) {
-        return false;
-    }
-
-    taskbar_.init(hwnd_);
-    smtc_.init(hwnd_, kMsgSmtcAction, kMsgSmtcSeek);
-
+    startup_.frame = startup_ms();
+    if (!overlay_.create(hInstance, hwnd_)) return false;
+    startup_.overlay = startup_ms();
     wire_callbacks();
-    thumb_gen_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgThumbReady, 0, 0); });
-    import_worker_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgImportReady, 0, 0); });
-    ipc_bridge_.start_server(hwnd_, kMsgIpcOpenStream);
-    initialized_ = true;
+    std::promise<void> shown;
+    const FirstPaint paint{shown.get_future().share()};
+    overlay_.begin_graphics(kMsgGraphicsReady, paint);
+    mpv_.begin_init(hwnd_, kMsgEngineReady, paint);
+    startup_.workers = startup_ms();
     ShowWindow(hwnd_, config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
+    startup_.shown = startup_ms();
     UpdateWindow(hwnd_);
+    startup_.window = startup_ms();
+    shown.set_value();
     if (config_.always_on_top) set_always_on_top(true, false);
     overlay_.sync_bounds_to_owner();
-    show_hud_temporarily();
+
+    import_worker_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgImportReady, 0, 0); });
+    ipc_bridge_.start_server(hwnd_, kMsgIpcOpenStream);
     return true;
+}
+
+void MainWindow::finish_engine_startup() {
+    if (initialized_ || startup_failed_) return;
+    if (!mpv_.finish_init([hwnd = hwnd_] {
+        return PostMessageW(hwnd, kMsgMpvWakeup, 0, 0) != FALSE;
+    })) {
+        startup_failed_ = true;
+        MessageBoxW(hwnd_, L"Не удалось запустить видеодвижок. Проверьте libmpv-2.dll рядом с NoxPlayer.exe.",
+                    L"NoxPlayer", MB_OK | MB_ICONERROR);
+        DestroyWindow(hwnd_);
+        return;
+    }
+    initialized_ = true;
+    if (startup_.hud >= 0) mpv_.log_startup(startup_);
+    apply_playback_settings();
+
+    // A folder import or URL dialog can finish before the engine. Play only
+    // the current selection, even if it changed several times during startup.
+    if (!playlist_.empty()) load_current_playlist_item();
+    open_pending_streams();
 }
 
 void MainWindow::shutdown() {
@@ -244,6 +263,23 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
     }
 
     switch (msg) {
+        case kMsgEngineReady:
+            finish_engine_startup();
+            return 0;
+
+        case kMsgGraphicsReady:
+            overlay_.finish_graphics();
+            startup_.hud = startup_ms();
+            if (initialized_) mpv_.log_startup(startup_);
+            show_hud_temporarily();
+            return 0;
+
+        case kMsgSystemMedia:
+            taskbar_.init(hwnd_);
+            smtc_.init(hwnd_, kMsgSmtcAction, kMsgSmtcSeek);
+            sync_overlay_state();
+            return 0;
+
         case kMsgMpvWakeup:
             mpv_.process_events();
             return 0;
@@ -267,7 +303,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
 
         case kMsgIpcOpenStream:
-            open_pending_streams();
+            if (initialized_) open_pending_streams();
             return 0;
 
         case WM_NCCALCSIZE:
@@ -313,7 +349,8 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_MOVE:
         case WM_SIZE:
-            overlay_.sync_bounds_to_owner();
+            // Initial placement is synchronized once after showing the owner.
+            if (startup_.window >= 0) overlay_.sync_bounds_to_owner();
             return 0;
 
         case WM_DPICHANGED: {
@@ -366,7 +403,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_DESTROY:
             shutdown();
-            PostQuitMessage(0);
+            PostQuitMessage(startup_failed_ ? 1 : 0);
             return 0;
 
         default:

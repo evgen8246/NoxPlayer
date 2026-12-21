@@ -13,6 +13,9 @@ void MainWindow::apply_playback_settings() {
 }
 
 void MainWindow::wire_callbacks() {
+    mpv_.on_first_playback = [hwnd = hwnd_] {
+        PostMessageW(hwnd, kMsgSystemMedia, 0, 0);
+    };
     mpv_.on_state_changed = [this]() { sync_overlay_state(); };
     mpv_.on_playback_error = [this](bool network) {
         overlay_.show_osd(network
@@ -34,6 +37,7 @@ void MainWindow::wire_callbacks() {
             mpv_.seek_fraction(fraction, phase == ScrubPhase::Commit);
         }
     };
+    thumb_gen_.set_ready_callback([hwnd = hwnd_] { PostMessageW(hwnd, kMsgThumbReady, 0, 0); });
     overlay_.on_request_thumbnail = [this](double seconds) {
         const double dur = mpv_.state().duration;
         if (dur <= 0.0) {
@@ -110,6 +114,10 @@ void MainWindow::apply_import(const media::ImportResult& result) {
 void MainWindow::load_current_playlist_item() {
     const auto* item = playlist_.current();
     if (!item) return;
+    if (!initialized_) {
+        update_media_title(item->title);
+        return;
+    }
 
     prepare_media(item->path);
     mpv_.load_file(*item, config_.network_disk_cache);

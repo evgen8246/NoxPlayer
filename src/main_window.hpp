@@ -16,6 +16,7 @@
 #include "smtc_controller.hpp"
 #include "scrub_throttle.hpp"
 #include "taskbar_progress.hpp"
+#include "startup_clock.hpp"
 #include "thumb_cache.hpp"
 #include "thumb_generator.hpp"
 
@@ -36,6 +37,10 @@ private:
     static constexpr UINT kMsgImportReady   = WM_APP + 5;
     static constexpr UINT kMsgIpcOpenStream = WM_APP + 6;
 
+    static constexpr UINT kMsgEngineReady   = WM_APP + 7;
+    static constexpr UINT kMsgGraphicsReady = WM_APP + 8;
+    static constexpr UINT kMsgSystemMedia   = WM_APP + 9;
+
     static constexpr UINT_PTR kTimerHideHud = 10;
     static constexpr UINT     kHudHideMs    = 2000;
 
@@ -54,6 +59,7 @@ private:
     static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT handle_message(UINT msg, WPARAM wp, LPARAM lp);
 
+    void finish_engine_startup();
     void apply_playback_settings();
     bool handle_key_down(WPARAM key, LPARAM flags);
     void open_pending_streams();
@@ -106,7 +112,9 @@ private:
     media::ImportWorker import_worker_;
     IpcBridge ipc_bridge_{};
 
+    StartupTimings startup_;
     bool initialized_ = false;
+    bool startup_failed_ = false;
     bool modal_dialog_open_ = false;
     BufferingNotice buffering_notice_;
 

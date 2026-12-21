@@ -350,15 +350,14 @@ void IpcBridge::start_server(HWND target_hwnd, UINT notify_msg) {
 }
 
 void IpcBridge::stop_server() {
+    if (!server_thread_.joinable()) return;
     stop_.store(true, std::memory_order_release);
     // Разблокируем ConnectNamedPipe фиктивным подключением
     HANDLE wake = CreateFileW(kPipeName, GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     if (wake != INVALID_HANDLE_VALUE) {
         CloseHandle(wake);
     }
-    if (server_thread_.joinable()) {
-        server_thread_.join();
-    }
+    server_thread_.join();
     target_hwnd_ = nullptr;
 }
 
@@ -387,6 +386,11 @@ void IpcBridge::server_loop() {
             continue;
         }
 
+        // A fast close may precede pipe creation, so the wake-up can miss it.
+        if (stop_.load(std::memory_order_acquire)) {
+            CloseHandle(pipe);
+            break;
+        }
         const BOOL connected = ConnectNamedPipe(pipe, nullptr) || (GetLastError() == ERROR_PIPE_CONNECTED);
         if (connected && !stop_.load(std::memory_order_acquire)) {
             uint32_t len = 0;

@@ -12,7 +12,7 @@ int wmain(int argc, wchar_t** argv) {
     std::condition_variable ready;
     unsigned notifications = 0;
     ThumbGenerator thumbnails;
-    thumbnails.start([&] {
+    thumbnails.set_ready_callback([&] {
         std::lock_guard lock(mutex);
         ++notifications;
         ready.notify_one();

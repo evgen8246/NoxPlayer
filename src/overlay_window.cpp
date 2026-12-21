@@ -43,6 +43,14 @@ bool OverlayWindow::create(HINSTANCE hInstance, HWND owner_hwnd) {
     dpi_ = static_cast<float>(GetDpiForWindow(hwnd_));
     if (dpi_ <= 0.0f) dpi_ = 96.0f;
 
+    return true;
+}
+
+void OverlayWindow::finish_graphics() {
+    if (!device_worker_.joinable()) return;
+    device_worker_.join();
+    d3d_device_ = std::move(prepared_device_);
+
     D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), &d2d_factory_);
     DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), &dwrite_factory_);
 
@@ -69,10 +77,11 @@ bool OverlayWindow::create(HINSTANCE hInstance, HWND owner_hwnd) {
     ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
     window_shown_ = true;
     render();
-    return true;
 }
 
 void OverlayWindow::destroy() {
+    if (device_worker_.joinable()) device_worker_.join();
+    prepared_device_.Reset();
     stop_popup_timer();
     if (hwnd_) {
         KillTimer(hwnd_, kTimerOsdHide);
@@ -94,9 +103,14 @@ void OverlayWindow::sync_bounds_to_owner() {
 
     const int w = std::max(1, static_cast<int>(br.x - tl.x));
     const int h = std::max(1, static_cast<int>(br.y - tl.y));
+    const bool resized = static_cast<UINT>(w) != pixel_w_ || static_cast<UINT>(h) != pixel_h_;
     SetWindowPos(hwnd_, HWND_TOP, tl.x, tl.y, w, h, SWP_NOACTIVATE);
+    if (!window_shown_) {
+        // Keep input hit testing valid even while the GPU driver is loading.
+        layout_hud_geometry(w * 96.0f / dpi_, h * 96.0f / dpi_);
+    }
     resize_swap_chain(static_cast<UINT>(w), static_cast<UINT>(h));
-    if (window_shown_) render();
+    if (window_shown_ && resized) render();
 }
 
 void OverlayWindow::set_dpi(float dpi) {
@@ -113,7 +127,9 @@ void OverlayWindow::update_state(bool fullscreen, bool maximized) {
     fullscreen_ = fullscreen;
     maximized_ = maximized;
     if (window_shown_ && (hud_visible_ || osd_visible_ || playlist_open_)) {
-        render();
+        // Several mpv updates can arrive together on open. Let Windows merge
+        // them into one paint instead of waiting for Present on every update.
+        InvalidateRect(hwnd_, nullptr, FALSE);
     }
 }
 

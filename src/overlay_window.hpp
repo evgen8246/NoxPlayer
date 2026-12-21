@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "playback_state.hpp"
@@ -18,6 +19,8 @@
 #include "playlist_viewport.hpp"
 #include "scrub_throttle.hpp"
 #include "thumb_cache.hpp"
+
+struct FirstPaint;
 
 enum class ActivePopupMenu : uint8_t {
     None = 0,
@@ -45,6 +48,8 @@ public:
     OverlayWindow& operator=(const OverlayWindow&) = delete;
 
     bool create(HINSTANCE hInstance, HWND owner_hwnd);
+    void begin_graphics(UINT ready_message, const FirstPaint& paint);
+    void finish_graphics();
     void destroy();
     void sync_bounds_to_owner();
     void set_dpi(float dpi);
@@ -149,6 +154,8 @@ private:
     float dpi_ = 96.0f;
     UINT pixel_w_ = 1;
     UINT pixel_h_ = 1;
+    std::thread device_worker_;
+    Microsoft::WRL::ComPtr<ID3D11Device> prepared_device_;
     bool window_shown_ = false;
     bool hud_visible_ = true;
     float hud_alpha_ = 1.0f;

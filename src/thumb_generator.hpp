@@ -21,7 +21,7 @@ public:
     ThumbGenerator(const ThumbGenerator&) = delete;
     ThumbGenerator& operator=(const ThumbGenerator&) = delete;
 
-    void start(std::function<void()> notify_ready);
+    void set_ready_callback(std::function<void()> notify_ready);
     void set_media(std::wstring_view path);
     void request_thumbnail(double seconds, int64_t bucket_step_sec = 5);
     ThumbFramePtr try_get_cached(double seconds, int64_t bucket_step_sec = 5);
@@ -29,7 +29,7 @@ public:
 
 private:
     void worker_loop(const std::function<void()>& notify_ready);
-    void refresh_ffmpeg_status_locked();
+    std::function<void()> notify_ready_;
     std::mutex mtx_;
     std::condition_variable cv_;
     std::thread worker_;
@@ -38,7 +38,6 @@ private:
     std::wstring media_path_;
     uint64_t media_generation_ = 0;
     std::optional<ThumbnailRequest> pending_;
-    std::wstring ffmpeg_path_;
 
     ThumbCache cache_{128};
 };

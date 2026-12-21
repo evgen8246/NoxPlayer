@@ -1,8 +1,37 @@
 #include "overlay_window.hpp"
+#include "startup_clock.hpp"
 
 #include <algorithm>
 
 using Microsoft::WRL::ComPtr;
+
+namespace {
+ComPtr<ID3D11Device> create_overlay_device() {
+    ComPtr<ID3D11Device> device;
+    const UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
+    auto create_device = [&](D3D_DRIVER_TYPE driver) {
+        return D3D11CreateDevice(nullptr, driver, nullptr, flags,
+            levels, ARRAYSIZE(levels), D3D11_SDK_VERSION,
+            device.ReleaseAndGetAddressOf(), nullptr, nullptr);
+    };
+    if (FAILED(create_device(D3D_DRIVER_TYPE_HARDWARE)) &&
+        FAILED(create_device(D3D_DRIVER_TYPE_WARP))) {
+        return {};
+    }
+    return device;
+}
+}
+
+void OverlayWindow::begin_graphics(UINT ready_message, const FirstPaint& paint) {
+    // ID3D11Device is free-threaded. Direct2D, composition and presentation
+    // stay on the owner thread, including all recovery after device loss.
+    device_worker_ = std::thread([this, owner = owner_hwnd_, ready_message, paint] {
+        paint.wait();
+        prepared_device_ = create_overlay_device();
+        PostMessageW(owner, ready_message, 0, 0);
+    });
+}
 
 void OverlayWindow::release_glass_brushes() {
     glass_capsule_base_.Reset();
@@ -35,6 +64,7 @@ void OverlayWindow::release_device_resources() {
 }
 
 bool OverlayWindow::ensure_device_resources() {
+    if (!window_shown_) return false;
     if (d2d_context_ && swap_chain_ && target_bitmap_) return true;
     if (!hwnd_ || !d2d_factory_) return false;
     if (create_device_resources()) return true;
@@ -43,18 +73,8 @@ bool OverlayWindow::ensure_device_resources() {
 }
 
 bool OverlayWindow::create_device_resources() {
-    const UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-    D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
-    auto create_device = [&](D3D_DRIVER_TYPE driver) {
-        return D3D11CreateDevice(nullptr, driver, nullptr, flags,
-            levels, ARRAYSIZE(levels), D3D11_SDK_VERSION,
-            d3d_device_.ReleaseAndGetAddressOf(), nullptr, nullptr);
-    };
-    if (FAILED(create_device(D3D_DRIVER_TYPE_HARDWARE)) &&
-        FAILED(create_device(D3D_DRIVER_TYPE_WARP))) {
-        return false;
-    }
-
+    if (!d3d_device_) d3d_device_ = create_overlay_device();
+    if (!d3d_device_) return false;
     if (FAILED(d3d_device_.As(&dxgi_device_))) return false;
     if (FAILED(d2d_factory_->CreateDevice(dxgi_device_.Get(), &d2d_device_))) return false;
     if (FAILED(d2d_device_->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &d2d_context_))) return false;
