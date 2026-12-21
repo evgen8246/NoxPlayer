@@ -113,6 +113,34 @@ void MpvEngine::handle_log_message(const mpv_event_log_message* msg) {
     }
 }
 
+void MpvEngine::log_disk_cache() {
+    if (!log_disk_cache_pending_ || !log_stream_.is_open()) return;
+    log_disk_cache_pending_ = false;
+
+    mpv_node cache{};
+    if (mpv_get_property(mpv_, "demuxer-cache-state", MPV_FORMAT_NODE, &cache) < 0) {
+        log_stream_ << "[warn] Network cache state unavailable\n" << std::flush;
+        return;
+    }
+    int64_t bytes = -1;
+    if (cache.format == MPV_FORMAT_NODE_MAP && cache.u.list) {
+        const auto& entries = *cache.u.list;
+        for (int i = 0; i < entries.num; ++i) {
+            if (std::string_view(entries.keys[i]) == "file-cache-bytes" &&
+                entries.values[i].format == MPV_FORMAT_INT64) {
+                bytes = entries.values[i].u.int64;
+                break;
+            }
+        }
+    }
+    mpv_free_node_contents(&cache);
+    if (bytes >= 0) {
+        log_stream_ << "[info] Network disk cache active (" << bytes << " bytes)\n" << std::flush;
+    } else {
+        log_stream_ << "[warn] Network disk cache unavailable for this stream\n" << std::flush;
+    }
+}
+
 bool MpvEngine::init(HWND video_hwnd, std::function<bool()> on_wakeup) {
     shutdown();
     on_wakeup_ = std::move(on_wakeup);
@@ -168,6 +196,7 @@ void MpvEngine::shutdown() {
     close_log_file();
     state_ = {};
     remote_media_ = false;
+    log_disk_cache_pending_ = false;
 }
 
 void MpvEngine::process_events() {
@@ -200,6 +229,7 @@ void MpvEngine::process_events() {
                 changed = true;
                 break;
             case MPV_EVENT_PLAYBACK_RESTART: {
+                log_disk_cache();
                 if (log_stream_.is_open()) {
                     log_stream_ << "[info] Playback restarted\n" << std::flush;
                 }
@@ -289,6 +319,7 @@ void MpvEngine::load_file(std::wstring_view path, bool disk_cache) {
     }
     clear_media_state();
     remote_media_ = url.has_value();
+    log_disk_cache_pending_ = remote_media_ && disk_cache;
     state_.media_title = url ? std::wstring(media::url_display_title(*url)) : fs::path(path).filename().wstring();
 }
 

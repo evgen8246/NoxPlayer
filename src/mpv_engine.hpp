@@ -59,6 +59,7 @@ private:
     void handle_log_message(const mpv_event_log_message* msg);
     bool apply_property(uint64_t id, const mpv_event_property* event);
     void clear_media_state();
+    void log_disk_cache();
     void refresh_tracks();
     void refresh_chapters();
 
@@ -67,6 +68,7 @@ private:
     std::atomic_bool wakeup_queued_{false};
     PlaybackState state_{};
     bool remote_media_ = false;
+    bool log_disk_cache_pending_ = false;
 
     std::ofstream log_stream_;
 };

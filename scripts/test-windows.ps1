@@ -299,8 +299,10 @@ public static class NoxSmokeWindow {
         Wait-ForPlayback 'stream' ($restartCount + 1)
         if ($process.MainWindowTitle.Contains('?')) { throw 'A URL query was shown in the player title.' }
         $cacheDir = Join-Path $config 'stream_cache'
-        if (!(Test-Path -LiteralPath $cacheDir) -or
-            !(Get-ChildItem -LiteralPath $cacheDir -File | Where-Object Length -gt 0)) {
+        # Windows directory metadata can report an old size while a file is open.
+        $cacheActive = Select-String -LiteralPath $log -Pattern 'Network disk cache active \(([1-9]\d*) bytes\)' -Quiet
+        if (!$cacheActive -or !(Test-Path -LiteralPath $cacheDir) -or
+            !(Get-ChildItem -LiteralPath $cacheDir -Filter 'mpv-cache-*.dat' -File -Force)) {
             throw 'HTTP playback did not write the requested temporary disk cache.'
         }
         Close-UrlPlayer
