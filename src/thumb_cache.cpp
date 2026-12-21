@@ -8,12 +8,6 @@ void ThumbCache::clear() {
     map_.clear();
 }
 
-void ThumbCache::set_media_key(const std::wstring& key) {
-    if (media_key_ == key) return;
-    media_key_ = key;
-    clear();
-}
-
 ThumbFramePtr ThumbCache::get(int64_t bucket_sec) {
     auto it = map_.find(bucket_sec);
     if (it == map_.end()) return nullptr;

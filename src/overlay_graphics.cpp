@@ -1,0 +1,140 @@
+#include "overlay_window.hpp"
+
+#include <algorithm>
+
+using Microsoft::WRL::ComPtr;
+
+void OverlayWindow::release_glass_brushes() {
+    glass_capsule_base_.Reset();
+    glass_menu_base_.Reset();
+    glass_chip_active_.Reset();
+    glass_hover_.Reset();
+    glass_divider_.Reset();
+    glass_rim_brush_.Reset();
+    track_bg_brush_.Reset();
+    track_fg_brush_.Reset();
+    thumb_fill_brush_.Reset();
+    text_white_brush_.Reset();
+    text_muted_brush_.Reset();
+    top_shade_brush_.Reset();
+}
+
+void OverlayWindow::release_device_resources() {
+    invalidate_visual_cache();
+    release_glass_brushes();
+    stop_popup_timer();
+    target_bitmap_.Reset();
+    dcomp_visual_.Reset();
+    dcomp_target_.Reset();
+    dcomp_device_.Reset();
+    swap_chain_.Reset();
+    d2d_context_.Reset();
+    d2d_device_.Reset();
+    dxgi_device_.Reset();
+    d3d_device_.Reset();
+}
+
+bool OverlayWindow::ensure_device_resources() {
+    if (d2d_context_ && swap_chain_ && target_bitmap_) return true;
+    if (!hwnd_ || !d2d_factory_) return false;
+
+    const UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
+    auto create_device = [&](D3D_DRIVER_TYPE driver) {
+        return D3D11CreateDevice(nullptr, driver, nullptr, flags,
+            levels, ARRAYSIZE(levels), D3D11_SDK_VERSION,
+            d3d_device_.ReleaseAndGetAddressOf(), nullptr, nullptr);
+    };
+    if (FAILED(create_device(D3D_DRIVER_TYPE_HARDWARE)) &&
+        FAILED(create_device(D3D_DRIVER_TYPE_WARP))) {
+        return false;
+    }
+
+    if (FAILED(d3d_device_.As(&dxgi_device_))) return false;
+    if (FAILED(d2d_factory_->CreateDevice(dxgi_device_.Get(), &d2d_device_))) return false;
+    if (FAILED(d2d_device_->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &d2d_context_))) return false;
+    d2d_context_->SetDpi(dpi_, dpi_);
+
+    ComPtr<IDXGIFactory2> dxgi_factory;
+    if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&dxgi_factory)))) return false;
+
+    DXGI_SWAP_CHAIN_DESC1 sc{};
+    sc.Width = std::max<UINT>(1, pixel_w_);
+    sc.Height = std::max<UINT>(1, pixel_h_);
+    sc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    sc.SampleDesc.Count = 1;
+    sc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    sc.BufferCount = 2;
+    sc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+    sc.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
+
+    if (FAILED(dxgi_factory->CreateSwapChainForComposition(
+            dxgi_device_.Get(), &sc, nullptr, &swap_chain_))) {
+        return false;
+    }
+
+    if (FAILED(DCompositionCreateDevice(dxgi_device_.Get(), IID_PPV_ARGS(&dcomp_device_)))) return false;
+    if (FAILED(dcomp_device_->CreateTargetForHwnd(hwnd_, TRUE, &dcomp_target_))) return false;
+    if (FAILED(dcomp_device_->CreateVisual(&dcomp_visual_))) return false;
+    dcomp_visual_->SetContent(swap_chain_.Get());
+    dcomp_target_->SetRoot(dcomp_visual_.Get());
+    dcomp_device_->Commit();
+
+    ComPtr<IDXGISurface> surface;
+    if (FAILED(swap_chain_->GetBuffer(0, IID_PPV_ARGS(&surface)))) return false;
+    D2D1_BITMAP_PROPERTIES1 bp = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+        dpi_, dpi_
+    );
+    if (FAILED(d2d_context_->CreateBitmapFromDxgiSurface(surface.Get(), &bp, &target_bitmap_))) {
+        return false;
+    }
+    d2d_context_->SetTarget(target_bitmap_.Get());
+    return true;
+}
+
+void OverlayWindow::resize_swap_chain(UINT width, UINT height) {
+    pixel_w_ = std::max<UINT>(1, width);
+    pixel_h_ = std::max<UINT>(1, height);
+    if (!swap_chain_ || !d2d_context_) return;
+
+    d2d_context_->SetTarget(nullptr);
+    target_bitmap_.Reset();
+
+    const HRESULT hr = swap_chain_->ResizeBuffers(0, pixel_w_, pixel_h_, DXGI_FORMAT_UNKNOWN, 0);
+    if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
+        release_device_resources();
+        return;
+    }
+
+    ComPtr<IDXGISurface> surface;
+    if (SUCCEEDED(swap_chain_->GetBuffer(0, IID_PPV_ARGS(&surface)))) {
+        D2D1_BITMAP_PROPERTIES1 bp = D2D1::BitmapProperties1(
+            D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+            dpi_, dpi_
+        );
+        if (SUCCEEDED(d2d_context_->CreateBitmapFromDxgiSurface(surface.Get(), &bp, &target_bitmap_))) {
+            d2d_context_->SetTarget(target_bitmap_.Get());
+        }
+    }
+}
+
+void OverlayWindow::ensure_glass_brushes() {
+    if (!d2d_context_ || glass_capsule_base_) return;
+
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0.078f, 0.078f, 0.110f, 0.30f), &glass_capsule_base_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0.071f, 0.071f, 0.094f, 0.56f), &glass_menu_base_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.22f), &glass_chip_active_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.14f), &glass_hover_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.16f), &glass_divider_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.28f), &glass_rim_brush_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.30f), &track_bg_brush_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f),  &track_fg_brush_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0.96f, 0.96f, 0.98f, 0.96f), &thumb_fill_brush_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.92f), &text_white_brush_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.72f), &text_muted_brush_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.32f), &top_shade_brush_);
+}
+

@@ -227,7 +227,6 @@ void MpvEngine::process_events() {
 
 void MpvEngine::load_file(std::wstring_view path) {
     if (!mpv_ || path.empty()) return;
-    state_.current_path.assign(path);
     state_.media_title = fs::path(path).filename().wstring();
 
     const std::string utf8 = utf16_to_utf8(path);

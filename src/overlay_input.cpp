@@ -1,0 +1,279 @@
+#include "overlay_window.hpp"
+
+#include <windowsx.h>
+
+#include <algorithm>
+#include <cmath>
+
+#include "win_util.hpp"
+
+double OverlayWindow::fraction_from_x(float dip_x) const {
+    const float w = track_rect_.right - track_rect_.left;
+    if (w <= 1.0f) return 0.0;
+    return std::clamp(static_cast<double>(dip_x - track_rect_.left) / static_cast<double>(w), 0.0, 1.0);
+}
+
+LRESULT CALLBACK OverlayWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    OverlayWindow* self = nullptr;
+    if (msg == WM_NCCREATE) {
+        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+        self = static_cast<OverlayWindow*>(cs->lpCreateParams);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        self->hwnd_ = hwnd;
+    } else {
+        self = reinterpret_cast<OverlayWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    }
+    if (self) return self->handle_message(msg, wp, lp);
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+        case WM_TIMER: {
+            if (wp == kTimerPopupAnim) {
+                step_popup_animation();
+                return 0;
+            }
+            if (wp == kTimerOsdHide) {
+                KillTimer(hwnd_, kTimerOsdHide);
+                osd_visible_ = false;
+                if (window_shown_) render();
+                return 0;
+            }
+            break;
+        }
+        case WM_MOUSEMOVE: {
+            const float x = static_cast<float>(GET_X_LPARAM(lp)) * 96.0f / dpi_;
+            const float y = static_cast<float>(GET_Y_LPARAM(lp)) * 96.0f / dpi_;
+            cursor_dip_ = {x, y};
+
+            if (!tracking_mouse_) {
+                TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd_, 0};
+                TrackMouseEvent(&tme);
+                tracking_mouse_ = true;
+            }
+            if (on_user_activity) on_user_activity();
+
+            bool needs_redraw = true;
+            const D2D1_RECT_F scrub_hit{
+                track_rect_.left - 8.0f, scrub_capsule_rect_.top + 6.0f,
+                track_rect_.right + 8.0f, scrub_capsule_rect_.bottom - 6.0f
+            };
+            const bool was_progress_hovered = progress_hovered_;
+            const bool next_hovered = pt_in_rect(scrub_hit, x, y);
+            progress_hovered_ = next_hovered;
+
+            if (scrubbing_) {
+                scrub_fraction_ = fraction_from_x(x);
+                hover_x_dip_ = x;
+                if (on_seek_fraction) on_seek_fraction(scrub_fraction_, false);
+                if (on_request_thumbnail && state_.duration > 0.0) {
+                    on_request_thumbnail(scrub_fraction_ * state_.duration);
+                }
+            } else if (next_hovered) {
+                hover_fraction_ = fraction_from_x(x);
+                hover_x_dip_ = x;
+                if (on_request_thumbnail && state_.duration > 0.0) {
+                    on_request_thumbnail(hover_fraction_ * state_.duration);
+                }
+            } else if (was_progress_hovered) {
+                clear_preview_thumbnail();
+            }
+
+            if (active_popup_ != ActivePopupMenu::None) {
+                int new_hov = -1;
+                for (int i = 0; i < static_cast<int>(popup_rows_.size()); ++i) {
+                    if (pt_in_rect(popup_rows_[i].rect, x, y)) {
+                        new_hov = i;
+                        break;
+                    }
+                }
+                hovered_popup_row_ = new_hov;
+            }
+
+            if (playlist_open_ && pt_in_rect(playlist_panel_rect_, x, y)) {
+                int pl_hov = -1;
+                for (int i = 0; i < static_cast<int>(playlist_row_rects_.size()); ++i) {
+                    if (pt_in_rect(playlist_row_rects_[i], x, y)) {
+                        pl_hov = i;
+                        break;
+                    }
+                }
+                hovered_playlist_row_ = pl_hov;
+            } else {
+                hovered_playlist_row_ = -1;
+            }
+
+            if (window_shown_ && needs_redraw) render();
+            return 0;
+        }
+        case WM_MOUSELEAVE: {
+            tracking_mouse_ = false;
+            cursor_dip_ = {-1000.0f, -1000.0f};
+            progress_hovered_ = false;
+            hovered_popup_row_ = -1;
+            hovered_playlist_row_ = -1;
+            if (!scrubbing_) {
+                clear_preview_thumbnail();
+            }
+            if (window_shown_) render();
+            return 0;
+        }
+        case WM_LBUTTONDOWN: {
+            const float x = static_cast<float>(GET_X_LPARAM(lp)) * 96.0f / dpi_;
+            const float y = static_cast<float>(GET_Y_LPARAM(lp)) * 96.0f / dpi_;
+            cursor_dip_ = {x, y};
+            if (on_user_activity) on_user_activity();
+
+            // 1. Клик по боковой панели плейлиста
+            if (playlist_open_ && pt_in_rect(playlist_panel_rect_, x, y)) {
+                if (pt_in_rect(playlist_add_btn_rect_, x, y)) {
+                    if (on_add_playlist_files) on_add_playlist_files();
+                    return 0;
+                }
+                if (pt_in_rect(playlist_clear_btn_rect_, x, y)) {
+                    if (on_clear_playlist) on_clear_playlist();
+                    return 0;
+                }
+                for (size_t i = 0; i < playlist_row_rects_.size(); ++i) {
+                    if (pt_in_rect(playlist_row_rects_[i], x, y)) {
+                        if (on_select_playlist_item) on_select_playlist_item(i);
+                        return 0;
+                    }
+                }
+                return 0;
+            }
+
+            // 2. Клик по открытому попап-меню
+            if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, x, y)) {
+                for (const auto& row : popup_rows_) {
+                    if (!pt_in_rect(row.rect, x, y)) continue;
+                    if (row.group == 0 && on_select_speed) {
+                        on_select_speed(kSpeedPresets[static_cast<size_t>(row.index)]);
+                    } else if (row.group == 1 && on_select_audio) {
+                        on_select_audio(row.track_id);
+                    } else if (row.group == 2 && on_select_sub) {
+                        on_select_sub(row.track_id);
+                    } else if (row.group == 3 && on_add_sub_file) {
+                        set_popup_menu(ActivePopupMenu::None);
+                        on_add_sub_file();
+                        return 0;
+                    }
+                    set_popup_menu(ActivePopupMenu::None);
+                    return 0;
+                }
+                return 0;
+            }
+
+            // Клик вне меню — закрываем попап
+            if (active_popup_ != ActivePopupMenu::None &&
+                !pt_in_rect(speed_chip_rect_, x, y) &&
+                !pt_in_rect(av_btn_rect_, x, y)) {
+                set_popup_menu(ActivePopupMenu::None);
+            }
+
+            // 3. Верхняя панель: кнопка плейлиста и оконные кнопки
+            if (pt_in_rect(playlist_btn_rect_, x, y)) { toggle_playlist(); return 0; }
+            if (pt_in_rect(win_btn_rects_[0], x, y)) { if (on_minimize) on_minimize(); return 0; }
+            if (pt_in_rect(win_btn_rects_[1], x, y)) { if (on_maximize_restore) on_maximize_restore(); return 0; }
+            if (pt_in_rect(win_btn_rects_[2], x, y)) { if (on_close) on_close(); return 0; }
+
+            // 4. Капсулы внизу
+            if (pt_in_rect(play_capsule_rect_, x, y)) {
+                if (on_toggle_play) on_toggle_play();
+                return 0;
+            }
+            if (pt_in_rect(speed_chip_rect_, x, y)) {
+                set_popup_menu(ActivePopupMenu::Speed);
+                return 0;
+            }
+            if (pt_in_rect(av_btn_rect_, x, y)) {
+                set_popup_menu(ActivePopupMenu::AudioSubtitles);
+                return 0;
+            }
+            if (pt_in_rect(vol_btn_rect_, x, y)) {
+                if (on_toggle_mute) on_toggle_mute();
+                return 0;
+            }
+            if (pt_in_rect(fs_btn_rect_, x, y)) {
+                if (on_toggle_fullscreen) on_toggle_fullscreen();
+                return 0;
+            }
+
+            // 5. Начало скраббинга
+            const D2D1_RECT_F scrub_hit{
+                track_rect_.left - 8.0f, scrub_capsule_rect_.top + 6.0f,
+                track_rect_.right + 8.0f, scrub_capsule_rect_.bottom - 6.0f
+            };
+            if (pt_in_rect(scrub_hit, x, y)) {
+                scrubbing_ = true;
+                SetCapture(hwnd_);
+                scrub_fraction_ = fraction_from_x(x);
+                if (!popup_timer_active_) {
+                    SetTimer(hwnd_, kTimerPopupAnim, kPopupAnimMs, nullptr);
+                    popup_timer_active_ = true;
+                }
+                if (on_seek_fraction) on_seek_fraction(scrub_fraction_, false);
+                if (on_request_thumbnail && state_.duration > 0.0) {
+                    on_request_thumbnail(scrub_fraction_ * state_.duration);
+                }
+                render();
+                return 0;
+            }
+
+            // 6. Перетаскивание окна за верхнюю панель
+            if (pt_in_rect(top_bar_rect_, x, y) && owner_hwnd_) {
+                ReleaseCapture();
+                SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+                return 0;
+            }
+
+            if (on_toggle_play) on_toggle_play();
+            return 0;
+        }
+        case WM_LBUTTONUP: {
+            if (scrubbing_) {
+                const float x = static_cast<float>(GET_X_LPARAM(lp)) * 96.0f / dpi_;
+                const double frac = fraction_from_x(x);
+                finish_scrubbing(true);
+                if (on_seek_fraction) on_seek_fraction(frac, true);
+                render();
+            }
+            return 0;
+        }
+        case WM_CAPTURECHANGED: {
+            if (scrubbing_) {
+                finish_scrubbing(false);
+                if (window_shown_) render();
+            }
+            return 0;
+        }
+        case WM_RBUTTONUP: {
+            POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            ClientToScreen(hwnd_, &pt);
+            if (on_context_menu) on_context_menu(pt);
+            return 0;
+        }
+        case WM_MOUSEWHEEL: {
+            if (playlist_open_ && pt_in_rect(playlist_panel_rect_, cursor_dip_.x, cursor_dip_.y)) {
+                const int delta = GET_WHEEL_DELTA_WPARAM(wp);
+                playlist_scroll_y_ = std::max(0.0f, playlist_scroll_y_ - (delta > 0 ? 48.0f : -48.0f));
+                if (window_shown_) render();
+                return 0;
+            }
+            if (owner_hwnd_) {
+                return SendMessageW(owner_hwnd_, msg, wp, lp);
+            }
+            break;
+        }
+        case WM_KEYDOWN: {
+            if (owner_hwnd_) {
+                return SendMessageW(owner_hwnd_, msg, wp, lp);
+            }
+            break;
+        }
+        default:
+            break;
+    }
+    return DefWindowProcW(hwnd_, msg, wp, lp);
+}

@@ -63,7 +63,7 @@ std::wstring quote_win_arg(std::wstring_view arg) {
 
 int64_t to_bucket(double seconds, int64_t step) {
     if (step <= 0) step = 1;
-    if (!std::isfinite(seconds) || seconds < 0.0) return 0;
+    if (!std::isfinite(seconds) || seconds < 0.0 || seconds >= 0x1p63) return 0;
     return (static_cast<int64_t>(std::floor(seconds)) / step) * step;
 }
 
@@ -125,8 +125,11 @@ std::optional<ThumbFrame> decode_png_bytes_with_wic(
 
 } // namespace
 
-ThumbGenerator::ThumbGenerator() {
-    worker_ = std::thread([this]() { worker_loop(); });
+void ThumbGenerator::start(std::function<void()> notify_ready) {
+    if (worker_.joinable() || stop_.load(std::memory_order_relaxed)) return;
+    worker_ = std::thread([this, notify_ready = std::move(notify_ready)] {
+        worker_loop(notify_ready);
+    });
 }
 
 ThumbGenerator::~ThumbGenerator() {
@@ -134,7 +137,10 @@ ThumbGenerator::~ThumbGenerator() {
 }
 
 void ThumbGenerator::shutdown() {
-    stop_.store(true, std::memory_order_release);
+    {
+        std::lock_guard lock(mtx_);
+        stop_.store(true, std::memory_order_release);
+    }
     cv_.notify_all();
     if (worker_.joinable()) {
         worker_.join();
@@ -162,15 +168,15 @@ void ThumbGenerator::refresh_ffmpeg_status_locked() {
     }
 }
 
-void ThumbGenerator::set_media(std::wstring_view path, double duration_sec) {
+void ThumbGenerator::set_media(std::wstring_view path) {
     std::lock_guard lock(mtx_);
     media_path_.assign(path);
-    duration_sec_ = duration_sec;
+    ++media_generation_;
     has_pending_ = false;
     pending_bucket_ = -1;
     is_local_file_ = !media_path_.empty() &&
                      media_path_.find(L"://") == std::wstring::npos;
-    cache_.set_media_key(media_path_);
+    cache_.clear();
     refresh_ffmpeg_status_locked();
 }
 
@@ -187,16 +193,15 @@ void ThumbGenerator::request_thumbnail(double seconds, int64_t bucket_step_sec) 
 
     pending_sec_ = std::max(0.0, seconds);
     pending_bucket_ = bucket;
-    last_step_ = bucket_step_sec;
     has_pending_ = true;
     cv_.notify_one();
 }
 
-std::wstring ThumbGenerator::build_ffmpeg_command(const std::wstring& ffmpeg_path,
+static std::wstring build_ffmpeg_command(const std::wstring& ffmpeg_path,
                                                   const std::wstring& media_path,
-                                                  double sec) const {
+                                                  double sec) {
     return std::format(
-        L"{} -v error -ss {:.2f} -i {} -frames:v 1 "
+        L"{} -nostdin -v error -ss {:.2f} -i {} -frames:v 1 "
         L"-vf \"scale=240:-2:flags=lanczos\" -f image2pipe -vcodec png -",
         quote_win_arg(ffmpeg_path),
         std::max(0.0, sec),
@@ -240,7 +245,7 @@ std::optional<ThumbFrame> ThumbGenerator::decode_frame_ffmpeg(
     std::wstring cmd = build_ffmpeg_command(ffmpeg_path, media_path, sec);
 
     const BOOL ok = CreateProcessW(
-        nullptr,
+        ffmpeg_path.c_str(),
         cmd.data(),
         nullptr,
         nullptr,
@@ -270,53 +275,40 @@ std::optional<ThumbFrame> ThumbGenerator::decode_frame_ffmpeg(
     constexpr ULONGLONG kTimeoutMs = 4000;
     constexpr size_t kMaxPngBytes = 4 * 1024 * 1024;
 
-    while (!stop_.load(std::memory_order_acquire)) {
-        DWORD avail = 0;
-        if (PeekNamedPipe(stdout_read.get(), nullptr, 0, nullptr, &avail, nullptr) && avail > 0) {
-            DWORD bytes_read = 0;
-            const DWORD to_read = std::min<DWORD>(avail, sizeof(chunk));
-            if (ReadFile(stdout_read.get(), chunk, to_read, &bytes_read, nullptr) && bytes_read > 0) {
-                if (png_data.size() + bytes_read <= kMaxPngBytes) {
-                    png_data.insert(png_data.end(), chunk, chunk + bytes_read);
-                } else {
-                    break;
-                }
-            }
+    while (!stop_.load(std::memory_order_acquire) &&
+           GetTickCount64() - start_tick < kTimeoutMs) {
+        DWORD available = 0;
+        if (PeekNamedPipe(stdout_read.get(), nullptr, 0, nullptr, &available, nullptr) && available) {
+            DWORD read = 0;
+            const DWORD count = std::min<DWORD>(available, sizeof(chunk));
+            if (!ReadFile(stdout_read.get(), chunk, count, &read, nullptr) ||
+                read == 0 || png_data.size() + read > kMaxPngBytes) break;
+            png_data.insert(png_data.end(), chunk, chunk + read);
             continue;
         }
 
-        const DWORD wait_rc = WaitForSingleObject(proc.get(), 15);
-        if (wait_rc == WAIT_OBJECT_0) {
-            // Дочитываем остаток из пайпа после завершения процесса
-            DWORD bytes_read = 0;
-            while (ReadFile(stdout_read.get(), chunk, sizeof(chunk), &bytes_read, nullptr) && bytes_read > 0) {
-                if (png_data.size() + bytes_read > kMaxPngBytes) break;
-                png_data.insert(png_data.end(), chunk, chunk + bytes_read);
-            }
-            break;
+        const DWORD wait = WaitForSingleObject(proc.get(), 15);
+        if (wait == WAIT_OBJECT_0) {
+            // The producer may have filled the pipe between PeekNamedPipe and exit.
+            available = 0;
+            if (PeekNamedPipe(stdout_read.get(), nullptr, 0, nullptr, &available, nullptr) &&
+                available) continue;
+            DWORD exit_code = 0;
+            if (!GetExitCodeProcess(proc.get(), &exit_code) || exit_code != 0) return std::nullopt;
+            return decode_png_bytes_with_wic(
+                png_data, bucket_sec, static_cast<IWICImagingFactory*>(wic_factory_ptr));
         }
-
-        if (GetTickCount64() - start_tick > kTimeoutMs) {
-            TerminateProcess(proc.get(), 1);
-            WaitForSingleObject(proc.get(), 200);
-            return std::nullopt;
-        }
+        if (wait != WAIT_TIMEOUT) break;
     }
 
-    if (stop_.load(std::memory_order_acquire)) {
+    if (WaitForSingleObject(proc.get(), 0) == WAIT_TIMEOUT) {
         TerminateProcess(proc.get(), 1);
         WaitForSingleObject(proc.get(), 200);
-        return std::nullopt;
     }
-
-    return decode_png_bytes_with_wic(
-        png_data,
-        bucket_sec,
-        static_cast<IWICImagingFactory*>(wic_factory_ptr)
-    );
+    return std::nullopt;
 }
 
-void ThumbGenerator::worker_loop() {
+void ThumbGenerator::worker_loop(const std::function<void()>& notify_ready) {
     ComApartmentGuard com_guard;
     ComPtr<IWICImagingFactory> wic_factory;
     const HRESULT wic_hr = SUCCEEDED(com_guard.hr)
@@ -332,6 +324,7 @@ void ThumbGenerator::worker_loop() {
         std::wstring ffmpeg_path;
         double sec = 0.0;
         int64_t bucket = -1;
+        uint64_t generation = 0;
 
         {
             std::unique_lock lock(mtx_);
@@ -346,6 +339,8 @@ void ThumbGenerator::worker_loop() {
             ffmpeg_path = ffmpeg_path_;
             sec = pending_sec_;
             bucket = pending_bucket_;
+            if (cache_.get(bucket)) continue;
+            generation = media_generation_;
         }
 
         if (stop_.load(std::memory_order_acquire)) break;
@@ -356,14 +351,14 @@ void ThumbGenerator::worker_loop() {
         bool still_same_media = false;
         {
             std::lock_guard lock(mtx_);
-            if (media_path == media_path_) {
+            if (generation == media_generation_) {
                 cache_.put(shared);
                 still_same_media = true;
             }
         }
 
-        if (still_same_media && !stop_.load(std::memory_order_acquire) && on_thumb_ready_bg) {
-            on_thumb_ready_bg(std::move(shared));
+        if (still_same_media && !stop_.load(std::memory_order_acquire) && notify_ready) {
+            notify_ready();
         }
     }
 }

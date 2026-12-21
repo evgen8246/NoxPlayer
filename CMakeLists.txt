@@ -41,10 +41,14 @@ add_executable(NoxPlayer WIN32
     src/thumb_cache.cpp
     src/thumb_generator.hpp
     src/thumb_generator.cpp
+    src/playback_state.hpp
     src/mpv_engine.hpp
     src/mpv_engine.cpp
     src/overlay_window.hpp
     src/overlay_window.cpp
+    src/overlay_graphics.cpp
+    src/overlay_draw.cpp
+    src/overlay_input.cpp
     src/main_window.hpp
     src/main_window.cpp
     resources/resource.h

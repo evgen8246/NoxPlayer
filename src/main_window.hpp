@@ -2,7 +2,6 @@
 
 #include <windows.h>
 
-#include <mutex>
 #include <string>
 #include <vector>
 
@@ -18,7 +17,7 @@
 class MainWindow {
 public:
     MainWindow() = default;
-    ~MainWindow() = default;
+    ~MainWindow();
 
     bool create(HINSTANCE hInstance, int nCmdShow);
     int run_message_loop();
@@ -48,9 +47,7 @@ private:
     void wire_callbacks();
     void sync_overlay_state();
     void load_current_playlist_item();
-    void handle_thumb_ready();
     void handle_smtc_action(SmtcAction action);
-    void apply_thumbnail_frame(const ThumbFrame& frame, double seconds, bool redraw);
 
     void show_hud_temporarily();
     void hide_hud_and_cursor();
@@ -71,8 +68,7 @@ private:
     TaskbarProgress taskbar_{};
     PlaylistModel playlist_{};
 
-    std::mutex thumb_mtx_;
-    ThumbFramePtr pending_thumb_;
+    bool initialized_ = false;
 
     bool fullscreen_ = false;
     WINDOWPLACEMENT prev_placement_{sizeof(WINDOWPLACEMENT)};

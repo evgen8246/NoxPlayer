@@ -45,6 +45,10 @@ std::vector<std::wstring> parse_multi_select_dialog_buffer(const wchar_t* buf) {
 
 } // namespace
 
+MainWindow::~MainWindow() {
+    if (hwnd_) DestroyWindow(hwnd_);
+}
+
 bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     config_.load();
 
@@ -72,8 +76,8 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     );
     if (!hwnd_) return false;
 
-    if (!mpv_.init(hwnd_, [this]() {
-        if (hwnd_) PostMessageW(hwnd_, kMsgMpvWakeup, 0, 0);
+    if (!mpv_.init(hwnd_, [hwnd = hwnd_]() {
+        PostMessageW(hwnd, kMsgMpvWakeup, 0, 0);
     })) {
         return false;
     }
@@ -89,6 +93,8 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     smtc_.init(hwnd_, kMsgSmtcAction, kMsgSmtcSeek);
 
     wire_callbacks();
+    thumb_gen_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgThumbReady, 0, 0); });
+    initialized_ = true;
     ShowWindow(hwnd_, config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
     UpdateWindow(hwnd_);
     overlay_.sync_bounds_to_owner();
@@ -98,17 +104,6 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
 
 void MainWindow::wire_callbacks() {
     mpv_.on_state_changed = [this]() { sync_overlay_state(); };
-
-    thumb_gen_.on_thumb_ready_bg = [this](ThumbFramePtr frame) {
-        if (!frame) return;
-        {
-            std::lock_guard lock(thumb_mtx_);
-            pending_thumb_ = std::move(frame);
-        }
-        if (hwnd_) {
-            PostMessageW(hwnd_, kMsgThumbReady, 0, 0);
-        }
-    };
 
     overlay_.on_toggle_play = [this]() { mpv_.toggle_pause(); };
     overlay_.on_seek_fraction = [this](double frac, bool) { mpv_.seek_fraction(frac); };
@@ -120,9 +115,10 @@ void MainWindow::wire_callbacks() {
         }
         const double clamped_sec = std::clamp(seconds, 0.0, dur);
         if (ThumbFramePtr cached = thumb_gen_.try_get_cached(clamped_sec)) {
-            apply_thumbnail_frame(*cached, clamped_sec, false);
+            overlay_.set_preview_thumbnail(std::move(cached));
             return;
         }
+        overlay_.clear_preview_thumbnail();
         thumb_gen_.request_thumbnail(clamped_sec);
     };
 
@@ -189,41 +185,14 @@ void MainWindow::load_current_playlist_item() {
     const auto cur = playlist_.current_path();
     if (!cur.has_value()) return;
 
-    // Сброс pending_thumb_ строго ДО clear_preview_thumbnail() и set_media()
-    {
-        std::lock_guard lock(thumb_mtx_);
-        pending_thumb_.reset();
-    }
     overlay_.clear_preview_thumbnail();
-    thumb_gen_.set_media(*cur, mpv_.state().duration);
+    thumb_gen_.set_media(*cur);
 
     mpv_.load_file(*cur);
     const std::wstring title = fs::path(*cur).filename().wstring();
     SetWindowTextW(hwnd_, (title + L" — NoxPlayer").c_str());
     smtc_.update_metadata(title);
     sync_overlay_state();
-}
-
-void MainWindow::apply_thumbnail_frame(const ThumbFrame& frame, double seconds, bool redraw) {
-    if (frame.width <= 0 || frame.height <= 0 || frame.bgra.empty()) return;
-    overlay_.set_preview_thumbnail(
-        seconds, frame.width, frame.height,
-        frame.bgra.data(), frame.bgra.size(),
-        redraw
-    );
-}
-
-void MainWindow::handle_thumb_ready() {
-    ThumbFramePtr frame;
-    {
-        std::lock_guard lock(thumb_mtx_);
-        frame = std::move(pending_thumb_);
-        pending_thumb_.reset();
-    }
-    if (!frame) return;
-
-    const double sec = static_cast<double>(std::max<int64_t>(0, frame->bucket_sec));
-    apply_thumbnail_frame(*frame, sec, true);
 }
 
 void MainWindow::handle_smtc_action(SmtcAction action) {
@@ -454,7 +423,12 @@ LRESULT CALLBACK MainWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     } else {
         self = reinterpret_cast<MainWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     }
-    if (self) return self->handle_message(msg, wp, lp);
+    if (self && msg == WM_NCDESTROY) {
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        self->hwnd_ = nullptr;
+    } else if (self) {
+        return self->handle_message(msg, wp, lp);
+    }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
@@ -481,7 +455,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
         }
 
         case kMsgThumbReady:
-            handle_thumb_ready();
+            overlay_.refresh_preview_thumbnail();
             return 0;
 
         case WM_TIMER:
@@ -605,12 +579,11 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_DESTROY: {
             KillTimer(hwnd_, kTimerHideHud);
-            mpv_.write_watch_later();
-            capture_normal_window_rect();
-            config_.save();
-            {
-                std::lock_guard lock(thumb_mtx_);
-                pending_thumb_.reset();
+            if (initialized_) {
+                mpv_.write_watch_later();
+                capture_normal_window_rect();
+                config_.save();
+                initialized_ = false;
             }
             overlay_.invalidate_visual_cache();
             thumb_gen_.shutdown();
