@@ -28,13 +28,13 @@
 Проверка модели и импорта на Linux из корня проекта (C++20)
 
 ```sh
-g++ -std=c++20 -Isrc tests/playlist.cpp src/media_inputs.cpp src/playlist_model.cpp -o /tmp/playlist-test
+g++ -std=c++20 -pthread -Isrc tests/playlist.cpp src/media_inputs.cpp src/media_import.cpp src/playlist_model.cpp -o /tmp/playlist-test
 /tmp/playlist-test
 ```
 
 ## Справочник разработчика
 
-В репозитории NoxPlayer сохранены исходники MiniPlayer v3 с обновлением плейлиста v4. Номер этапа разработки и версия установщика различаются. В [installer.iss](installer.iss) указана версия 1.0.0. Программа и установщик используют имя NoxPlayer. Каталог настроек MiniPlayer сохранён для совместимости с предыдущей версией.
+В репозитории NoxPlayer сохранены исходники MiniPlayer v3 с обновлением плейлиста v4. Номер этапа разработки и версия установщика различаются. В [installer.iss](installer.iss) указана версия 1.1.0. Программа и установщик используют имя NoxPlayer. Каталог настроек MiniPlayer сохранён для совместимости с предыдущей версией.
 
 ### Как устроен проект
 
@@ -64,7 +64,7 @@ g++ -std=c++20 -Isrc tests/playlist.cpp src/media_inputs.cpp src/playlist_model.
 | Закрыть плейлист, затем выйти из полноэкранного режима | Esc |
 | Дополнительные команды и журнал | Правая кнопка мыши |
 
-Для папок предусмотрены расширения MP4, MKV, AVI, MOV, WebM, TS, M4V, MPG, MPEG, M2TS, WMV, FLV, OGV и VOB. Регистр расширения не важен. Успешное декодирование зависит от сборки libmpv. Папки просматриваются синхронно, поэтому большая сетевая папка может временно замедлить интерфейс.
+Для папок предусмотрены расширения MP4, MKV, AVI, MOV, WebM, TS, M4V, MPG, MPEG, M2TS, WMV, FLV, OGV и VOB. Регистр расширения не важен. Успешное декодирование зависит от сборки libmpv. Папки просматриваются в фоновом потоке. Новое открытие с заменой очереди отменяет предыдущие запросы, а добавление обрабатывается в порядке команд.
 
 ### Подготовка Windows и проверка сборки
 
@@ -72,7 +72,7 @@ g++ -std=c++20 -Isrc tests/playlist.cpp src/media_inputs.cpp src/playlist_model.
 2. Проверьте наличие файлов из [инструкции SDK](third_party/mpv/README.txt). Сторонние бинарные файлы в Git не входят. Для превью добавьте ffmpeg.exe.
 3. Запустите [build_release.bat](build_release.bat) из корня проекта. Скрипт пересоздаёт каталог dist, поэтому храните там только результаты сборки.
 4. Убедитесь, что рядом с dist/NoxPlayer.exe лежат libmpv-2.dll и mpv.conf. Скрипт может завершиться с предупреждением об отсутствующей DLL. Без неё приложение не запустится.
-5. Для упаковки скомпилируйте installer.iss в Inno Setup. Ожидаемый результат — out_installer/NoxPlayer_Setup_1.0.0.exe.
+5. Для упаковки скомпилируйте installer.iss в Inno Setup. Ожидаемый результат — out_installer/NoxPlayer_Setup_1.1.0.exe.
 
 ### Настройки и диагностика
 

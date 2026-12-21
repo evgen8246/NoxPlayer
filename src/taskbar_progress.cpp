@@ -48,8 +48,11 @@ void TaskbarProgress::update(bool has_media, bool paused, double time_pos, doubl
 
     if (!has_media || !std::isfinite(duration) || duration <= 0.0) {
         if (last_state_ != TBPF_NOPROGRESS) {
-            taskbar_->SetProgressState(hwnd_, TBPF_NOPROGRESS);
-            last_state_ = TBPF_NOPROGRESS;
+            if (SUCCEEDED(taskbar_->SetProgressState(hwnd_, TBPF_NOPROGRESS))) {
+                last_state_ = TBPF_NOPROGRESS;
+                last_completed_ = 0;
+                last_total_ = 0;
+            }
         }
         return;
     }
@@ -59,13 +62,12 @@ void TaskbarProgress::update(bool has_media, bool paused, double time_pos, doubl
     const ULONGLONG total_ms = std::max<ULONGLONG>(1, static_cast<ULONGLONG>(std::llround(duration * 1000.0)));
     const ULONGLONG pos_ms = std::min<ULONGLONG>(total_ms, static_cast<ULONGLONG>(std::llround(clamped_pos * 1000.0)));
 
-    if (next_state != last_state_) {
-        taskbar_->SetProgressState(hwnd_, next_state);
+    if (next_state != last_state_ && SUCCEEDED(taskbar_->SetProgressState(hwnd_, next_state))) {
         last_state_ = next_state;
     }
 
-    if (pos_ms != last_completed_ || total_ms != last_total_) {
-        taskbar_->SetProgressValue(hwnd_, pos_ms, total_ms);
+    if ((pos_ms != last_completed_ || total_ms != last_total_) &&
+        SUCCEEDED(taskbar_->SetProgressValue(hwnd_, pos_ms, total_ms))) {
         last_completed_ = pos_ms;
         last_total_ = total_ms;
     }

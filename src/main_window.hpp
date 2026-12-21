@@ -2,15 +2,16 @@
 
 #include <windows.h>
 
-#include <mutex>
 #include <string>
 #include <vector>
 
 #include "app_config.hpp"
 #include "mpv_engine.hpp"
+#include "media_import.hpp"
 #include "overlay_window.hpp"
 #include "playlist_model.hpp"
 #include "smtc_controller.hpp"
+#include "scrub_throttle.hpp"
 #include "taskbar_progress.hpp"
 #include "thumb_cache.hpp"
 #include "thumb_generator.hpp"
@@ -18,7 +19,7 @@
 class MainWindow {
 public:
     MainWindow() = default;
-    ~MainWindow() = default;
+    ~MainWindow();
 
     bool create(HINSTANCE hInstance, int nCmdShow);
     int run_message_loop();
@@ -29,6 +30,7 @@ private:
     static constexpr UINT kMsgSmtcAction = WM_APP + 2;
     static constexpr UINT kMsgSmtcSeek   = WM_APP + 3;
     static constexpr UINT kMsgThumbReady = WM_APP + 4;
+    static constexpr UINT kMsgImportReady = WM_APP + 5;
 
     static constexpr UINT_PTR kTimerHideHud = 10;
     static constexpr UINT     kHudHideMs    = 2000;
@@ -47,10 +49,10 @@ private:
 
     void wire_callbacks();
     void sync_overlay_state();
+    void sync_playlist();
     void load_current_playlist_item();
-    void handle_thumb_ready();
+    void apply_import(const media::ImportResult& result);
     void handle_smtc_action(SmtcAction action);
-    void apply_thumbnail_frame(const ThumbFrame& frame, double seconds, bool redraw);
 
     void show_hud_temporarily();
     void hide_hud_and_cursor();
@@ -70,9 +72,10 @@ private:
     SmtcController smtc_{};
     TaskbarProgress taskbar_{};
     PlaylistModel playlist_{};
+    ScrubThrottle scrub_throttle_;
+    media::ImportWorker import_worker_;
 
-    std::mutex thumb_mtx_;
-    ThumbFramePtr pending_thumb_;
+    bool initialized_ = false;
 
     bool fullscreen_ = false;
     WINDOWPLACEMENT prev_placement_{sizeof(WINDOWPLACEMENT)};

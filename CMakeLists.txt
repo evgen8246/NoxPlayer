@@ -1,15 +1,21 @@
 cmake_minimum_required(VERSION 3.24)
-project(NoxPlayer VERSION 1.0.0 LANGUAGES CXX)
+project(NoxPlayer VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+find_package(Threads REQUIRED)
+
 include(CTest)
 if (BUILD_TESTING)
-    add_executable(playlist-test tests/playlist.cpp src/media_inputs.cpp src/playlist_model.cpp)
+    add_executable(playlist-test tests/playlist.cpp src/media_inputs.cpp src/media_import.cpp src/playlist_model.cpp)
     target_include_directories(playlist-test PRIVATE src)
+    target_link_libraries(playlist-test PRIVATE Threads::Threads)
     add_test(NAME playlist COMMAND playlist-test)
+    add_executable(scrub-test tests/scrub_throttle.cpp)
+    target_include_directories(scrub-test PRIVATE src)
+    add_test(NAME scrub COMMAND scrub-test)
 endif()
 
 option(BUILD_PLAYER "Build the native Windows player" ${WIN32})
@@ -23,6 +29,19 @@ enable_language(RC)
 
 set(MPV_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpv" CACHE PATH "Path to libmpv SDK")
 
+add_library(nox_thumbnails STATIC src/thumb_cache.cpp src/thumb_generator.cpp src/thumb_decoder.cpp)
+target_compile_definitions(nox_thumbnails PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(nox_thumbnails PRIVATE /W4 /permissive- /utf-8 /EHsc)
+set_property(TARGET nox_thumbnails PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_include_directories(nox_thumbnails PUBLIC src)
+target_link_libraries(nox_thumbnails PRIVATE windowscodecs ole32 uuid)
+
+if (BUILD_TESTING)
+    add_executable(thumbnails-test tests/thumbnails.cpp)
+    set_property(TARGET thumbnails-test PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    target_link_libraries(thumbnails-test PRIVATE nox_thumbnails)
+endif()
+
 add_executable(NoxPlayer WIN32
     src/main.cpp
     src/app_config.hpp
@@ -33,20 +52,23 @@ add_executable(NoxPlayer WIN32
     src/playlist_model.cpp
     src/media_inputs.cpp
     src/media_inputs.hpp
+    src/media_import.cpp
+    src/media_import.hpp
     src/taskbar_progress.hpp
     src/taskbar_progress.cpp
     src/smtc_controller.hpp
     src/smtc_controller.cpp
-    src/thumb_cache.hpp
-    src/thumb_cache.cpp
-    src/thumb_generator.hpp
-    src/thumb_generator.cpp
+    src/playback_state.hpp
     src/mpv_engine.hpp
     src/mpv_engine.cpp
     src/overlay_window.hpp
     src/overlay_window.cpp
+    src/overlay_graphics.cpp
+    src/overlay_draw.cpp
+    src/overlay_input.cpp
     src/main_window.hpp
     src/main_window.cpp
+    src/main_window_commands.cpp
     resources/resource.h
     resources/NoxPlayer.rc
 )
@@ -89,7 +111,8 @@ target_link_libraries(NoxPlayer PRIVATE
     dwrite
     dcomp
     dwmapi
-    windowscodecs
+    nox_thumbnails
+    Threads::Threads
     runtimeobject
     shell32
     comdlg32

@@ -4,7 +4,6 @@
 #include <windows.media.h>
 #include <wrl/client.h>
 
-#include <atomic>
 #include <cstdint>
 #include <string>
 
@@ -32,9 +31,6 @@ public:
     void update_timeline(double time_pos, double duration);
 
 private:
-    HWND hwnd_ = nullptr;
-    UINT msg_action_ = 0;
-    UINT msg_seek_ = 0;
     bool initialized_ = false;
 
     Microsoft::WRL::ComPtr<ABI::Windows::Media::ISystemMediaTransportControls> smtc_;
@@ -46,4 +42,5 @@ private:
 
     std::wstring last_title_;
     double last_timeline_push_sec_ = -1.0;
+    double last_timeline_duration_ = 0.0;
 };

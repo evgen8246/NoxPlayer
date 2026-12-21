@@ -4,7 +4,11 @@ setlocal enabledelayedexpansion
 set "BUILD_DIR=build-release"
 set "DIST_DIR=dist"
 
-cmake -S . -B "%BUILD_DIR%" -G "Visual Studio 17 2022" -A x64
+if defined NOXPLAYER_CMAKE_GENERATOR (
+    cmake -S . -B "%BUILD_DIR%" -G "%NOXPLAYER_CMAKE_GENERATOR%"
+) else (
+    cmake -S . -B "%BUILD_DIR%" -G "Visual Studio 17 2022" -A x64
+)
 if errorlevel 1 (
     echo [ERROR] CMake configure failed.
     exit /b 1

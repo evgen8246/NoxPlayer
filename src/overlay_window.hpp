@@ -13,7 +13,9 @@
 #include <string>
 #include <vector>
 
-#include "mpv_engine.hpp"
+#include "playback_state.hpp"
+#include "scrub_throttle.hpp"
+#include "thumb_cache.hpp"
 
 enum class ActivePopupMenu : uint8_t {
     None = 0,
@@ -43,8 +45,6 @@ struct OverlayState {
     std::vector<TrackInfo> audio_tracks;
     std::vector<TrackInfo> sub_tracks;
     std::vector<ChapterInfo> chapters;
-    std::vector<std::wstring> playlist_titles;
-    int playlist_current_index = -1;
 };
 
 class OverlayWindow {
@@ -60,7 +60,8 @@ public:
     void sync_bounds_to_owner();
     void set_dpi(float dpi);
 
-    void update_state(const OverlayState& st);
+    void update_state(OverlayState state);
+    void update_playlist(std::vector<std::wstring> titles, int current_index);
     void set_hud_visible(bool visible);
     bool is_hud_visible() const { return hud_visible_; }
     bool is_cursor_over_controls() const;
@@ -71,9 +72,8 @@ public:
     bool is_playlist_open() const { return playlist_open_; }
 
     void show_osd(const std::wstring& text, UINT duration_ms = 1200);
-    void set_preview_thumbnail(double seconds, int width, int height,
-                               const uint8_t* bgra, size_t size,
-                               bool redraw = true);
+    void set_preview_thumbnail(ThumbFramePtr frame);
+    void refresh_preview_thumbnail();
     void clear_preview_thumbnail();
     void invalidate_visual_cache();
     void finish_scrubbing(bool release_capture);
@@ -83,7 +83,7 @@ public:
     HWND hwnd() const { return hwnd_; }
 
     std::function<void()> on_toggle_play;
-    std::function<void(double frac, bool commit)> on_seek_fraction;
+    std::function<void(double frac, ScrubPhase phase)> on_seek_fraction;
     std::function<void(double seconds)> on_request_thumbnail;
     std::function<void(double speed)> on_select_speed;
     std::function<void(int64_t id)> on_select_audio;
@@ -102,9 +102,15 @@ public:
 
 private:
     static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+    static bool pt_in_rect(const D2D1_RECT_F& r, float x, float y) {
+        return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    }
+
     LRESULT handle_message(UINT msg, WPARAM wp, LPARAM lp);
 
     bool ensure_device_resources();
+    bool create_device_resources();
+    bool attach_back_buffer();
     void release_device_resources();
     void ensure_glass_brushes();
     void release_glass_brushes();
@@ -154,6 +160,8 @@ private:
     float hud_alpha_ = 1.0f;
 
     OverlayState state_{};
+    std::vector<std::wstring> playlist_titles_;
+    int playlist_current_index_ = -1;
 
     bool scrubbing_ = false;
     bool progress_hovered_ = false;
@@ -234,6 +242,6 @@ private:
     // Кэш миниатюры таймлайна и иконки
     Microsoft::WRL::ComPtr<ID2D1Bitmap1> preview_bitmap_;
     Microsoft::WRL::ComPtr<ID2D1Bitmap1> app_icon_bitmap_;
-    double preview_seconds_ = -1.0;
+    ThumbFramePtr preview_frame_;
     float preview_aspect_ = 16.0f / 9.0f;
 };

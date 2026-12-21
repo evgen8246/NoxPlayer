@@ -9,7 +9,11 @@ permissions:
 
 jobs:
   windows:
-    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -18,33 +22,45 @@ jobs:
       - name: Configure MSVC and build Release x64
         shell: cmd
         run: |
-          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "NOX_VS_ROOT=%%i"
+          if not defined NOX_VS_ROOT (
+            echo MSVC x64 installation not found
+            exit /b 1
+          )
+          call "%NOX_VS_ROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 || exit /b 1
+          if "${{ matrix.runner }}"=="windows-2025" set "NOXPLAYER_CMAKE_GENERATOR=Ninja Multi-Config"
           powershell -NoProfile -File scripts/setup-libmpv.ps1 || exit /b 1
           powershell -NoProfile -File scripts/setup-vulkan-loader.ps1 || exit /b 1
           call build_release.bat || exit /b 1
-      - name: Test playlist
+      - name: Run core tests
         run: ctest --test-dir build-release -C Release --output-on-failure
-      - name: Play a video and close the app
-        run: ./scripts/test-windows.ps1
       - name: Build installer
         shell: cmd
         run: '"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" installer.iss'
-      - name: Smoke-test the installer
+      - name: Package and test the portable build
         run: |
-          $dest = Join-Path $env:RUNNER_TEMP 'NoxPlayer installation'
+          $zip = 'out_installer/NoxPlayer-portable-win-x64.zip'
+          Compress-Archive -Path dist/* -DestinationPath $zip
+          $portable = Join-Path $env:RUNNER_TEMP 'NoxPlayer portable'
+          Expand-Archive -LiteralPath $zip -DestinationPath $portable
+          ./scripts/test-windows.ps1 -Player (Join-Path $portable 'NoxPlayer.exe') -ThumbnailTest ./build-release/Release/thumbnails-test.exe
+      - name: Test clean installation and removal
+        run: |
           $installer = Get-Item out_installer/NoxPlayer_Setup_*.exe
-          $setup = Start-Process $installer.FullName -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + $dest + '"') -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw "Setup failed with code $($setup.ExitCode)" }
-          ./scripts/test-windows.ps1 (Join-Path $dest 'NoxPlayer.exe')
-          $uninstall = Start-Process (Join-Path $dest 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
-          if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $dest 'NoxPlayer.exe'))) { throw 'Uninstall failed' }
-      - name: Package verified outputs
+          ./scripts/test-installer.ps1 -Installer $installer.FullName
+      - name: Test upgrade from 1.0.0
+        if: matrix.runner == 'windows-2022'
         run: |
-          Compress-Archive -Path dist/* -DestinationPath out_installer/NoxPlayer-portable-win-x64.zip
+          $installer = Get-Item out_installer/NoxPlayer_Setup_*.exe
+          ./scripts/test-installer.ps1 -Installer $installer.FullName -Upgrade
+      - name: Checksum verified outputs
+        if: matrix.runner == 'windows-2022'
+        run: |
           Get-ChildItem out_installer -File | ForEach-Object {
             '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
           } | Set-Content -Encoding ascii out_installer/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
+        if: matrix.runner == 'windows-2022'
         with:
           name: NoxPlayer-windows-x64
           path: out_installer/
