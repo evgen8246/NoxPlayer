@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Video,
     [string]$Baseline,
     [switch]$CompareRelease,
+    [switch]$IncludeSpaced,
     [ValidateRange(1, 50)][int]$Runs = 5
 )
 
@@ -106,20 +107,27 @@ try {
         $Baseline = Join-Path $work 'release/NoxPlayer.exe'
     }
 
-    # Run 0 warms each binary separately. Alternate order within the measured pairs.
-    $samples = foreach ($i in 0..$Runs) {
-        $order = if ($i % 2) { 'current', 'baseline' } else { 'baseline', 'current' }
-        foreach ($name in $order) {
-            $exe = if ($name -eq 'current') { $Player } else { $Baseline }
-            if (!$exe) { continue }
-            $result = Measure-PlayerLaunch $exe $name $i $false
-            if ($i -gt 0) { $result }
+    # Use the new build first, before any warm-up of shared system libraries.
+    Measure-PlayerLaunch $Player 'current' 0 $false | Out-Null
+    if ($Baseline) { Measure-PlayerLaunch $Baseline 'baseline' 0 $false | Out-Null }
+
+    $intervals = if ($IncludeSpaced) { 0, 1250 } else { 0 }
+    foreach ($gap in $intervals) {
+        # Sleep outside the timer. Measure both immediate and spaced relaunches.
+        $samples = foreach ($i in 1..$Runs) {
+            $order = if ($i % 2) { 'current', 'baseline' } else { 'baseline', 'current' }
+            foreach ($name in $order) {
+                $exe = if ($name -eq 'current') { $Player } else { $Baseline }
+                if (!$exe) { continue }
+                if ($gap) { Start-Sleep -Milliseconds $gap }
+                Measure-PlayerLaunch $exe $name ($i + $gap) $false
+            }
         }
-    }
-    foreach ($group in ($samples | Group-Object Name)) {
-        $window = Get-Median $group.Group.Window
-        $playback = Get-Median $group.Group.Playback
-        Write-Host "Startup median $($group.Name) n=$Runs responsive_ms=$window playback_ms=$playback"
+        foreach ($group in ($samples | Group-Object Name)) {
+            $window = Get-Median $group.Group.Window
+            $playback = Get-Median $group.Group.Playback
+            Write-Host "Startup median $($group.Name) n=$Runs gap_ms=$gap responsive_ms=$window playback_ms=$playback"
+        }
     }
     foreach ($i in 1..3) { Measure-PlayerLaunch $Player 'early-close' $i $true }
     Write-Host 'Verified three early exits during launch.'

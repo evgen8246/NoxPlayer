@@ -60,31 +60,18 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     if (!overlay_.create(hInstance, hwnd_)) return false;
     startup_.overlay = startup_ms();
     wire_callbacks();
-    const int show = config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow;
-    const bool normal = show == SW_SHOWNORMAL || show == SW_SHOW;
-    const HWND previous_foreground = GetForegroundWindow();
-    // Avoid waiting for a desktop transition before starting the media work.
-    // Preserve explicit minimized, maximized and no-activation launch modes.
-    const BOOL disable_transition = TRUE;
-    DwmSetWindowAttribute(hwnd_, DWMWA_TRANSITIONS_FORCEDISABLED,
-                          &disable_transition, sizeof(disable_transition));
-    if (!normal || !SetWindowPos(hwnd_, HWND_TOP, 0, 0, 0, 0,
-                                  SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOMOVE)) {
-        ShowWindow(hwnd_, show);
-    }
+    // Do not put initialization behind a potentially slow ShowWindow.
+    // The workers prepare resources only. The message loop adopts them.
+    overlay_.begin_graphics(kMsgGraphicsReady);
+    mpv_.begin_init(hwnd_, kMsgEngineReady);
+    startup_.workers = startup_ms();
+    ShowWindow(hwnd_, config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
     startup_.shown = startup_ms();
     UpdateWindow(hwnd_);
     startup_.window = startup_ms();
     if (config_.always_on_top) set_always_on_top(true, false);
     overlay_.sync_bounds_to_owner();
 
-    overlay_.begin_graphics(kMsgGraphicsReady);
-    mpv_.begin_init(hwnd_, kMsgEngineReady);
-    if (normal && previous_foreground == GetForegroundWindow()) SetForegroundWindow(hwnd_);
-    startup_.focus = startup_ms();
-    const BOOL restore_transition = FALSE;
-    DwmSetWindowAttribute(hwnd_, DWMWA_TRANSITIONS_FORCEDISABLED,
-                          &restore_transition, sizeof(restore_transition));
     import_worker_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgImportReady, 0, 0); });
     ipc_bridge_.start_server(hwnd_, kMsgIpcOpenStream);
     return true;
