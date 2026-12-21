@@ -11,6 +11,7 @@
 #include "overlay_window.hpp"
 #include "playlist_model.hpp"
 #include "smtc_controller.hpp"
+#include "scrub_throttle.hpp"
 #include "taskbar_progress.hpp"
 #include "thumb_cache.hpp"
 #include "thumb_generator.hpp"
@@ -71,6 +72,7 @@ private:
     SmtcController smtc_{};
     TaskbarProgress taskbar_{};
     PlaylistModel playlist_{};
+    ScrubThrottle scrub_throttle_;
     media::ImportWorker import_worker_;
 
     bool initialized_ = false;

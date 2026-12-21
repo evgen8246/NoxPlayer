@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <cstdint>
 #include <fstream>
 #include <functional>
@@ -23,7 +24,7 @@ public:
     MpvEngine(const MpvEngine&) = delete;
     MpvEngine& operator=(const MpvEngine&) = delete;
 
-    bool init(HWND video_hwnd, std::function<void()> on_wakeup);
+    bool init(HWND video_hwnd, std::function<bool()> on_wakeup);
     void shutdown();
     void process_events();
 
@@ -31,8 +32,8 @@ public:
     void toggle_pause();
     void set_pause(bool paused);
     void seek_relative(double delta_sec);
-    void seek_absolute(double sec);
-    void seek_fraction(double frac);
+    void seek_absolute(double sec, bool exact = false);
+    void seek_fraction(double frac, bool exact = false);
     void step_chapter(int delta);
     void set_volume(double vol);
     void adjust_volume(double delta);
@@ -51,6 +52,7 @@ public:
 
 private:
     static void wakeup_trampoline(void* ctx);
+    void request_wakeup();
 
     void init_log_file();
     void close_log_file();
@@ -61,7 +63,8 @@ private:
     void refresh_chapters();
 
     mpv_handle* mpv_ = nullptr;
-    std::function<void()> on_wakeup_;
+    std::function<bool()> on_wakeup_;
+    std::atomic_bool wakeup_queued_{false};
     PlaybackState state_{};
 
     std::ofstream log_stream_;

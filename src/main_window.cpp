@@ -48,7 +48,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     if (!hwnd_) return false;
 
     if (!mpv_.init(hwnd_, [hwnd = hwnd_]() {
-        PostMessageW(hwnd, kMsgMpvWakeup, 0, 0);
+        return PostMessageW(hwnd, kMsgMpvWakeup, 0, 0) != FALSE;
     })) {
         return false;
     }
@@ -78,7 +78,11 @@ void MainWindow::wire_callbacks() {
     mpv_.on_state_changed = [this]() { sync_overlay_state(); };
 
     overlay_.on_toggle_play = [this]() { mpv_.toggle_pause(); };
-    overlay_.on_seek_fraction = [this](double frac, bool) { mpv_.seek_fraction(frac); };
+    overlay_.on_seek_fraction = [this](double fraction, ScrubPhase phase) {
+        if (scrub_throttle_.should_seek(phase)) {
+            mpv_.seek_fraction(fraction, phase == ScrubPhase::Commit);
+        }
+    };
     overlay_.on_request_thumbnail = [this](double seconds) {
         const double dur = mpv_.state().duration;
         if (dur <= 0.0) {

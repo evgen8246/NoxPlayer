@@ -22,7 +22,7 @@ jobs:
           powershell -NoProfile -File scripts/setup-libmpv.ps1 || exit /b 1
           powershell -NoProfile -File scripts/setup-vulkan-loader.ps1 || exit /b 1
           call build_release.bat || exit /b 1
-      - name: Test playlist
+      - name: Run core tests
         run: ctest --test-dir build-release -C Release --output-on-failure
       - name: Play a video and close the app
         run: ./scripts/test-windows.ps1 -ThumbnailTest ./build-release/Release/thumbnails-test.exe

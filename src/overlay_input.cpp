@@ -66,7 +66,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             if (scrubbing_) {
                 scrub_fraction_ = fraction_from_x(x);
                 hover_x_dip_ = x;
-                if (on_seek_fraction) on_seek_fraction(scrub_fraction_, false);
+                if (on_seek_fraction) on_seek_fraction(scrub_fraction_, ScrubPhase::Drag);
                 if (on_request_thumbnail && state_.duration > 0.0) {
                     on_request_thumbnail(scrub_fraction_ * state_.duration);
                 }
@@ -213,7 +213,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                     SetTimer(hwnd_, kTimerPopupAnim, kPopupAnimMs, nullptr);
                     popup_timer_active_ = true;
                 }
-                if (on_seek_fraction) on_seek_fraction(scrub_fraction_, false);
+                if (on_seek_fraction) on_seek_fraction(scrub_fraction_, ScrubPhase::Begin);
                 if (on_request_thumbnail && state_.duration > 0.0) {
                     on_request_thumbnail(scrub_fraction_ * state_.duration);
                 }
@@ -236,7 +236,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                 const float x = static_cast<float>(GET_X_LPARAM(lp)) * 96.0f / dpi_;
                 const double frac = fraction_from_x(x);
                 finish_scrubbing(true);
-                if (on_seek_fraction) on_seek_fraction(frac, true);
+                if (on_seek_fraction) on_seek_fraction(frac, ScrubPhase::Commit);
                 render();
             }
             return 0;

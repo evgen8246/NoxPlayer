@@ -42,9 +42,13 @@ MpvEngine::~MpvEngine() {
 }
 
 void MpvEngine::wakeup_trampoline(void* ctx) {
-    auto* self = static_cast<MpvEngine*>(ctx);
-    if (self && self->on_wakeup_) {
-        self->on_wakeup_();
+    static_cast<MpvEngine*>(ctx)->request_wakeup();
+}
+
+void MpvEngine::request_wakeup() {
+    if (!wakeup_queued_.exchange(true, std::memory_order_relaxed) &&
+        (!on_wakeup_ || !on_wakeup_())) {
+        wakeup_queued_.store(false, std::memory_order_relaxed);
     }
 }
 
@@ -108,7 +112,7 @@ void MpvEngine::handle_log_message(const mpv_event_log_message* msg) {
     }
 }
 
-bool MpvEngine::init(HWND video_hwnd, std::function<void()> on_wakeup) {
+bool MpvEngine::init(HWND video_hwnd, std::function<bool()> on_wakeup) {
     shutdown();
     on_wakeup_ = std::move(on_wakeup);
 
@@ -156,6 +160,7 @@ void MpvEngine::shutdown() {
         mpv_ = nullptr;
     }
     on_wakeup_ = {};
+    wakeup_queued_.store(false, std::memory_order_relaxed);
     close_log_file();
     state_ = {};
 }
@@ -163,8 +168,12 @@ void MpvEngine::shutdown() {
 void MpvEngine::process_events() {
     if (!mpv_) return;
 
+    // A producer can schedule another drain as soon as the UI handles this one.
+    wakeup_queued_.store(false, std::memory_order_relaxed);
+    constexpr unsigned batch_limit = 128;
+    unsigned processed = 0;
     bool changed = false;
-    while (mpv_) {
+    for (; processed < batch_limit; ++processed) {
         mpv_event* ev = mpv_wait_event(mpv_, 0.0);
         if (!ev || ev->event_id == MPV_EVENT_NONE) break;
 
@@ -207,6 +216,7 @@ void MpvEngine::process_events() {
         }
     }
 
+    if (processed == batch_limit) request_wakeup();
     if (changed && on_state_changed) {
         on_state_changed();
     }
@@ -287,16 +297,16 @@ void MpvEngine::seek_relative(double delta_sec) {
     mpv_command_async(mpv_, 0, cmd);
 }
 
-void MpvEngine::seek_absolute(double sec) {
+void MpvEngine::seek_absolute(double sec, bool exact) {
     if (!mpv_) return;
     const std::string val = std::format("{:.3f}", std::max(0.0, sec));
-    const char* cmd[] = {"seek", val.c_str(), "absolute", nullptr};
+    const char* cmd[] = {"seek", val.c_str(), exact ? "absolute+exact" : "absolute", nullptr};
     mpv_command_async(mpv_, 0, cmd);
 }
 
-void MpvEngine::seek_fraction(double frac) {
+void MpvEngine::seek_fraction(double frac, bool exact) {
     if (state_.duration <= 0.0) return;
-    seek_absolute(std::clamp(frac, 0.0, 1.0) * state_.duration);
+    seek_absolute(std::clamp(frac, 0.0, 1.0) * state_.duration, exact);
 }
 
 void MpvEngine::step_chapter(int delta) {

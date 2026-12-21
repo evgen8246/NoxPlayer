@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "playback_state.hpp"
+#include "scrub_throttle.hpp"
 #include "thumb_cache.hpp"
 
 enum class ActivePopupMenu : uint8_t {
@@ -82,7 +83,7 @@ public:
     HWND hwnd() const { return hwnd_; }
 
     std::function<void()> on_toggle_play;
-    std::function<void(double frac, bool commit)> on_seek_fraction;
+    std::function<void(double frac, ScrubPhase phase)> on_seek_fraction;
     std::function<void(double seconds)> on_request_thumbnail;
     std::function<void(double speed)> on_select_speed;
     std::function<void(int64_t id)> on_select_audio;
