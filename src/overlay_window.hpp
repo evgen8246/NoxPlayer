@@ -14,6 +14,8 @@
 #include <vector>
 
 #include "playback_state.hpp"
+#include "playlist_model.hpp"
+#include "playlist_viewport.hpp"
 #include "scrub_throttle.hpp"
 #include "thumb_cache.hpp"
 
@@ -23,33 +25,20 @@ enum class ActivePopupMenu : uint8_t {
     AudioSubtitles
 };
 
-struct PopupRowHit {
-    ActivePopupMenu menu = ActivePopupMenu::None;
-    int group = -1; // 0 = speed, 1 = audio, 2 = subtitles, 3 = add_sub_file
-    int index = -1;
-    int64_t track_id = 0;
-    D2D1_RECT_F rect{};
-};
+enum class PopupAction { Speed, Audio, Subtitles, AddSubtitle };
 
-struct OverlayState {
-    bool paused = true;
-    bool muted = false;
-    bool fullscreen = false;
-    bool maximized = false;
-    double time_pos = 0.0;
-    double duration = 0.0;
-    double position_frac = 0.0;
-    double volume = 100.0;
-    double speed = 1.0;
-    std::wstring title;
-    std::vector<TrackInfo> audio_tracks;
-    std::vector<TrackInfo> sub_tracks;
-    std::vector<ChapterInfo> chapters;
+struct PopupRowHit {
+    PopupAction action;
+    double speed;
+    int64_t track_id;
+    D2D1_RECT_F rect;
 };
 
 class OverlayWindow {
 public:
-    OverlayWindow() = default;
+    // Both models belong to MainWindow and are updated only on the UI thread.
+    OverlayWindow(const PlaybackState& state, const PlaylistModel& playlist)
+        : state_(state), playlist_(playlist) {}
     ~OverlayWindow();
 
     OverlayWindow(const OverlayWindow&) = delete;
@@ -60,8 +49,7 @@ public:
     void sync_bounds_to_owner();
     void set_dpi(float dpi);
 
-    void update_state(OverlayState state);
-    void update_playlist(std::vector<std::wstring> titles, int current_index);
+    void update_state(bool fullscreen, bool maximized);
     void set_hud_visible(bool visible);
     bool is_hud_visible() const { return hud_visible_; }
     bool is_cursor_over_controls() const;
@@ -119,6 +107,8 @@ private:
     void resize_swap_chain(UINT width, UINT height);
 
     void set_popup_menu(ActivePopupMenu menu);
+    void activate_popup_row(PopupRowHit row);
+    bool over_scrubber(float x, float y) const;
     void step_popup_animation();
     void stop_popup_timer();
 
@@ -163,9 +153,10 @@ private:
     bool hud_visible_ = true;
     float hud_alpha_ = 1.0f;
 
-    OverlayState state_{};
-    std::vector<std::wstring> playlist_titles_;
-    int playlist_current_index_ = -1;
+    const PlaybackState& state_;
+    const PlaylistModel& playlist_;
+    bool fullscreen_ = false;
+    bool maximized_ = false;
 
     bool scrubbing_ = false;
     bool progress_hovered_ = false;
@@ -187,7 +178,7 @@ private:
     bool  playlist_open_          = false;
     float playlist_anim_progress_ = 0.0f;
     float playlist_scroll_y_      = 0.0f;
-    int   hovered_playlist_row_   = -1;
+    PlaylistViewport playlist_viewport_;
 
     std::wstring osd_text_;
     bool osd_visible_ = false;
@@ -213,7 +204,7 @@ private:
     D2D1_RECT_F playlist_add_btn_rect_{};
     D2D1_RECT_F playlist_clear_btn_rect_{};
     std::vector<PopupRowHit> popup_rows_;
-    std::vector<D2D1_RECT_F> playlist_row_rects_;
+    std::optional<size_t> playlist_row_at(float x, float y) const;
 
     // GPU / D2D / DirectComposition / DirectWrite
     Microsoft::WRL::ComPtr<ID3D11Device> d3d_device_;

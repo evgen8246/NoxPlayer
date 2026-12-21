@@ -4,15 +4,9 @@
 #include <shellapi.h>
 #include <windowsx.h>
 
-#include <algorithm>
-#include <filesystem>
-#include <format>
 
-#include "win_util.hpp"
-#include "http_media_url.hpp"
+#include "playback_options.hpp"
 #include "../resources/resource.h"
-
-namespace fs = std::filesystem;
 
 namespace {
 constexpr wchar_t kMainClassName[] = L"MiniPlayerMainWindowClass";
@@ -64,9 +58,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
         return false;
     }
 
-    mpv_.set_volume(config_.volume);
-    mpv_.set_speed(config_.speed);
-    mpv_.set_ram_cache_mb(config_.ram_cache_mb);
+    apply_playback_settings();
 
     if (!overlay_.create(hInstance, hwnd_)) {
         return false;
@@ -88,78 +80,23 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     return true;
 }
 
-void MainWindow::wire_callbacks() {
-    mpv_.on_state_changed = [this]() { sync_overlay_state(); };
-    mpv_.on_playback_error = [this](bool network) {
-        overlay_.show_osd(network
-            ? L"Не удалось открыть видео. Проверьте ссылку и подключение."
-            : L"Не удалось открыть видео.");
-    };
-    mpv_.on_eof_reached = [this]() {
-        if (config_.auto_next && playlist_.next()) {
-            load_current_playlist_item();
-            mpv_.set_pause(false);
-        }
-    };
-
-    overlay_.on_open_url = [this]() { open_url_dialog(); };
-    overlay_.on_open_settings = [this]() { open_settings_dialog(); };
-    overlay_.on_toggle_play = [this]() { mpv_.toggle_pause(); };
-    overlay_.on_seek_fraction = [this](double fraction, ScrubPhase phase) {
-        if (scrub_throttle_.should_seek(phase)) {
-            mpv_.seek_fraction(fraction, phase == ScrubPhase::Commit);
-        }
-    };
-    overlay_.on_request_thumbnail = [this](double seconds) {
-        const double dur = mpv_.state().duration;
-        if (dur <= 0.0) {
-            overlay_.clear_preview_thumbnail();
-            return;
-        }
-        const double clamped_sec = std::clamp(seconds, 0.0, dur);
-        if (ThumbFramePtr cached = thumb_gen_.try_get_cached(clamped_sec)) {
-            overlay_.set_preview_thumbnail(std::move(cached));
-            return;
-        }
-        overlay_.clear_preview_thumbnail();
-        thumb_gen_.request_thumbnail(clamped_sec);
-    };
-
-    overlay_.on_select_speed = [this](double speed) {
-        mpv_.set_speed(speed);
-        config_.speed = clamp_playback_speed(speed);
-        overlay_.show_osd(L"Скорость: " + format_speed_chip(speed));
-    };
-    overlay_.on_select_audio = [this](int64_t id) { mpv_.select_audio_track(id); };
-    overlay_.on_select_sub = [this](int64_t id) { mpv_.select_sub_track(id); };
-    overlay_.on_add_sub_file = [this]() { open_subtitle_dialog(); };
-    overlay_.on_toggle_mute = [this]() { mpv_.toggle_mute(); };
-    overlay_.on_toggle_fullscreen = [this]() { toggle_fullscreen(); };
-    overlay_.on_minimize = [this]() { ShowWindow(hwnd_, SW_MINIMIZE); };
-    overlay_.on_maximize_restore = [this]() {
-        if (fullscreen_) {
-            toggle_fullscreen();
-            return;
-        }
-        ShowWindow(hwnd_, IsZoomed(hwnd_) ? SW_RESTORE : SW_MAXIMIZE);
-    };
-    overlay_.on_close = [this]() { PostMessageW(hwnd_, WM_CLOSE, 0, 0); };
-
-    overlay_.on_select_playlist_item = [this](size_t index) {
-        if (playlist_.select(index)) {
-            load_current_playlist_item();
-        }
-    };
-    overlay_.on_add_playlist_files = [this]() { open_file_dialog(true); };
-    overlay_.on_clear_playlist = [this]() {
-        import_worker_.cancel();
-        playlist_.clear();
-        sync_playlist();
-        sync_overlay_state();
-    };
-
-    overlay_.on_user_activity = [this]() { show_hud_temporarily(); };
-    overlay_.on_context_menu = [this](POINT pt) { show_context_menu(pt); };
+void MainWindow::shutdown() {
+    KillTimer(hwnd_, kTimerHideHud);
+    ensure_cursor_visible();
+    if (initialized_) {
+        mpv_.write_watch_later();
+        capture_normal_window_rect();
+        config_.save();
+        initialized_ = false;
+    }
+    overlay_.invalidate_visual_cache();
+    ipc_bridge_.stop_server();
+    import_worker_.shutdown();
+    thumb_gen_.shutdown();
+    smtc_.shutdown();
+    taskbar_.shutdown();
+    mpv_.shutdown();
+    overlay_.destroy();
 }
 
 int MainWindow::run_message_loop() {
@@ -170,105 +107,6 @@ int MainWindow::run_message_loop() {
         DispatchMessageW(&msg);
     }
     return result < 0 ? 1 : static_cast<int>(msg.wParam);
-}
-
-void MainWindow::open_files(const std::vector<std::wstring>& paths, bool append) {
-    import_worker_.submit(media::Paths(paths.begin(), paths.end()), append);
-}
-
-void MainWindow::apply_import(const media::ImportResult& result) {
-    std::vector<std::wstring> files;
-    files.reserve(result.files.size());
-    for (const auto& file : result.files) files.push_back(file.wstring());
-    if (files.empty()) {
-        overlay_.show_osd(L"В папке нет доступных видео");
-        return;
-    }
-    if (result.append && !playlist_.empty()) {
-        playlist_.append_files(files);
-        sync_playlist();
-        sync_overlay_state();
-        overlay_.show_osd(std::format(L"Добавлено файлов: {}", files.size()));
-        return;
-    }
-    playlist_.set_files(files);
-    load_current_playlist_item();
-}
-
-void MainWindow::load_current_playlist_item() {
-    const auto cur = playlist_.current_path();
-    if (!cur.has_value()) return;
-
-    overlay_.clear_preview_thumbnail();
-    thumb_gen_.set_media(*cur);
-
-    const auto url = media::parse_http_media_url(*cur);
-    mpv_.load_file(*cur, config_.network_disk_cache);
-    const std::wstring title = url ? std::wstring(media::url_display_title(*url)) : fs::path(*cur).filename().wstring();
-    SetWindowTextW(hwnd_, (title + L" — NoxPlayer").c_str());
-    sync_playlist();
-    smtc_.update_metadata(title);
-    sync_overlay_state();
-}
-
-void MainWindow::handle_smtc_action(SmtcAction action) {
-    switch (action) {
-        case SmtcAction::Play:
-            mpv_.set_pause(false);
-            break;
-        case SmtcAction::Pause:
-        case SmtcAction::Stop:
-            mpv_.set_pause(true);
-            break;
-        case SmtcAction::Next:
-            if (playlist_.next()) load_current_playlist_item();
-            break;
-        case SmtcAction::Previous:
-            if (playlist_.prev()) load_current_playlist_item();
-            break;
-    }
-}
-
-void MainWindow::sync_playlist() {
-    overlay_.update_playlist(playlist_.titles(),
-        playlist_.empty() ? -1 : static_cast<int>(playlist_.current_index()));
-}
-
-void MainWindow::sync_overlay_state() {
-    const PlaybackState& s = mpv_.state();
-    OverlayState os{};
-    os.paused = s.paused;
-    os.muted = s.muted;
-    os.fullscreen = fullscreen_;
-    os.maximized = (IsZoomed(hwnd_) != FALSE);
-    os.time_pos = s.time_pos;
-    os.duration = s.duration;
-    os.position_frac = (s.duration > 0.0) ? std::clamp(s.time_pos / s.duration, 0.0, 1.0) : 0.0;
-    os.volume = s.volume;
-    os.speed = s.speed;
-    os.title = s.media_title;
-    os.audio_tracks = s.audio_tracks;
-    os.sub_tracks = s.sub_tracks;
-    os.chapters = s.chapters;
-    overlay_.update_state(std::move(os));
-
-    taskbar_.update(s.has_media, s.paused, s.time_pos, s.duration);
-    smtc_.update_playback(s.has_media, s.paused, playlist_.has_prev(), playlist_.has_next());
-    if (!s.media_title.empty()) {
-        smtc_.update_metadata(s.media_title);
-    }
-    smtc_.update_timeline(s.time_pos, s.duration);
-
-    const int64_t cache_pct = std::clamp<int64_t>(s.cache_buffering_state, 0, 100);
-    if (s.paused_for_cache) {
-        if (!last_paused_for_cache_ || cache_pct != last_cache_percent_) {
-            overlay_.show_osd(std::format(L"Буферизация… {}%", cache_pct));
-            last_cache_percent_ = cache_pct;
-        }
-    } else if (last_paused_for_cache_) {
-        last_cache_percent_ = -1;
-    }
-    last_paused_for_cache_ = s.paused_for_cache;
 }
 
 void MainWindow::ensure_cursor_visible() {
@@ -428,22 +266,9 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             overlay_.refresh_preview_thumbnail();
             return 0;
 
-        case kMsgIpcOpenStream: {
-            while (auto req = ipc_bridge_.pop_pending_request()) {
-                if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
-                SetForegroundWindow(hwnd_);
-                import_worker_.cancel();
-                overlay_.clear_preview_thumbnail();
-                thumb_gen_.set_media(req->url);
-                mpv_.load_stream(*req);
-                const std::wstring title = !req->title.empty() ? req->title : req->url;
-                SetWindowTextW(hwnd_, (title + L" — NoxPlayer").c_str());
-                smtc_.update_metadata(title);
-                sync_overlay_state();
-                overlay_.show_osd(L"Загрузка потока…");
-            }
+        case kMsgIpcOpenStream:
+            open_pending_streams();
             return 0;
-        }
 
         case WM_NCCALCSIZE:
             if (wp == TRUE) {
@@ -518,63 +343,9 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             handle_mouse_wheel(wp);
             return 0;
 
-        case WM_KEYDOWN: {
-            const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-            const PlaybackState& st = mpv_.state();
-            switch (wp) {
-                case 'O':
-                    if (!ctrl) break;
-                    if (!(lp & (1LL << 30))) open_file_dialog((GetKeyState(VK_SHIFT) & 0x8000) != 0);
-                    return 0;
-                case VK_SPACE:
-                    mpv_.toggle_pause();
-                    return 0;
-                case VK_LEFT:
-                    if (ctrl) {
-                        mpv_.step_chapter(-1);
-                        overlay_.show_osd(L"Предыдущая глава");
-                    } else {
-                        mpv_.seek_relative(-5.0);
-                        overlay_.show_osd(format_seek_osd(-5.0, st.time_pos, st.duration));
-                    }
-                    return 0;
-                case VK_RIGHT:
-                    if (ctrl) {
-                        mpv_.step_chapter(1);
-                        overlay_.show_osd(L"Следующая глава");
-                    } else {
-                        mpv_.seek_relative(5.0);
-                        overlay_.show_osd(format_seek_osd(5.0, st.time_pos, st.duration));
-                    }
-                    return 0;
-                case VK_PRIOR: // PageUp — предыдущий файл
-                    if (playlist_.prev()) load_current_playlist_item();
-                    return 0;
-                case VK_NEXT: // PageDown — следующий файл
-                    if (playlist_.next()) load_current_playlist_item();
-                    return 0;
-                case 'P':
-                    overlay_.toggle_playlist();
-                    return 0;
-                case 'F':
-                case VK_F11:
-                    toggle_fullscreen();
-                    return 0;
-                case 'T':
-                    if (!ctrl) toggle_always_on_top();
-                    return 0;
-                case 'M':
-                    mpv_.toggle_mute();
-                    return 0;
-                case VK_ESCAPE:
-                    if (overlay_.is_playlist_open()) overlay_.set_playlist_open(false);
-                    else if (fullscreen_) toggle_fullscreen();
-                    return 0;
-                default:
-                    break;
-            }
+        case WM_KEYDOWN:
+            if (handle_key_down(wp, lp)) return 0;
             break;
-        }
 
         case WM_DROPFILES: {
             HDROP drop = reinterpret_cast<HDROP>(wp);
@@ -593,29 +364,10 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
 
-        case WM_DESTROY: {
-            KillTimer(hwnd_, kTimerHideHud);
-            if (cursor_hidden_) {
-                ShowCursor(TRUE);
-                cursor_hidden_ = false;
-            }
-            if (initialized_) {
-                mpv_.write_watch_later();
-                capture_normal_window_rect();
-                config_.save();
-                initialized_ = false;
-            }
-            overlay_.invalidate_visual_cache();
-            ipc_bridge_.stop_server();
-            import_worker_.shutdown();
-            thumb_gen_.shutdown();
-            smtc_.shutdown();
-            taskbar_.shutdown();
-            mpv_.shutdown();
-            overlay_.destroy();
+        case WM_DESTROY:
+            shutdown();
             PostQuitMessage(0);
             return 0;
-        }
 
         default:
             break;

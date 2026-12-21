@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "win_util.hpp"
-
 using Microsoft::WRL::ComPtr;
 
 namespace {
@@ -111,16 +109,12 @@ void OverlayWindow::set_dpi(float dpi) {
     if (window_shown_) render();
 }
 
-void OverlayWindow::update_state(OverlayState state) {
-    state_ = std::move(state);
+void OverlayWindow::update_state(bool fullscreen, bool maximized) {
+    fullscreen_ = fullscreen;
+    maximized_ = maximized;
     if (window_shown_ && (hud_visible_ || osd_visible_ || playlist_open_)) {
         render();
     }
-}
-
-void OverlayWindow::update_playlist(std::vector<std::wstring> titles, int current_index) {
-    playlist_titles_ = std::move(titles);
-    playlist_current_index_ = current_index;
 }
 
 void OverlayWindow::set_hud_visible(bool visible) {

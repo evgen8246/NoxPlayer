@@ -62,16 +62,26 @@ NoxPlayer/
 ├── src/
 │   ├── main.cpp                  # wWinMain: CLI-флаги --native-host и --register-browser <ID>
 │   ├── app_config.hpp/.cpp       # Загрузка/атомарное сохранение player.ini (вкл. ram_cache_mb, auto_next, always_on_top)
+│   ├── player_settings.hpp/.cpp  # Переносимый разбор и запись настроек
+│   ├── playback_options.hpp      # Лимиты и пресеты буфера, скорости, громкости, масштаба
+│   ├── playback_format.hpp/.cpp  # Форматирование времени, скорости и перемотки
 │   ├── ipc_bridge.hpp/.cpp       # Native Messaging (Win32 ReadFile/WriteFile, UTF-8/Unicode JSON) + Named Pipe
-│   ├── main_window.hpp/.cpp      # Главное окно, цикл сообщений, SMTC, taskbar, автоскрытие курсора, auto-next
+│   ├── main_window.hpp/.cpp      # Главное окно, цикл сообщений, режим окна и автоскрытие курсора
+│   ├── main_window_playback.cpp  # Смена медиа, SMTC, taskbar и автопереход
 │   ├── main_window_commands.cpp  # Контекстное меню ПКМ, диалоги файлов/субтитров, зум, громкость
 │   ├── main_window_url.cpp       # Диалог открытия прямой HTTP/HTTPS-ссылки (IDD_OPEN_URL)
 │   ├── main_window_settings.cpp  # Диалог настроек (IDD_SETTINGS), живое применение лимитов ОЗУ-кэша
-│   ├── mpv_engine.hpp/.cpp       # Сеанс libmpv: load_file, load_stream, keyframes seek, eof-reached, cache OSD
+│   ├── mpv_engine.hpp/.cpp       # Сеанс libmpv: load_file, load_stream, обработка событий
+│   ├── mpv_commands.cpp          # Команды воспроизведения, перемотка и кэш
+│   ├── mpv_metadata.cpp          # Чтение дорожек, глав и состояния кэша
+│   ├── mpv_log.cpp               # Журнал libmpv
+│   ├── playback_events.hpp       # Уведомления о конце файла и буферизации
 │   ├── playback_state.hpp        # Чистые структуры состояния (без Win32/libmpv)
 │   ├── overlay_window.hpp/.cpp   # Жизненный цикл оверлея, анимации, DPI, миниатюра
 │   ├── overlay_graphics.cpp      # D3D11, DXGI, D2D1.1, DirectComposition, кэш кистей
-│   ├── overlay_draw.cpp          # Геометрия HUD, компактная верхняя панель, капсулы, плейлист, тултипы, OSD
+│   ├── overlay_draw.cpp          # Геометрия HUD, компактная верхняя панель, капсулы, тултипы, OSD
+│   ├── overlay_menus.cpp         # Всплывающие меню и панель плейлиста
+│   ├── playlist_viewport.hpp     # Диапазон видимых строк и координаты выбора
 │   ├── overlay_input.cpp         # Ввод мыши, скраббинг, ресайз за 8 краёв/углов окна
 │   ├── media_import.hpp/.cpp     # Фоновое сканирование папок с отменой
 │   ├── media_inputs.hpp/.cpp     # Фильтрация расширений, натуральная сортировка
@@ -83,11 +93,15 @@ NoxPlayer/
 │   ├── thumb_cache.hpp/.cpp      # LRU-кэш BGRA-кадров (shared_ptr)
 │   ├── thumb_decoder.hpp/.cpp    # FFmpeg подпроцесс + WIC декодирование PNG
 │   ├── thumb_generator.hpp/.cpp  # Поток генерации миниатюр с поколениями кэша
-│   └── win_util.hpp/.cpp         # UTF-8/UTF-16, форматирование времени/скорости, clamp
+│   ├── thumbnail_request.hpp     # Допустимые пути и интервалы для миниатюр
+│   └── win_util.hpp/.cpp         # UTF-8/UTF-16
 └── tests/
     ├── playlist.cpp              # Переносимый тест очереди и импорта
     ├── scrub_throttle.cpp        # Переносимый тест троттлинга перемотки
     ├── http_media_url.cpp        # Переносимый тест валидации URL
+    ├── playback.cpp              # Конец файла, буферизация и позиция
+    ├── settings.cpp              # Настройки, пресеты и отображение времени
+    ├── thumbnail_cache.cpp       # LRU, интервалы и запрет сетевых превью
     └── thumbnails.cpp            # Windows-тест FFmpeg/WIC и сброса кэша
 ```
 

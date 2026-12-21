@@ -5,8 +5,7 @@
 #include <wincodec.h>
 #include <wrl/client.h>
 
-#include <algorithm>
-#include <cmath>
+#include <utility>
 
 using Microsoft::WRL::ComPtr;
 
@@ -19,12 +18,6 @@ struct ComApartmentGuard {
         if (SUCCEEDED(hr)) CoUninitialize();
     }
 };
-
-int64_t to_bucket(double seconds, int64_t step) {
-    if (step <= 0) step = 1;
-    if (!std::isfinite(seconds) || seconds < 0.0 || seconds >= 0x1p63) return 0;
-    return (static_cast<int64_t>(std::floor(seconds)) / step) * step;
-}
 
 } // namespace
 
@@ -51,7 +44,6 @@ void ThumbGenerator::shutdown() {
 }
 
 void ThumbGenerator::refresh_ffmpeg_status_locked() {
-    ffmpeg_status_ = FfmpegStatus::Missing;
     ffmpeg_path_.clear();
 
     std::wstring buf(32768, L'\0');
@@ -67,36 +59,32 @@ void ThumbGenerator::refresh_ffmpeg_status_locked() {
     const DWORD attrs = GetFileAttributesW(buf.c_str());
     if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
         ffmpeg_path_ = std::move(buf);
-        ffmpeg_status_ = FfmpegStatus::Available;
     }
 }
 
 void ThumbGenerator::set_media(std::wstring_view path) {
     std::lock_guard lock(mtx_);
-    media_path_.assign(path);
     ++media_generation_;
-    has_pending_ = false;
-    pending_bucket_ = -1;
-    is_local_file_ = !media_path_.empty() &&
-                     media_path_.find(L"://") == std::wstring::npos;
+    pending_.reset();
     cache_.clear();
+    media_path_.clear();
+    ffmpeg_path_.clear();
+    if (!supports_thumbnails(path)) return;
+    media_path_.assign(path);
     refresh_ffmpeg_status_locked();
 }
 
 ThumbFramePtr ThumbGenerator::try_get_cached(double seconds, int64_t bucket_step_sec) {
     std::lock_guard lock(mtx_);
-    return cache_.get(to_bucket(seconds, bucket_step_sec));
+    return cache_.get(ThumbnailRequest::at(seconds, bucket_step_sec).bucket);
 }
 
 void ThumbGenerator::request_thumbnail(double seconds, int64_t bucket_step_sec) {
     std::lock_guard lock(mtx_);
-    if (!is_local_file_ || ffmpeg_status_ != FfmpegStatus::Available) return;
-    const int64_t bucket = to_bucket(seconds, bucket_step_sec);
-    if (cache_.get(bucket)) return;
-
-    pending_sec_ = std::max(0.0, seconds);
-    pending_bucket_ = bucket;
-    has_pending_ = true;
+    if (ffmpeg_path_.empty() || stop_.load(std::memory_order_relaxed)) return;
+    const auto request = ThumbnailRequest::at(seconds, bucket_step_sec);
+    if (cache_.get(request.bucket)) return;
+    pending_ = request;
     cv_.notify_one();
 }
 
@@ -114,29 +102,27 @@ void ThumbGenerator::worker_loop(const std::function<void()>& notify_ready) {
     while (!stop_.load(std::memory_order_acquire)) {
         std::wstring media_path;
         std::wstring ffmpeg_path;
-        double sec = 0.0;
-        int64_t bucket = -1;
+        ThumbnailRequest request{};
         uint64_t generation = 0;
 
         {
             std::unique_lock lock(mtx_);
             cv_.wait(lock, [this]() {
-                return stop_.load(std::memory_order_acquire) || has_pending_;
+                return stop_.load(std::memory_order_acquire) || pending_.has_value();
             });
             if (stop_.load(std::memory_order_acquire)) break;
 
-            has_pending_ = false;
-            if (!is_local_file_ || ffmpeg_status_ != FfmpegStatus::Available) continue;
+            request = *pending_;
+            pending_.reset();
+            if (cache_.get(request.bucket)) continue;
             media_path = media_path_;
             ffmpeg_path = ffmpeg_path_;
-            sec = pending_sec_;
-            bucket = pending_bucket_;
-            if (cache_.get(bucket)) continue;
             generation = media_generation_;
         }
 
         if (stop_.load(std::memory_order_acquire)) break;
-        auto frame = decode_thumbnail(ffmpeg_path, media_path, sec, bucket, wic_factory.Get(), stop_);
+        auto frame = decode_thumbnail(ffmpeg_path, media_path, request.seconds, request.bucket,
+                                      wic_factory.Get(), stop_);
         if (stop_.load(std::memory_order_acquire) || !frame.has_value()) continue;
 
         auto shared = std::make_shared<const ThumbFrame>(std::move(*frame));

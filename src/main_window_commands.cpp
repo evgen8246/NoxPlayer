@@ -10,7 +10,7 @@
 #include <format>
 #include <fstream>
 
-#include "win_util.hpp"
+#include "playback_format.hpp"
 
 namespace fs = std::filesystem;
 
@@ -41,6 +41,46 @@ std::vector<std::wstring> parse_multi_select_dialog_buffer(const wchar_t* buf) {
 
 } // namespace
 
+bool MainWindow::handle_key_down(WPARAM key, LPARAM flags) {
+    const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+    switch (key) {
+        case 'O':
+            if (!ctrl) return false;
+            if (!(flags & (1LL << 30))) open_file_dialog((GetKeyState(VK_SHIFT) & 0x8000) != 0);
+            break;
+        case VK_SPACE: mpv_.toggle_pause(); break;
+        case VK_LEFT:
+        case VK_RIGHT: {
+            const int direction = key == VK_LEFT ? -1 : 1;
+            if (ctrl) {
+                mpv_.step_chapter(direction);
+                overlay_.show_osd(direction < 0 ? L"Предыдущая глава" : L"Следующая глава");
+            } else {
+                const double step = 5.0 * direction;
+                mpv_.seek_relative(step);
+                const auto& state = mpv_.state();
+                overlay_.show_osd(format_seek_osd(step, state.time_pos, state.duration));
+            }
+            break;
+        }
+        case VK_PRIOR: handle_smtc_action(SmtcAction::Previous); break;
+        case VK_NEXT: handle_smtc_action(SmtcAction::Next); break;
+        case 'P': overlay_.toggle_playlist(); break;
+        case 'F':
+        case VK_F11: toggle_fullscreen(); break;
+        case 'T':
+            if (!ctrl) toggle_always_on_top();
+            break;
+        case 'M': mpv_.toggle_mute(); break;
+        case VK_ESCAPE:
+            if (overlay_.is_playlist_open()) overlay_.set_playlist_open(false);
+            else if (fullscreen_) toggle_fullscreen();
+            break;
+        default: return false;
+    }
+    return true;
+}
+
 void MainWindow::handle_mouse_wheel(WPARAM wp) {
     const int delta = GET_WHEEL_DELTA_WPARAM(wp);
     if (delta == 0) return;
@@ -48,12 +88,12 @@ void MainWindow::handle_mouse_wheel(WPARAM wp) {
     if (GetKeyState(VK_CONTROL) & 0x8000) {
         const double step = (delta > 0) ? 0.1 : -0.1;
         mpv_.adjust_zoom(step);
-        const int pct = static_cast<int>(std::llround(std::pow(2.0, std::clamp(mpv_.state().zoom + step, -1.0, 2.0)) * 100.0));
+        const int pct = static_cast<int>(std::llround(std::pow(2.0, clamp_zoom(mpv_.state().zoom + step)) * 100.0));
         overlay_.show_osd(std::format(L"Масштаб: {}%", pct));
     } else {
         const double step = (delta > 0) ? 5.0 : -5.0;
         mpv_.adjust_volume(step);
-        const int vol = static_cast<int>(std::llround(std::clamp(mpv_.state().volume + step, 0.0, 150.0)));
+        const int vol = static_cast<int>(std::llround(clamp_volume(mpv_.state().volume + step)));
         overlay_.show_osd(std::format(L"Громкость: {}%", vol));
     }
 }
@@ -61,10 +101,6 @@ void MainWindow::handle_mouse_wheel(WPARAM wp) {
 void MainWindow::show_context_menu(POINT screen_pt) {
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
-
-    modal_dialog_open_ = true;
-    KillTimer(hwnd_, kTimerHideHud);
-    ensure_cursor_visible();
 
     AppendMenuW(menu, MF_STRING, kCmdOpenFile, L"Открыть файл…\tCtrl+O");
     AppendMenuW(menu, MF_STRING, kCmdOpenUrl, L"Открыть URL…");
@@ -88,11 +124,11 @@ void MainWindow::show_context_menu(POINT screen_pt) {
     AppendMenuW(menu, MF_STRING, kCmdExit, L"Выход");
 
     SetForegroundWindow(hwnd_);
-    const UINT cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
-                                    screen_pt.x, screen_pt.y, 0, hwnd_, nullptr);
+    const UINT cmd = run_modal([&] {
+        return TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                              screen_pt.x, screen_pt.y, 0, hwnd_, nullptr);
+    });
     DestroyMenu(menu);
-    modal_dialog_open_ = false;
-    show_hud_temporarily();
 
     if (cmd == kCmdOpenFile) {
         open_file_dialog(false);
@@ -126,7 +162,7 @@ void MainWindow::open_file_dialog(bool append_to_playlist) {
     ofn.lpstrFile = buf.data();
     ofn.nMaxFile = static_cast<DWORD>(buf.size());
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
-    if (GetOpenFileNameW(&ofn)) {
+    if (run_modal([&] { return GetOpenFileNameW(&ofn); })) {
         const auto files = parse_multi_select_dialog_buffer(buf.data());
         open_files(files, append_to_playlist);
     }
@@ -141,7 +177,7 @@ void MainWindow::open_subtitle_dialog() {
     ofn.lpstrFile = buf;
     ofn.nMaxFile = ARRAYSIZE(buf);
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
-    if (GetOpenFileNameW(&ofn)) {
+    if (run_modal([&] { return GetOpenFileNameW(&ofn); })) {
         mpv_.add_external_sub(buf);
         overlay_.show_osd(L"Субтитры подключены");
     }

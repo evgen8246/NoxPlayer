@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "app_config.hpp"
@@ -11,6 +12,7 @@
 #include "media_import.hpp"
 #include "overlay_window.hpp"
 #include "playlist_model.hpp"
+#include "playback_events.hpp"
 #include "smtc_controller.hpp"
 #include "scrub_throttle.hpp"
 #include "taskbar_progress.hpp"
@@ -52,9 +54,27 @@ private:
     static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT handle_message(UINT msg, WPARAM wp, LPARAM lp);
 
+    void apply_playback_settings();
+    bool handle_key_down(WPARAM key, LPARAM flags);
+    void open_pending_streams();
+    void shutdown();
+    void prepare_media(std::wstring_view path);
+    void update_media_title(const std::wstring& title);
+
+    template<class ShowDialog>
+    auto run_modal(ShowDialog show) {
+        const bool previous = modal_dialog_open_;
+        modal_dialog_open_ = true;
+        KillTimer(hwnd_, kTimerHideHud);
+        ensure_cursor_visible();
+        const auto result = show();
+        modal_dialog_open_ = previous;
+        if (hwnd_ && !previous) show_hud_temporarily();
+        return result;
+    }
+
     void wire_callbacks();
     void sync_overlay_state();
-    void sync_playlist();
     void load_current_playlist_item();
     void apply_import(const media::ImportResult& result);
     void handle_smtc_action(SmtcAction action);
@@ -77,19 +97,18 @@ private:
     HWND hwnd_ = nullptr;
     AppConfig config_{};
     MpvEngine mpv_{};
-    OverlayWindow overlay_{};
+    PlaylistModel playlist_{};
+    OverlayWindow overlay_{mpv_.state(), playlist_};
     ThumbGenerator thumb_gen_{};
     SmtcController smtc_{};
     TaskbarProgress taskbar_{};
-    PlaylistModel playlist_{};
     ScrubThrottle scrub_throttle_;
     media::ImportWorker import_worker_;
     IpcBridge ipc_bridge_{};
 
     bool initialized_ = false;
     bool modal_dialog_open_ = false;
-    bool last_paused_for_cache_ = false;
-    int64_t last_cache_percent_ = -1;
+    BufferingNotice buffering_notice_;
 
     bool fullscreen_ = false;
     bool fs_restore_maximized_ = false;

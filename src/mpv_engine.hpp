@@ -14,8 +14,10 @@ struct mpv_handle;
 struct mpv_event_log_message;
 struct mpv_event_property;
 struct MediaOpenRequest;
+struct PlaylistItem;
 
 #include "playback_state.hpp"
+#include "playback_events.hpp"
 
 class MpvEngine {
 public:
@@ -29,7 +31,7 @@ public:
     void shutdown();
     void process_events();
 
-    void load_file(std::wstring_view path, bool disk_cache = false);
+    void load_file(const PlaylistItem& item, bool disk_cache = false);
     void load_stream(const MediaOpenRequest& req);
     void toggle_pause();
     void set_pause(bool paused);
@@ -74,8 +76,7 @@ private:
     PlaybackState state_{};
     bool remote_media_ = false;
     bool log_disk_cache_pending_ = false;
-    bool eof_notified_ = false;
-    bool eof_pending_callback_ = false;
+    EndOfFile eof_;
 
     std::ofstream log_stream_;
 };

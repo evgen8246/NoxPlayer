@@ -5,6 +5,7 @@
 #include "media_import.hpp"
 #include "media_inputs.hpp"
 #include "playlist_model.hpp"
+#include "playlist_viewport.hpp"
 #include <cassert>
 #include <chrono>
 #include <fstream>
@@ -63,9 +64,24 @@ int main() {
     queue.set_files({L"a", L"b"});
     assert(queue.next());
     queue.append_files({L"", L"c"});
-    assert(queue.current_path() == L"b" && queue.size() == 3);
-    assert(queue.remove_at(0) && queue.current_path() == L"b");
-    assert(queue.next() && !queue.next() && queue.current_path() == L"c");
+    assert(queue.current()->path == L"b" && queue.size() == 3);
+    assert(queue.remove_at(0) && queue.current()->path == L"b");
+    assert(queue.next() && !queue.next() && queue.current()->path == L"c");
     queue.clear();
-    assert(!queue.current_path() && !queue.prev());
+    assert(!queue.current() && !queue.prev());
+
+    queue.set_files({L"", L"https://example.org/episode.m3u8?token=test", L"folder/next.mkv"});
+    assert(queue.current()->remote && queue.current()->title == L"episode.m3u8");
+    assert(queue.next() && !queue.current()->remote && queue.current()->title == L"next.mkv");
+    assert(queue.remove_at(1) && queue.current_index() == 0 && !queue.next());
+
+    const PlaylistViewport partial(78, 146, 100000, 48);
+    assert(partial.first() == 1 && partial.end() == 4);
+    assert(partial.row_top(1) == 64 && partial.hit_test(78) == 1);
+    assert(!partial.hit_test(77) && !partial.hit_test(146));
+    assert(partial.hit_test(98) == 2 && partial.hit_test(145) == 3);
+    const PlaylistViewport end(78, 146, 4, 500);
+    assert(end.scroll() == 68 && end.first() == 2 && end.end() == 4);
+    assert(!PlaylistViewport(78, 146, 1, 0).hit_test(112));
+    assert(!PlaylistViewport(78, 146, 0, 0).hit_test(78));
 }

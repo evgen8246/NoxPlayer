@@ -9,6 +9,7 @@ ImportWorker::~ImportWorker() {
 }
 
 void ImportWorker::start(std::function<void()> notify) {
+    if (worker_.joinable() || stopping_) return;
     worker_ = std::thread([this, notify = std::move(notify)] { run(notify); });
 }
 

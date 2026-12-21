@@ -58,16 +58,10 @@ INT_PTR CALLBACK url_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp
 
 void MainWindow::open_url_dialog() {
     OpenUrlDialog options{{}, config_.network_disk_cache};
-    modal_dialog_open_ = true;
-    KillTimer(hwnd_, kTimerHideHud);
-    ensure_cursor_visible();
-
-    const HINSTANCE instance = GetModuleHandleW(nullptr);
-    const auto result = DialogBoxParamW(instance, MAKEINTRESOURCEW(IDD_OPEN_URL), hwnd_,
-        url_dialog_proc, reinterpret_cast<LPARAM>(&options));
-
-    modal_dialog_open_ = false;
-    show_hud_temporarily();
+    const auto result = run_modal([&] {
+        return DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_OPEN_URL), hwnd_,
+            url_dialog_proc, reinterpret_cast<LPARAM>(&options));
+    });
     if (result == -1) overlay_.show_osd(L"Не удалось открыть окно ввода URL");
     if (result != IDOK) return;
 
