@@ -72,6 +72,21 @@ public static class NoxSmokeWindow {
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    public static bool MoveAndResize(IntPtr hwnd) {
+        if (!GetWindowRect(hwnd, out Rect rect)) return false;
+        const uint noZOrderOrActivation = 0x0004 | 0x0010;
+        double scale = GetDpiForWindow(hwnd) / 96.0;
+        return scale > 0 &&
+            SetWindowPos(hwnd, IntPtr.Zero, rect.Left + 8, rect.Top + 8, 0, 0, noZOrderOrActivation | 0x0001) &&
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, (int)Math.Round(560 * scale), (int)Math.Round(440 * scale),
+                         noZOrderOrActivation | 0x0002);
+    }
+
     public static IntPtr FindOverlay(IntPtr owner) {
         IntPtr overlay = IntPtr.Zero;
         EnumThreadWindows(GetWindowThreadProcessId(owner, out _), (hwnd, _) => {
@@ -132,6 +147,9 @@ public static class NoxSmokeWindow {
     $previousEntries = @(Get-ChildItem -LiteralPath $watchLater -File | ForEach-Object Name)
     if (![NoxSmokeWindow]::PostMessage($process.MainWindowHandle, 0x0100, [UIntPtr]0x20, [IntPtr]0)) {
         throw 'Could not pause playback before scrubbing.'
+    }
+    if (![NoxSmokeWindow]::MoveAndResize($process.MainWindowHandle)) {
+        throw 'Could not move and resize the playback window.'
     }
     $overlay = [NoxSmokeWindow]::FindOverlay($process.MainWindowHandle)
     if (![NoxSmokeWindow]::SendTimelineMouse($overlay, 0x0201, 0.25)) {
