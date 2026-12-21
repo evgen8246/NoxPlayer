@@ -133,4 +133,3 @@ void OverlayWindow::ensure_glass_brushes() {
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.72f), &text_muted_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.32f), &top_shade_brush_);
 }
-

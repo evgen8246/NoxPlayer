@@ -122,6 +122,7 @@ void SmtcController::shutdown() {
     initialized_ = false;
     last_title_.clear();
     last_timeline_push_sec_ = -1.0;
+    last_timeline_duration_ = 0.0;
 }
 
 void SmtcController::update_playback(bool has_media, bool paused, bool can_prev, bool can_next) {
@@ -157,14 +158,18 @@ void SmtcController::update_metadata(const std::wstring& title) {
 }
 
 void SmtcController::update_timeline(double time_pos, double duration) {
-    if (!initialized_ || !smtc2_ || !std::isfinite(duration) || duration <= 0.0) return;
-
-    const double clamped_pos = std::clamp(std::isfinite(time_pos) ? time_pos : 0.0, 0.0, duration);
-    if (last_timeline_push_sec_ >= 0.0 && std::abs(clamped_pos - last_timeline_push_sec_) < 1.0) {
+    if (!initialized_ || !smtc2_) return;
+    if (!std::isfinite(duration) || duration <= 0.0) {
+        last_timeline_push_sec_ = -1.0;
+        last_timeline_duration_ = 0.0;
         return;
     }
-    last_timeline_push_sec_ = clamped_pos;
 
+    const double clamped_pos = std::clamp(std::isfinite(time_pos) ? time_pos : 0.0, 0.0, duration);
+    if (last_timeline_push_sec_ >= 0.0 && duration == last_timeline_duration_ &&
+        std::abs(clamped_pos - last_timeline_push_sec_) < 1.0) {
+        return;
+    }
     ComPtr<WMedia::ISystemMediaTransportControlsTimelineProperties> props;
     const HStringReference cls(RuntimeClass_Windows_Media_SystemMediaTransportControlsTimelineProperties);
     ComPtr<IInspectable> instance;
@@ -182,5 +187,8 @@ void SmtcController::update_timeline(double time_pos, double duration) {
     props->put_MaxSeekTime(end);
     props->put_Position(pos);
 
-    smtc2_->UpdateTimelineProperties(props.Get());
+    if (SUCCEEDED(smtc2_->UpdateTimelineProperties(props.Get()))) {
+        last_timeline_push_sec_ = clamped_pos;
+        last_timeline_duration_ = duration;
+    }
 }

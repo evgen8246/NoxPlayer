@@ -37,4 +37,5 @@ int wmain(int argc, wchar_t** argv) {
     }
     thumbnails.request_thumbnail(0.0, 1);
     thumbnails.shutdown();
+    return 0;
 }

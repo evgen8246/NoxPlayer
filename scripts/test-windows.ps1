@@ -77,6 +77,12 @@ public static class NoxSmokeWindow {
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
         throw 'Player did not close cleanly.'
     }
+    $settings = Join-Path $config 'player.ini'
+    if (!(Test-Path $settings) -or
+        !(Select-String -LiteralPath $settings -Pattern '^volume=\d+(\.\d+)?$' -Quiet) -or
+        (Get-ChildItem -LiteralPath $config -Filter 'player.*.tmp')) {
+        throw 'Player settings were not saved or a temporary settings file remains.'
+    }
 }
 finally {
     $env:NOXPLAYER_CONFIG_DIR = $previousConfig

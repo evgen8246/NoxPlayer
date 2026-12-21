@@ -42,4 +42,5 @@ private:
 
     std::wstring last_title_;
     double last_timeline_push_sec_ = -1.0;
+    double last_timeline_duration_ = 0.0;
 };

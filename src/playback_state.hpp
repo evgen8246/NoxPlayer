@@ -32,4 +32,3 @@ struct PlaybackState {
     std::vector<TrackInfo> sub_tracks;
     std::vector<ChapterInfo> chapters;
 };
-
