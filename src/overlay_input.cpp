@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "win_util.hpp"
+#include "playback_format.hpp"
 
 double OverlayWindow::fraction_from_x(float dip_x) const {
     const float w = track_rect_.right - track_rect_.left;

@@ -1,23 +1,17 @@
 #include "app_config.hpp"
 
+#include <windows.h>
 #include <shlobj.h>
 
-#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <cmath>
-#include <stdexcept>
-
-#include "win_util.hpp"
 
 namespace fs = std::filesystem;
 
-int AppConfig::normalize_ram_cache_mb(int mb) {
-    if (mb <= 64) return 64;
-    if (mb <= 256) return 256;
-    if (mb <= 512) return 512;
-    return 1024;
+AppConfig::AppConfig() {
+    win_x = CW_USEDEFAULT;
+    win_y = CW_USEDEFAULT;
 }
 
 std::wstring AppConfig::config_dir() {
@@ -63,33 +57,7 @@ std::wstring AppConfig::watch_later_dir() {
 
 void AppConfig::load() {
     std::ifstream in{fs::path(config_file_path())};
-    if (!in.is_open()) return;
-
-    std::string line;
-    while (std::getline(in, line)) {
-        const size_t eq = line.find('=');
-        if (eq == std::string::npos) continue;
-        const std::string key = line.substr(0, eq);
-        const std::string val = line.substr(eq + 1);
-        try {
-            if (key == "win_x") win_x = std::stoi(val);
-            else if (key == "win_y") win_y = std::stoi(val);
-            else if (key == "win_w") win_w = std::clamp(std::stoi(val), 480, 7680);
-            else if (key == "win_h") win_h = std::clamp(std::stoi(val), 320, 4320);
-            else if (key == "maximized") maximized = (val == "1" || val == "true");
-            else if (key == "always_on_top") always_on_top = (val == "1" || val == "true");
-            else if (key == "auto_next") auto_next = (val == "1" || val == "true");
-            else if (key == "network_disk_cache") network_disk_cache = (val == "1" || val == "true");
-            else if (key == "ram_cache_mb") ram_cache_mb = normalize_ram_cache_mb(std::stoi(val));
-            else if (key == "volume") {
-                const double parsed = std::stod(val);
-                if (std::isfinite(parsed)) volume = std::clamp(parsed, 0.0, 150.0);
-            }
-            else if (key == "speed") speed = clamp_playback_speed(std::stod(val));
-        } catch (const std::invalid_argument&) {
-        } catch (const std::out_of_range&) {
-        }
-    }
+    read(in);
 }
 
 void AppConfig::save() const {
@@ -99,17 +67,7 @@ void AppConfig::save() const {
     std::ofstream out(temp, std::ios::trunc);
     if (!out.is_open()) return;
 
-    out << std::format("win_x={}\n", win_x);
-    out << std::format("win_y={}\n", win_y);
-    out << std::format("win_w={}\n", win_w);
-    out << std::format("win_h={}\n", win_h);
-    out << std::format("maximized={}\n", maximized ? 1 : 0);
-    out << std::format("always_on_top={}\n", always_on_top ? 1 : 0);
-    out << std::format("auto_next={}\n", auto_next ? 1 : 0);
-    out << std::format("network_disk_cache={}\n", network_disk_cache ? 1 : 0);
-    out << std::format("ram_cache_mb={}\n", normalize_ram_cache_mb(ram_cache_mb));
-    out << std::format("volume={:.1f}\n", volume);
-    out << std::format("speed={:.2f}\n", clamp_playback_speed(speed));
+    write(out);
     out.close();
     if (!out || !MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         std::error_code ec;

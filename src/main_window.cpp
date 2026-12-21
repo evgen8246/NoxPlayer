@@ -8,7 +8,7 @@
 #include <filesystem>
 #include <format>
 
-#include "win_util.hpp"
+#include "playback_format.hpp"
 #include "http_media_url.hpp"
 #include "../resources/resource.h"
 
@@ -64,9 +64,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
         return false;
     }
 
-    mpv_.set_volume(config_.volume);
-    mpv_.set_speed(config_.speed);
-    mpv_.set_ram_cache_mb(config_.ram_cache_mb);
+    apply_playback_settings();
 
     if (!overlay_.create(hInstance, hwnd_)) {
         return false;
@@ -86,6 +84,12 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     overlay_.sync_bounds_to_owner();
     show_hud_temporarily();
     return true;
+}
+
+void MainWindow::apply_playback_settings() {
+    mpv_.set_volume(config_.volume);
+    mpv_.set_speed(config_.speed);
+    mpv_.set_ram_cache_mb(config_.ram_cache_mb);
 }
 
 void MainWindow::wire_callbacks() {

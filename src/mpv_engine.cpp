@@ -11,6 +11,7 @@
 #include "app_config.hpp"
 #include "ipc_bridge.hpp"
 #include "win_util.hpp"
+#include "playback_options.hpp"
 #include "http_media_url.hpp"
 
 namespace fs = std::filesystem;
@@ -451,7 +452,7 @@ void MpvEngine::step_chapter(int delta) {
 
 void MpvEngine::set_volume(double vol) {
     if (!mpv_) return;
-    double v = std::clamp(vol, 0.0, 150.0);
+    double v = clamp_volume(vol);
     mpv_set_property_async(mpv_, 0, "volume", MPV_FORMAT_DOUBLE, &v);
 }
 
@@ -473,14 +474,10 @@ void MpvEngine::set_speed(double speed) {
 
 void MpvEngine::set_ram_cache_mb(int total_mb) {
     if (!mpv_) return;
-    const int normalized = AppConfig::normalize_ram_cache_mb(total_mb);
-    const int64_t fwd_mb = (normalized * 3) / 4;
-    const int64_t back_mb = normalized - fwd_mb;
-    const int64_t readahead_sec = (normalized <= 64) ? 120 : (normalized <= 256 ? 300 : 600);
-
-    const std::string fwd = std::format("{}MiB", fwd_mb);
-    const std::string back = std::format("{}MiB", back_mb);
-    const std::string readahead = std::to_string(readahead_sec);
+    const auto& preset = ram_cache_preset(total_mb);
+    const std::string fwd = std::format("{}MiB", preset.forward_mb());
+    const std::string back = std::format("{}MiB", preset.backward_mb());
+    const std::string readahead = std::to_string(preset.readahead_seconds);
     mpv_set_property_string(mpv_, "demuxer-max-bytes", fwd.c_str());
     mpv_set_property_string(mpv_, "demuxer-max-back-bytes", back.c_str());
     mpv_set_property_string(mpv_, "demuxer-readahead-secs", readahead.c_str());
@@ -488,7 +485,7 @@ void MpvEngine::set_ram_cache_mb(int total_mb) {
 
 void MpvEngine::set_zoom(double zoom) {
     if (!mpv_) return;
-    double z = std::clamp(zoom, -1.0, 2.0);
+    double z = clamp_zoom(zoom);
     mpv_set_property_async(mpv_, 0, "video-zoom", MPV_FORMAT_DOUBLE, &z);
 }
 

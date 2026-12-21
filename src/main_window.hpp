@@ -52,6 +52,7 @@ private:
     static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     LRESULT handle_message(UINT msg, WPARAM wp, LPARAM lp);
 
+    void apply_playback_settings();
     void wire_callbacks();
     void sync_overlay_state();
     void sync_playlist();

@@ -6,22 +6,10 @@
 #include <cmath>
 #include <format>
 
-#include "win_util.hpp"
+#include "playback_format.hpp"
 #include "../resources/resource.h"
 
 namespace {
-
-struct RamCachePreset {
-    int total_mb;
-    const wchar_t* label;
-};
-
-constexpr RamCachePreset kRamCachePresets[] = {
-    {64,   L"64 МБ (слабые ПК, ~2 мин)"},
-    {256,  L"256 МБ (экономный, ~5 мин)"},
-    {512,  L"512 МБ (сбалансированный, ~10 мин)"},
-    {1024, L"1 ГБ (максимальный, 10 мин HLS)"},
-};
 
 struct SettingsDialogState {
     AppConfig config;
@@ -35,14 +23,14 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
 
         const HWND ram_combo = GetDlgItem(dialog, IDC_SETTINGS_RAM_CACHE);
         int selected_ram = static_cast<int>(std::size(kRamCachePresets)) - 1;
-        const int cur_ram = AppConfig::normalize_ram_cache_mb(state->config.ram_cache_mb);
+        const int cur_ram = ram_cache_preset(state->config.ram_cache_mb).total_mb;
         for (int i = 0; i < static_cast<int>(std::size(kRamCachePresets)); ++i) {
             SendMessageW(ram_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(kRamCachePresets[i].label));
             if (kRamCachePresets[i].total_mb == cur_ram) selected_ram = i;
         }
         SendMessageW(ram_combo, CB_SETCURSEL, static_cast<WPARAM>(selected_ram), 0);
 
-        const int vol = static_cast<int>(std::llround(std::clamp(state->config.volume, 0.0, 150.0)));
+        const int vol = static_cast<int>(std::llround(clamp_volume(state->config.volume)));
         SetDlgItemTextW(dialog, IDC_SETTINGS_VOLUME, std::to_wstring(vol).c_str());
 
         const HWND speed_combo = GetDlgItem(dialog, IDC_SETTINGS_SPEED);
@@ -85,7 +73,7 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
             BOOL translated = FALSE;
             const UINT vol = GetDlgItemInt(dialog, IDC_SETTINGS_VOLUME, &translated, FALSE);
             if (translated) {
-                state->config.volume = static_cast<double>(std::clamp<UINT>(vol, 0, 150));
+                state->config.volume = clamp_volume(vol);
             }
 
             const LRESULT speed_idx = SendDlgItemMessageW(dialog, IDC_SETTINGS_SPEED, CB_GETCURSEL, 0, 0);
@@ -137,17 +125,8 @@ void MainWindow::open_settings_dialog() {
     }
     if (result != IDOK) return;
 
-    config_.ram_cache_mb = AppConfig::normalize_ram_cache_mb(state.config.ram_cache_mb);
-    config_.network_disk_cache = state.config.network_disk_cache;
-    config_.maximized = state.config.maximized;
-    config_.always_on_top = state.config.always_on_top;
-    config_.auto_next = state.config.auto_next;
-    config_.volume = std::clamp(state.config.volume, 0.0, 150.0);
-    config_.speed = clamp_playback_speed(state.config.speed);
-
-    mpv_.set_ram_cache_mb(config_.ram_cache_mb);
-    mpv_.set_volume(config_.volume);
-    mpv_.set_speed(config_.speed);
+    config_ = state.config;
+    apply_playback_settings();
     set_always_on_top(config_.always_on_top, false);
     config_.save();
     overlay_.show_osd(std::format(L"Настройки сохранены (ОЗУ кэш: {} МБ)", config_.ram_cache_mb));

@@ -10,7 +10,7 @@
 #include <format>
 #include <fstream>
 
-#include "win_util.hpp"
+#include "playback_format.hpp"
 
 namespace fs = std::filesystem;
 
@@ -48,12 +48,12 @@ void MainWindow::handle_mouse_wheel(WPARAM wp) {
     if (GetKeyState(VK_CONTROL) & 0x8000) {
         const double step = (delta > 0) ? 0.1 : -0.1;
         mpv_.adjust_zoom(step);
-        const int pct = static_cast<int>(std::llround(std::pow(2.0, std::clamp(mpv_.state().zoom + step, -1.0, 2.0)) * 100.0));
+        const int pct = static_cast<int>(std::llround(std::pow(2.0, clamp_zoom(mpv_.state().zoom + step)) * 100.0));
         overlay_.show_osd(std::format(L"Масштаб: {}%", pct));
     } else {
         const double step = (delta > 0) ? 5.0 : -5.0;
         mpv_.adjust_volume(step);
-        const int vol = static_cast<int>(std::llround(std::clamp(mpv_.state().volume + step, 0.0, 150.0)));
+        const int vol = static_cast<int>(std::llround(clamp_volume(mpv_.state().volume + step)));
         overlay_.show_osd(std::format(L"Громкость: {}%", vol));
     }
 }
