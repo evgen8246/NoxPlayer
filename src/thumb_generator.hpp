@@ -5,14 +5,11 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
 
 #include "thumb_cache.hpp"
-
-struct IWICImagingFactory;
 
 class ThumbGenerator {
 public:
@@ -33,12 +30,6 @@ private:
 
     void worker_loop(const std::function<void()>& notify_ready);
     void refresh_ffmpeg_status_locked();
-    std::optional<ThumbFrame> decode_frame_ffmpeg(const std::wstring& ffmpeg_path,
-                                                  const std::wstring& media_path,
-                                                  double sec,
-                                                  int64_t bucket_sec,
-                                                  IWICImagingFactory* wic_factory);
-
     std::mutex mtx_;
     std::condition_variable cv_;
     std::thread worker_;

@@ -6,7 +6,8 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <sstream>
+#include <cmath>
+#include <stdexcept>
 
 #include "win_util.hpp"
 
@@ -69,15 +70,22 @@ void AppConfig::load() {
             else if (key == "win_w") win_w = std::clamp(std::stoi(val), 480, 7680);
             else if (key == "win_h") win_h = std::clamp(std::stoi(val), 320, 4320);
             else if (key == "maximized") maximized = (val == "1" || val == "true");
-            else if (key == "volume") volume = std::clamp(std::stod(val), 0.0, 150.0);
+            else if (key == "volume") {
+                const double parsed = std::stod(val);
+                if (std::isfinite(parsed)) volume = std::clamp(parsed, 0.0, 150.0);
+            }
             else if (key == "speed") speed = clamp_playback_speed(std::stod(val));
-        } catch (...) {
+        } catch (const std::invalid_argument&) {
+        } catch (const std::out_of_range&) {
         }
     }
 }
 
 void AppConfig::save() const {
-    std::ofstream out(fs::path(config_file_path()), std::ios::trunc);
+    const fs::path path(config_file_path());
+    const fs::path temp = path.parent_path() / std::format(
+        L"player.{}.{}.tmp", GetCurrentProcessId(), GetTickCount64());
+    std::ofstream out(temp, std::ios::trunc);
     if (!out.is_open()) return;
 
     out << std::format("win_x={}\n", win_x);
@@ -87,4 +95,9 @@ void AppConfig::save() const {
     out << std::format("maximized={}\n", maximized ? 1 : 0);
     out << std::format("volume={:.1f}\n", volume);
     out << std::format("speed={:.2f}\n", clamp_playback_speed(speed));
+    out.close();
+    if (!out || !MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        std::error_code ec;
+        fs::remove(temp, ec);
+    }
 }

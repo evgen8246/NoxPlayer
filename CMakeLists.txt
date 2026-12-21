@@ -23,7 +23,7 @@ enable_language(RC)
 
 set(MPV_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpv" CACHE PATH "Path to libmpv SDK")
 
-add_library(nox_thumbnails STATIC src/thumb_cache.cpp src/thumb_generator.cpp)
+add_library(nox_thumbnails STATIC src/thumb_cache.cpp src/thumb_generator.cpp src/thumb_decoder.cpp)
 target_compile_definitions(nox_thumbnails PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_compile_options(nox_thumbnails PRIVATE /W4 /permissive- /utf-8 /EHsc)
 set_property(TARGET nox_thumbnails PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
