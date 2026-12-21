@@ -9,7 +9,9 @@ $previousConfig = $env:NOXPLAYER_CONFIG_DIR
 $env:NOXPLAYER_CONFIG_DIR = $config
 $log = Join-Path $config 'mpv.log'
 $process = $null
-New-Item -ItemType Directory -Path $work | Out-Null
+New-Item -ItemType Directory -Path $config -Force | Out-Null
+# Seed a preference in the format written by 1.0.0.
+Set-Content -LiteralPath (Join-Path $config 'player.ini') -Value 'volume=37.0' -Encoding ascii
 try {
     # YUV4MPEG2 allows generating silent video without a codec tool.
     $stream = [IO.File]::Create($sample)
@@ -144,16 +146,40 @@ public static class NoxSmokeWindow {
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
         throw 'Player did not close cleanly.'
     }
-    $savedPositions = @(Get-ChildItem -LiteralPath $watchLater -File |
-        Where-Object { $_.Name -notin $previousEntries } | Select-String -Pattern '^start=(\d+(?:\.\d+)?)$' |
-        ForEach-Object { [double]::Parse($_.Matches[0].Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) })
-    if ($savedPositions.Count -ne 1 -or [Math]::Abs($savedPositions[0] - 12.0) -gt 0.2) {
-        throw "Expected the final timeline position near 12 seconds. Saved positions: $savedPositions"
+    function Get-TestResumeEntry() {
+        Get-ChildItem -LiteralPath $watchLater -File |
+            Where-Object { $_.Name -notin $previousEntries } |
+            Select-String -Pattern '^start=(\d+(?:\.\d+)?)$'
     }
-    Write-Host "Verified timeline drag and persisted seek position: $($savedPositions[0]) s."
+
+    $entry = @(Get-TestResumeEntry)
+    if ($entry.Count -ne 1) { throw 'Expected one new resume entry after scrubbing.' }
+    $position = [double]::Parse($entry[0].Matches[0].Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+    if ([Math]::Abs($position - 12.0) -gt 0.2) {
+        throw "Expected the final timeline position near 12 seconds. Saved position: $position"
+    }
+    Write-Host "Verified timeline drag and persisted seek position: $position s."
+
+    $writtenAt = (Get-Item -LiteralPath $entry[0].Path).LastWriteTimeUtc
+    $restartCount = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
+    $reopenedFile = Join-Path $folder.FullName '10.mkv'
+    $process = Start-Process -FilePath $Player -ArgumentList ('"' + $reopenedFile + '"') -PassThru
+    Wait-ForPlayback '10.mkv' ($restartCount + 1)
+    if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
+        throw 'Player did not close cleanly after reopening the file.'
+    }
+    $entry = @(Get-TestResumeEntry)
+    if ($entry.Count -ne 1 -or (Get-Item -LiteralPath $entry[0].Path).LastWriteTimeUtc -le $writtenAt) {
+        throw 'Reopened playback did not write a fresh resume entry.'
+    }
+    $resumed = [double]::Parse($entry[0].Matches[0].Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+    if ($resumed -lt 11.8 -or $resumed -gt 14.5) {
+        throw "Reopened playback did not resume near the saved position. Saved position: $resumed"
+    }
+    Write-Host "Verified playback resumes after reopening the file: $resumed s."
     $settings = Join-Path $config 'player.ini'
     if (!(Test-Path $settings) -or
-        !(Select-String -LiteralPath $settings -Pattern '^volume=\d+(\.\d+)?$' -Quiet) -or
+        !(Select-String -LiteralPath $settings -Pattern '^volume=37(?:\.0+)?$' -Quiet) -or
         (Get-ChildItem -LiteralPath $config -Filter 'player.*.tmp')) {
         throw 'Player settings were not saved or a temporary settings file remains.'
     }
