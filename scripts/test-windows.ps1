@@ -125,6 +125,9 @@ public static class NoxSmokeWindow {
         throw 'Could not post Page Down to the player.'
     }
     Wait-ForPlayback '10.mkv' 2
+    $watchLater = Join-Path $config 'watch_later'
+    # libmpv may already have saved the previous playlist item.
+    $previousEntries = @(Get-ChildItem -LiteralPath $watchLater -File | ForEach-Object Name)
     if (![NoxSmokeWindow]::PostMessage($process.MainWindowHandle, 0x0100, [UIntPtr]0x20, [IntPtr]0)) {
         throw 'Could not pause playback before scrubbing.'
     }
@@ -141,8 +144,8 @@ public static class NoxSmokeWindow {
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
         throw 'Player did not close cleanly.'
     }
-    $watchLater = Join-Path $config 'watch_later'
-    $savedPositions = @(Get-ChildItem -LiteralPath $watchLater -File | Select-String -Pattern '^start=(\d+(?:\.\d+)?)$' |
+    $savedPositions = @(Get-ChildItem -LiteralPath $watchLater -File |
+        Where-Object { $_.Name -notin $previousEntries } | Select-String -Pattern '^start=(\d+(?:\.\d+)?)$' |
         ForEach-Object { [double]::Parse($_.Matches[0].Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) })
     if ($savedPositions.Count -ne 1 -or [Math]::Abs($savedPositions[0] - 12.0) -gt 0.2) {
         throw "Expected the final timeline position near 12 seconds. Saved positions: $savedPositions"
