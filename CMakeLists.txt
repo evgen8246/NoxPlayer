@@ -36,6 +36,7 @@ if (BUILD_TESTING)
     nox_test(http-media-url http_media_url)
     nox_test(settings settings)
     nox_test(playback playback)
+    nox_test(thumbnail-cache thumbnail_cache)
 endif()
 
 option(BUILD_PLAYER "Build the native Windows player" ${WIN32})

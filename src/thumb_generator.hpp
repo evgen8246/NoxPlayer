@@ -5,11 +5,13 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
 
 #include "thumb_cache.hpp"
+#include "thumbnail_request.hpp"
 
 class ThumbGenerator {
 public:
@@ -26,8 +28,6 @@ public:
     void shutdown();
 
 private:
-    enum class FfmpegStatus { Unknown, Available, Missing };
-
     void worker_loop(const std::function<void()>& notify_ready);
     void refresh_ffmpeg_status_locked();
     std::mutex mtx_;
@@ -37,12 +37,7 @@ private:
 
     std::wstring media_path_;
     uint64_t media_generation_ = 0;
-    bool is_local_file_ = false;
-    bool has_pending_ = false;
-    double pending_sec_ = 0.0;
-    int64_t pending_bucket_ = -1;
-
-    FfmpegStatus ffmpeg_status_ = FfmpegStatus::Unknown;
+    std::optional<ThumbnailRequest> pending_;
     std::wstring ffmpeg_path_;
 
     ThumbCache cache_{128};

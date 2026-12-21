@@ -19,6 +19,9 @@ class ThumbCache {
 public:
     explicit ThumbCache(size_t max_entries = 128);
 
+    // Map entries hold iterators into this instance's LRU list.
+    ThumbCache(const ThumbCache&) = delete;
+    ThumbCache& operator=(const ThumbCache&) = delete;
     void clear();
 
     ThumbFramePtr get(int64_t bucket_sec);
