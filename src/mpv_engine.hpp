@@ -16,6 +16,7 @@ struct mpv_event_log_message;
 struct mpv_event_property;
 struct MediaOpenRequest;
 struct PlaylistItem;
+struct StartupTimings;
 
 #include "playback_state.hpp"
 #include "playback_events.hpp"
@@ -32,8 +33,7 @@ public:
     bool finish_init(std::function<bool()> on_wakeup);
     void shutdown();
     void process_events();
-    void log_startup(int64_t window_ms, int64_t hud_ms);
-    std::function<void()> on_first_playback;
+    void log_startup(const StartupTimings& times);
 
     void load_file(const PlaylistItem& item, bool disk_cache = false);
     void load_stream(const MediaOpenRequest& req);
@@ -57,6 +57,7 @@ public:
 
     const PlaybackState& state() const { return state_; }
 
+    std::function<void()> on_first_playback;
     std::function<void()> on_state_changed;
     std::function<void(bool network)> on_playback_error;
     std::function<void()> on_eof_reached;

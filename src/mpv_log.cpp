@@ -6,6 +6,7 @@
 #include <format>
 
 #include "app_config.hpp"
+#include "startup_clock.hpp"
 
 namespace fs = std::filesystem;
 
@@ -69,7 +70,10 @@ void MpvEngine::handle_log_message(const mpv_event_log_message* msg) {
     }
 }
 
-void MpvEngine::log_startup(int64_t window_ms, int64_t hud_ms) {
-    log_stream_ << "[startup] window_ms=" << window_ms << " library_ms=" << library_ms_
-                << " engine_ms=" << engine_ms_ << " hud_ms=" << hud_ms << '\n' << std::flush;
+void MpvEngine::log_startup(const StartupTimings& times) {
+    log_stream_ << "[startup] entry_ms=" << times.entry << " settings_ms=" << times.settings
+                << " class_ms=" << times.registration << " owner_ms=" << times.owner
+                << " frame_ms=" << times.frame << " overlay_ms=" << times.overlay
+                << " window_ms=" << times.window << " library_ms=" << library_ms_
+                << " engine_ms=" << engine_ms_ << " hud_ms=" << times.hud << '\n' << std::flush;
 }

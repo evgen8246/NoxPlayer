@@ -127,7 +127,9 @@ void OverlayWindow::update_state(bool fullscreen, bool maximized) {
     fullscreen_ = fullscreen;
     maximized_ = maximized;
     if (window_shown_ && (hud_visible_ || osd_visible_ || playlist_open_)) {
-        render();
+        // Several mpv updates can arrive together on open. Let Windows merge
+        // them into one paint instead of waiting for Present on every update.
+        InvalidateRect(hwnd_, nullptr, FALSE);
     }
 }
 

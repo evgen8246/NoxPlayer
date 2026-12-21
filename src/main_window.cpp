@@ -17,7 +17,9 @@ MainWindow::~MainWindow() {
 }
 
 bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
+    startup_.entry = startup_ms();
     config_.load();
+    startup_.settings = startup_ms();
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
@@ -29,6 +31,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
     wc.lpszClassName = kMainClassName;
     RegisterClassExW(&wc);
+    startup_.registration = startup_ms();
 
     hwnd_ = CreateWindowExW(
         WS_EX_ACCEPTFILES,
@@ -42,6 +45,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
         this
     );
     if (!hwnd_) return false;
+    startup_.owner = startup_ms();
 
     const BOOL dark_mode = TRUE;
     DwmSetWindowAttribute(hwnd_, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark_mode, sizeof(dark_mode));
@@ -52,11 +56,13 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
+    startup_.frame = startup_ms();
     if (!overlay_.create(hInstance, hwnd_)) return false;
+    startup_.overlay = startup_ms();
     wire_callbacks();
     ShowWindow(hwnd_, config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
     UpdateWindow(hwnd_);
-    window_ms_ = startup_ms();
+    startup_.window = startup_ms();
     if (config_.always_on_top) set_always_on_top(true, false);
     overlay_.sync_bounds_to_owner();
 
@@ -80,7 +86,7 @@ void MainWindow::finish_engine_startup() {
         return;
     }
     initialized_ = true;
-    if (hud_ms_ >= 0) mpv_.log_startup(window_ms_, hud_ms_);
+    if (startup_.hud >= 0) mpv_.log_startup(startup_);
     apply_playback_settings();
 
     // A folder import or URL dialog can finish before the engine. Play only
@@ -259,8 +265,8 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
 
         case kMsgGraphicsReady:
             overlay_.finish_graphics();
-            hud_ms_ = startup_ms();
-            if (initialized_) mpv_.log_startup(window_ms_, hud_ms_);
+            startup_.hud = startup_ms();
+            if (initialized_) mpv_.log_startup(startup_);
             show_hud_temporarily();
             return 0;
 

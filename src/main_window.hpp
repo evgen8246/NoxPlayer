@@ -16,6 +16,7 @@
 #include "smtc_controller.hpp"
 #include "scrub_throttle.hpp"
 #include "taskbar_progress.hpp"
+#include "startup_clock.hpp"
 #include "thumb_cache.hpp"
 #include "thumb_generator.hpp"
 
@@ -111,8 +112,7 @@ private:
     media::ImportWorker import_worker_;
     IpcBridge ipc_bridge_{};
 
-    int64_t window_ms_ = 0;
-    int64_t hud_ms_ = -1;
+    StartupTimings startup_;
     bool initialized_ = false;
     bool startup_failed_ = false;
     bool modal_dialog_open_ = false;

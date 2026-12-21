@@ -89,6 +89,8 @@ void MpvEngine::process_events() {
     constexpr unsigned batch_limit = 128;
     unsigned processed = 0;
     bool changed = false;
+    bool tracks_changed = false;
+    bool chapters_changed = false;
     for (; processed < batch_limit; ++processed) {
         mpv_event* ev = mpv_wait_event(mpv_, 0.0);
         if (!ev || ev->event_id == MPV_EVENT_NONE) break;
@@ -125,12 +127,16 @@ void MpvEngine::process_events() {
             }
             case MPV_EVENT_FILE_LOADED: {
                 state_.has_media = true;
-                refresh_tracks();
-                refresh_chapters();
+                tracks_changed = true;
+                chapters_changed = true;
                 changed = true;
                 break;
             }
             case MPV_EVENT_PROPERTY_CHANGE:
+                if (static_cast<Property>(ev->reply_userdata) == Property::Tracks) {
+                    tracks_changed = true;
+                    break;
+                }
                 changed |= apply_property(ev->reply_userdata,
                     static_cast<const mpv_event_property*>(ev->data));
                 break;
@@ -139,6 +145,13 @@ void MpvEngine::process_events() {
         }
     }
 
+    // track-list and FILE_LOADED commonly arrive in the same drain. Avoid
+    // synchronous reads for empty media and repeated reads for a single file.
+    if (state_.has_media && tracks_changed) {
+        refresh_tracks();
+        changed = true;
+    }
+    if (state_.has_media && chapters_changed) refresh_chapters();
     if (processed == batch_limit) request_wakeup();
     if (changed && on_state_changed) {
         on_state_changed();
@@ -161,10 +174,6 @@ void MpvEngine::clear_media_state() {
 bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
     if (!event) return false;
     const auto property = static_cast<Property>(id);
-    if (property == Property::Tracks) {
-        refresh_tracks();
-        return true;
-    }
     if (!event->data) return false;
 
     if (event->format == MPV_FORMAT_FLAG) {

@@ -57,6 +57,7 @@ NoxPlayer/
 ├── scripts/
 │   ├── setup-libmpv.ps1          # Загрузка проверенных по SHA-256 libmpv + FFmpeg, генерация mpv.lib
 │   ├── setup-vulkan-loader.ps1   # Сборка Vulkan Loader из исходников
+│   ├── measure-startup.ps1       # Замеры отклика окна и начала воспроизведения
 │   ├── test-windows.ps1          # E2E-проверки на PowerShell 7 (плейлист, скраб, миниатюры, HTTP/HTTPS URL)
 │   └── test-installer.ps1        # Проверка чистой установки, удаления и обновления с 1.1.0
 ├── src/
@@ -72,6 +73,8 @@ NoxPlayer/
 │   ├── main_window_url.cpp       # Диалог открытия прямой HTTP/HTTPS-ссылки (IDD_OPEN_URL)
 │   ├── main_window_settings.cpp  # Диалог настроек (IDD_SETTINGS), живое применение лимитов ОЗУ-кэша
 │   ├── mpv_engine.hpp/.cpp       # Сеанс libmpv: load_file, load_stream, обработка событий
+│   ├── startup_clock.hpp         # Единая точка отсчёта времени с входа в wWinMain
+│   ├── mpv_startup.cpp           # Фоновая загрузка DLL и инициализация libmpv
 │   ├── mpv_commands.cpp          # Команды воспроизведения, перемотка и кэш
 │   ├── mpv_metadata.cpp          # Чтение дорожек, глав и состояния кэша
 │   ├── mpv_log.cpp               # Журнал libmpv

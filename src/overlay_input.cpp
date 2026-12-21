@@ -80,6 +80,13 @@ LRESULT CALLBACK OverlayWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 
 LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+        case WM_PAINT: {
+            PAINTSTRUCT paint{};
+            BeginPaint(hwnd_, &paint);
+            EndPaint(hwnd_, &paint);
+            if (window_shown_ && !IsIconic(owner_hwnd_)) render();
+            return 0;
+        }
         case WM_TIMER: {
             if (wp == kTimerPopupAnim) {
                 step_popup_animation();

@@ -10,3 +10,14 @@ inline int64_t startup_ms() {
     static const auto start = steady_clock::now();
     return duration_cast<milliseconds>(steady_clock::now() - start).count();
 }
+
+struct StartupTimings {
+    int64_t entry = 0;
+    int64_t settings = 0;
+    int64_t registration = 0;
+    int64_t owner = 0;
+    int64_t frame = 0;
+    int64_t overlay = 0;
+    int64_t window = 0;
+    int64_t hud = -1;
+};
