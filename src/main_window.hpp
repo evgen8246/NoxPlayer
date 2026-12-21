@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "app_config.hpp"
@@ -54,6 +55,24 @@ private:
     LRESULT handle_message(UINT msg, WPARAM wp, LPARAM lp);
 
     void apply_playback_settings();
+    bool handle_key_down(WPARAM key, LPARAM flags);
+    void open_pending_streams();
+    void shutdown();
+    void prepare_media(std::wstring_view path);
+    void update_media_title(const std::wstring& title);
+
+    template<class ShowDialog>
+    auto run_modal(ShowDialog show) {
+        const bool previous = modal_dialog_open_;
+        modal_dialog_open_ = true;
+        KillTimer(hwnd_, kTimerHideHud);
+        ensure_cursor_visible();
+        const auto result = show();
+        modal_dialog_open_ = previous;
+        if (hwnd_ && !previous) show_hud_temporarily();
+        return result;
+    }
+
     void wire_callbacks();
     void sync_overlay_state();
     void load_current_playlist_item();

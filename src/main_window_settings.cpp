@@ -106,16 +106,10 @@ void MainWindow::open_settings_dialog() {
     state.config.volume = mpv_.state().volume;
     state.config.speed = clamp_playback_speed(mpv_.state().speed);
 
-    modal_dialog_open_ = true;
-    KillTimer(hwnd_, kTimerHideHud);
-    ensure_cursor_visible();
-
-    const HINSTANCE instance = GetModuleHandleW(nullptr);
-    const auto result = DialogBoxParamW(instance, MAKEINTRESOURCEW(IDD_SETTINGS), hwnd_,
-        settings_dialog_proc, reinterpret_cast<LPARAM>(&state));
-
-    modal_dialog_open_ = false;
-    show_hud_temporarily();
+    const auto result = run_modal([&] {
+        return DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_SETTINGS), hwnd_,
+            settings_dialog_proc, reinterpret_cast<LPARAM>(&state));
+    });
     if (result == -1) {
         overlay_.show_osd(L"Не удалось открыть окно настроек");
         return;

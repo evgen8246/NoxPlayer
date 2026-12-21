@@ -120,6 +120,7 @@ void SmtcController::shutdown() {
     smtc2_.Reset();
     smtc_.Reset();
     initialized_ = false;
+    last_transport_.reset();
     last_title_.clear();
     last_timeline_push_sec_ = -1.0;
     last_timeline_duration_ = 0.0;
@@ -128,14 +129,20 @@ void SmtcController::shutdown() {
 void SmtcController::update_playback(bool has_media, bool paused, bool can_prev, bool can_next) {
     if (!initialized_ || !smtc_) return;
 
-    smtc_->put_IsPreviousEnabled(can_prev ? TRUE : FALSE);
-    smtc_->put_IsNextEnabled(can_next ? TRUE : FALSE);
-
     WMedia::MediaPlaybackStatus status = WMedia::MediaPlaybackStatus_Stopped;
     if (has_media) {
         status = paused ? WMedia::MediaPlaybackStatus_Paused : WMedia::MediaPlaybackStatus_Playing;
     }
-    smtc_->put_PlaybackStatus(status);
+    const TransportState next{status, can_prev, can_next};
+    if (last_transport_ == next) return;
+    const auto prev_result = smtc_->put_IsPreviousEnabled(can_prev ? TRUE : FALSE);
+    const auto next_result = smtc_->put_IsNextEnabled(can_next ? TRUE : FALSE);
+    const auto status_result = smtc_->put_PlaybackStatus(status);
+    if (SUCCEEDED(prev_result) && SUCCEEDED(next_result) && SUCCEEDED(status_result)) {
+        last_transport_ = next;
+    } else {
+        last_transport_.reset();
+    }
 }
 
 void SmtcController::update_metadata(const std::wstring& title) {

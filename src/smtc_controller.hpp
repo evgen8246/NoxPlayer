@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <string>
+#include <optional>
 
 enum class SmtcAction : uint8_t {
     Play = 1,
@@ -40,6 +41,13 @@ private:
     bool has_btn_token_ = false;
     bool has_seek_token_ = false;
 
+    struct TransportState {
+        ABI::Windows::Media::MediaPlaybackStatus status;
+        bool can_prev;
+        bool can_next;
+        bool operator==(const TransportState&) const = default;
+    };
+    std::optional<TransportState> last_transport_;
     std::wstring last_title_;
     double last_timeline_push_sec_ = -1.0;
     double last_timeline_duration_ = 0.0;
