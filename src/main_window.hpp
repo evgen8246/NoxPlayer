@@ -11,6 +11,7 @@
 #include "media_import.hpp"
 #include "overlay_window.hpp"
 #include "playlist_model.hpp"
+#include "playback_events.hpp"
 #include "smtc_controller.hpp"
 #include "scrub_throttle.hpp"
 #include "taskbar_progress.hpp"
@@ -88,8 +89,7 @@ private:
 
     bool initialized_ = false;
     bool modal_dialog_open_ = false;
-    bool last_paused_for_cache_ = false;
-    int64_t last_cache_percent_ = -1;
+    BufferingNotice buffering_notice_;
 
     bool fullscreen_ = false;
     bool fs_restore_maximized_ = false;

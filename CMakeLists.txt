@@ -35,6 +35,7 @@ if (BUILD_TESTING)
     nox_test(scrub scrub_throttle)
     nox_test(http-media-url http_media_url)
     nox_test(settings settings)
+    nox_test(playback playback)
 endif()
 
 option(BUILD_PLAYER "Build the native Windows player" ${WIN32})
@@ -69,6 +70,9 @@ add_executable(NoxPlayer WIN32
     src/playback_state.hpp
     src/mpv_engine.hpp
     src/mpv_engine.cpp
+    src/mpv_commands.cpp
+    src/mpv_metadata.cpp
+    src/mpv_log.cpp
     src/overlay_window.hpp
     src/overlay_window.cpp
     src/overlay_graphics.cpp

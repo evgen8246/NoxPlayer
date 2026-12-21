@@ -17,6 +17,7 @@ struct MediaOpenRequest;
 struct PlaylistItem;
 
 #include "playback_state.hpp"
+#include "playback_events.hpp"
 
 class MpvEngine {
 public:
@@ -75,8 +76,7 @@ private:
     PlaybackState state_{};
     bool remote_media_ = false;
     bool log_disk_cache_pending_ = false;
-    bool eof_notified_ = false;
-    bool eof_pending_callback_ = false;
+    EndOfFile eof_;
 
     std::ofstream log_stream_;
 };

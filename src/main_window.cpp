@@ -233,16 +233,9 @@ void MainWindow::sync_overlay_state() {
     }
     smtc_.update_timeline(s.time_pos, s.duration);
 
-    const int64_t cache_pct = std::clamp<int64_t>(s.cache_buffering_state, 0, 100);
-    if (s.paused_for_cache) {
-        if (!last_paused_for_cache_ || cache_pct != last_cache_percent_) {
-            overlay_.show_osd(std::format(L"Буферизация… {}%", cache_pct));
-            last_cache_percent_ = cache_pct;
-        }
-    } else if (last_paused_for_cache_) {
-        last_cache_percent_ = -1;
+    if (const auto percent = buffering_notice_.update(s.paused_for_cache, s.cache_buffering_state)) {
+        overlay_.show_osd(std::format(L"Буферизация… {}%", *percent));
     }
-    last_paused_for_cache_ = s.paused_for_cache;
 }
 
 void MainWindow::ensure_cursor_visible() {
