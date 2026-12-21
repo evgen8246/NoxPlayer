@@ -4,6 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 $Installer = (Resolve-Path $Installer).Path
 $work = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 $dest = Join-Path $work 'NoxPlayer installation'
@@ -19,15 +20,15 @@ function Install-Package([string]$package) {
 
 try {
     if ($Upgrade) {
-        $baseline = Join-Path $work 'NoxPlayer_Setup_1.0.0.exe'
-        Invoke-WebRequest -Uri 'https://github.com/evgen8246/NoxPlayer/releases/download/v1.0.0/NoxPlayer_Setup_1.0.0.exe' -OutFile $baseline
+        $baseline = Join-Path $work 'NoxPlayer_Setup_1.1.0.exe'
+        Invoke-WebRequest -Uri 'https://github.com/evgen8246/NoxPlayer/releases/download/v1.1.0/NoxPlayer_Setup_1.1.0.exe' -OutFile $baseline
         if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ne
-            '022878738c836b0cdb19a5955facf1a8cca8d8958cdc9da2e575e1e7524e5d8f') {
-            throw 'Unexpected checksum for the NoxPlayer 1.0.0 installer.'
+            '6e3acd18772b5ed12f4b171b314f2c74117c75dd2238bb64af78ad15549521bd') {
+            throw 'Unexpected checksum for the NoxPlayer 1.1.0 installer.'
         }
         Install-Package $baseline
-        if ((Get-Item -LiteralPath $player).VersionInfo.ProductVersion -ne '1.0.0.0') {
-            throw 'The baseline installation is not version 1.0.0.'
+        if ((Get-Item -LiteralPath $player).VersionInfo.ProductVersion -ne '1.1.0.0') {
+            throw 'The baseline installation is not version 1.1.0.'
         }
     }
 
@@ -45,7 +46,7 @@ try {
         throw 'Expected a single uninstaller in the installation directory.'
     }
 
-    & (Join-Path $PSScriptRoot 'test-windows.ps1') -Player $player
+    & (Join-Path $PSScriptRoot 'test-windows.ps1') -Player $player -UrlTest
 }
 finally {
     if (Test-Path -LiteralPath $uninstaller) {

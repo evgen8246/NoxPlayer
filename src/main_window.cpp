@@ -77,6 +77,11 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
 
 void MainWindow::wire_callbacks() {
     mpv_.on_state_changed = [this]() { sync_overlay_state(); };
+    mpv_.on_playback_error = [this](bool network) {
+        overlay_.show_osd(network
+            ? L"Не удалось открыть видео. Проверьте ссылку и подключение."
+            : L"Не удалось открыть видео.");
+    };
 
     overlay_.on_open_url = [this]() { open_url_dialog(); };
     overlay_.on_toggle_play = [this]() { mpv_.toggle_pause(); };

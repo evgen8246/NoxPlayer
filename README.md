@@ -34,7 +34,7 @@ g++ -std=c++20 -pthread -Isrc tests/playlist.cpp src/media_inputs.cpp src/media_
 
 ## Справочник разработчика
 
-В репозитории NoxPlayer сохранены исходники MiniPlayer v3 с обновлением плейлиста v4. Номер этапа разработки и версия установщика различаются. В [installer.iss](installer.iss) указана версия 1.1.0. Программа и установщик используют имя NoxPlayer. Каталог настроек MiniPlayer сохранён для совместимости с предыдущей версией.
+В репозитории NoxPlayer сохранены исходники MiniPlayer v3 с обновлением плейлиста v4. Номер этапа разработки и версия установщика различаются. В [installer.iss](installer.iss) указана версия 1.2.0. Программа и установщик используют имя NoxPlayer. Каталог настроек MiniPlayer сохранён для совместимости с предыдущей версией.
 
 ### Как устроен проект
 
@@ -72,7 +72,7 @@ g++ -std=c++20 -pthread -Isrc tests/playlist.cpp src/media_inputs.cpp src/media_
 2. Проверьте наличие файлов из [инструкции SDK](third_party/mpv/README.txt). Сторонние бинарные файлы в Git не входят. Для превью добавьте ffmpeg.exe.
 3. Запустите [build_release.bat](build_release.bat) из корня проекта. Скрипт пересоздаёт каталог dist, поэтому храните там только результаты сборки.
 4. Убедитесь, что рядом с dist/NoxPlayer.exe лежат libmpv-2.dll и mpv.conf. Скрипт может завершиться с предупреждением об отсутствующей DLL. Без неё приложение не запустится.
-5. Для упаковки скомпилируйте installer.iss в Inno Setup. Ожидаемый результат — out_installer/NoxPlayer_Setup_1.1.0.exe.
+5. Для упаковки скомпилируйте installer.iss в Inno Setup. Ожидаемый результат — out_installer/NoxPlayer_Setup_1.2.0.exe.
 
 ### Настройки и диагностика
 

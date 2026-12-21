@@ -49,6 +49,7 @@ public:
     const PlaybackState& state() const { return state_; }
 
     std::function<void()> on_state_changed;
+    std::function<void(bool network)> on_playback_error;
 
 private:
     static void wakeup_trampoline(void* ctx);

@@ -256,6 +256,7 @@ public static class NoxSmokeWindow {
         }
 
         Copy-Item $first (Join-Path $work 'stream')
+        Copy-Item $first (Join-Path $work 'memory-stream')
         $serverOut = Join-Path $work 'http-out.log'
         $serverErr = Join-Path $work 'http-err.log'
         $httpServer = Start-Process -FilePath python -ArgumentList "-u -m http.server 0 --bind 127.0.0.1 --directory `"$work`"" `
@@ -275,15 +276,18 @@ public static class NoxSmokeWindow {
         $process = Start-EmptyPlayer
         $owner = $process.MainWindowHandle
         $overlay = [NoxSmokeWindow]::FindOverlay($owner)
-        if (![NoxSmokeWindow]::ClickUrlButton($overlay)) { throw 'Could not click the URL button.' }
-        $dialog = [IntPtr]::Zero
-        for ($i = 0; $i -lt 100; $i++) {
-            $dialog = [NoxSmokeWindow]::FindUrlDialog($owner)
-            if ($dialog -ne [IntPtr]::Zero) { break }
-            Start-Sleep -Milliseconds 100
+        function Open-UrlTestDialog {
+            if (![NoxSmokeWindow]::ClickUrlButton($overlay)) { throw 'Could not click the URL button.' }
+            for ($i = 0; $i -lt 100; $i++) {
+                $window = [NoxSmokeWindow]::FindUrlDialog($owner)
+                if ($window -ne [IntPtr]::Zero) { return $window }
+                if ($process.HasExited) { throw 'Player exited while opening the URL dialog.' }
+                Start-Sleep -Milliseconds 100
+            }
+            throw 'Clicking URL did not open the input dialog.'
         }
-        if ($dialog -eq [IntPtr]::Zero) { throw 'Clicking URL did not open the input dialog.' }
 
+        $dialog = Open-UrlTestDialog
         if (![NoxSmokeWindow]::EnterUrl($dialog, 'file:///local.mkv', $false)) {
             throw 'Could not submit an unsupported URL for validation.'
         }
@@ -292,6 +296,21 @@ public static class NoxSmokeWindow {
             throw 'The input dialog accepted an unsupported URL.'
         }
 
+        if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/missing.mkv", $false)) {
+            throw 'Could not submit a missing HTTP video.'
+        }
+        $failedAsExpected = $false
+        for ($i = 0; $i -lt 100; $i++) {
+            if ($process.HasExited) { throw 'Player closed after an HTTP failure.' }
+            if (Select-String -LiteralPath $log -Pattern '[error] Playback failed:' -SimpleMatch -Quiet) {
+                $failedAsExpected = $true
+                break
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        if (!$failedAsExpected) { throw 'The missing HTTP video was not reported as a playback failure.' }
+
+        $dialog = Open-UrlTestDialog
         $restartCount = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
         if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/stream?example=1", $true)) {
             throw 'Could not submit the HTTP URL in the dialog.'
@@ -305,11 +324,18 @@ public static class NoxSmokeWindow {
             !(Get-ChildItem -LiteralPath $cacheDir -Filter 'mpv-cache-*.dat' -File -Force)) {
             throw 'HTTP playback did not write the requested temporary disk cache.'
         }
-        Close-UrlPlayer
-        if (Get-ChildItem -LiteralPath $cacheDir -File) {
-            throw 'Temporary stream cache files remained after exit.'
+        # Verify that switching to memory removes the previous stream's cache.
+        $restartCount = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
+        $dialog = Open-UrlTestDialog
+        if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/memory-stream", $false)) {
+            throw 'Could not submit the HTTP URL with disk cache disabled.'
         }
-        Write-Host 'Verified URL button, Enter, HTTP playback, and temporary disk cache cleanup.'
+        Wait-ForPlayback 'memory-stream' ($restartCount + 1)
+        if (Get-ChildItem -LiteralPath $cacheDir -File -Force) {
+            throw 'Switching streams did not remove the previous stream disk cache.'
+        }
+        Close-UrlPlayer
+        Write-Host 'Verified URL dialog, HTTP failure recovery, playback, and switching from disk to memory cache.'
     }
 }
 finally {

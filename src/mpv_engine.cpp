@@ -221,6 +221,7 @@ void MpvEngine::process_events() {
                 const auto* end = static_cast<const mpv_event_end_file*>(ev->data);
                 if (end && end->reason == MPV_END_FILE_REASON_ERROR) {
                     log_stream_ << "[error] Playback failed: " << mpv_error_string(end->error) << '\n' << std::flush;
+                    if (on_playback_error) on_playback_error(remote_media_);
                 }
                 [[fallthrough]];
             }
@@ -315,6 +316,7 @@ void MpvEngine::load_file(std::wstring_view path, bool disk_cache) {
     const int result = mpv_command_async(mpv_, 0, url ? network : local);
     if (result < 0) {
         log_stream_ << "[error] loadfile: " << mpv_error_string(result) << '\n' << std::flush;
+        if (on_playback_error) on_playback_error(url.has_value());
         return;
     }
     clear_media_state();
