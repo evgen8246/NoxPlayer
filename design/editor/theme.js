@@ -209,7 +209,7 @@ const initialTheme = {
     "field-border": "#66698d",
     "accent": "#b1c0ff",
     "width": 560,
-    "height": 495
+    "height": 529
   },
   "url": {
     "opacity": 22,

@@ -59,7 +59,7 @@ const defaults = {
   drop: {...common, width:1152, height:200, font:18, radius:32, surface:'#ffffff', opacity:8, 'rim-opacity':30},
   hud: {...common, width:960, height:64, 'control-width':258, gap:12, radius:32, pad:100, accent:'#ffffff'},
   playlist: {...common, width:320, height:670, pad:16, radius:24, opacity:56},
-  settings: {...dialog, width:560, height:495},
+  settings: {...dialog, width:560, height:529},
   url: {...dialog, width:490, height:203}
 };
 const nodes = {
@@ -96,6 +96,7 @@ function normalize(key, value, fallback) {
 }
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey)) ?? initialTheme;
+  if (saved.settings?.height === 495) saved.settings.height = defaults.settings.height;
   if (saved.url?.width === 543 && saved.url?.height === 257) {
     saved.url.width = defaults.url.width;
     saved.url.height = defaults.url.height;

@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NoxPlayer · Редактор дизайна</title>
-<link rel="stylesheet" href="style.css?v=141k">
-<script defer src="theme.js?v=3"></script>
-<script defer src="app.js?v=141k"></script>
+<link rel="stylesheet" href="style.css?v=150">
+<script defer src="theme.js?v=150"></script>
+<script defer src="app.js?v=150"></script>
 </head>
 <body>
 <header class="top">
-  <div class="brand"><img src="assets/nox.png" alt=""><div><strong>NoxPlayer</strong><small>Конструктор · релиз 1.4.1</small></div></div>
+  <div class="brand"><img src="assets/nox.png" alt=""><div><strong>NoxPlayer</strong><small>Конструктор · релиз 1.5.0</small></div></div>
   <div class="actions"><button id="reset">Сбросить</button><button id="export" class="primary">Скачать тему</button></div>
 </header>
 <main>
@@ -63,19 +63,20 @@
               <label for="ram" style="--x:12;--y:42;--w:130;--h:12">Буфер в ОЗУ (для потоков и HLS):</label><select id="ram" style="--x:148;--y:39;--w:160;--h:14"><option>1 ГБ (максимальный, 10 мин HLS)</option><option>512 МБ</option><option>256 МБ</option><option>64 МБ</option></select>
               <label for="gain" style="--x:12;--y:64;--w:130;--h:12">Громкость (0–150%):</label><input type="number" id="gain" min="0" max="150" value="100" style="--x:148;--y:61;--w:60;--h:14">
               <label for="preset-speed" style="--x:12;--y:86;--w:130;--h:12">Скорость воспроизведения:</label><select id="preset-speed" style="--x:148;--y:83;--w:100;--h:14"><option>0.5×</option><option>0.75×</option><option selected>1×</option><option>1.25×</option><option>1.5×</option><option>2×</option></select>
-              <label class="check" style="--x:12;--y:108;--w:296;--h:12"><input type="checkbox"> Временный кэш на диске для URL (по умолчанию)</label>
-              <label class="check" style="--x:12;--y:126;--w:296;--h:12"><input type="checkbox"> Открывать окно развёрнутым при запуске</label>
-              <label class="check" style="--x:12;--y:144;--w:296;--h:12"><input type="checkbox"> Поверх всех окон (T)</label>
-              <label class="check" style="--x:12;--y:162;--w:296;--h:12"><input type="checkbox" checked> Автопереключение следующей серии в плейлисте</label>
-              <label for="config-dir" style="--x:12;--y:184;--w:72;--h:12">Папка настроек:</label><input id="config-dir" readonly value="%APPDATA%&#92;MiniPlayer" style="--x:84;--y:182;--w:224;--h:14">
-              <button data-close style="--x:12;--y:214;--w:92;--h:16">Открыть mpv.log</button><button class="native-primary" data-close style="--x:194;--y:214;--w:56;--h:16">Сохранить</button><button data-close style="--x:254;--y:214;--w:56;--h:16">Отмена</button>
-              <span style="--x:12;--y:242;--w:180;--h:12">project by evgen8246</span><span class="align-right" style="--x:194;--y:242;--w:114;--h:12">NoxPlayer 1.4.1</span>
+              <label class="check" style="--x:12;--y:108;--w:296;--h:12"><input type="checkbox" role="switch"> Временный кэш на диске для URL (по умолчанию)</label>
+              <label class="check" style="--x:12;--y:126;--w:296;--h:12"><input type="checkbox" role="switch"> Открывать окно развёрнутым при запуске</label>
+              <label class="check" style="--x:12;--y:144;--w:296;--h:12"><input type="checkbox" role="switch"> Поверх всех окон (T)</label>
+              <label class="check" style="--x:12;--y:162;--w:296;--h:12"><input type="checkbox" role="switch" checked> Автопереключение следующей серии в плейлисте</label>
+              <label class="check" style="--x:12;--y:180;--w:296;--h:12"><input type="checkbox" role="switch"> Окно в окне (I)</label>
+              <label for="config-dir" style="--x:12;--y:202;--w:72;--h:12">Папка настроек:</label><input id="config-dir" readonly value="%APPDATA%&#92;MiniPlayer" style="--x:84;--y:200;--w:224;--h:14">
+              <button data-close style="--x:12;--y:232;--w:92;--h:16">Открыть mpv.log</button><button class="native-primary" data-close style="--x:194;--y:232;--w:56;--h:16">Сохранить</button><button data-close style="--x:254;--y:232;--w:56;--h:16">Отмена</button>
+              <span style="--x:12;--y:260;--w:180;--h:12">project by evgen8246</span><span class="align-right" style="--x:194;--y:260;--w:114;--h:12">NoxPlayer 1.5.0</span>
             </section>
             <section class="modal glass" id="url" role="dialog" aria-label="Открыть URL" hidden>
               <h2 style="--x:10;--y:8;--w:220;--h:12">Открыть URL</h2><button class="dialog-close" data-close style="--x:246;--y:5;--w:22;--h:16" aria-label="Закрыть"></button>
               <form id="url-form">
                 <label for="media-url" style="--x:10;--y:24;--w:260;--h:10">Ссылка на видео или поток (HTTP/HTTPS):</label><input id="media-url" type="url" required style="--x:10;--y:36;--w:260;--h:15">
-                <label class="check" style="--x:10;--y:55;--w:260;--h:12"><input type="checkbox"> Временный кэш на диске (может занять много места)</label>
+                <label class="check" style="--x:10;--y:55;--w:260;--h:12"><input type="checkbox" role="switch"> Временный кэш на диске (может занять много места)</label>
                 <output id="media-error" style="--x:10;--y:69;--w:260;--h:14"></output>
                 <button class="native-primary" type="submit" style="--x:156;--y:86;--w:55;--h:15">Открыть</button><button type="button" data-close style="--x:215;--y:86;--w:55;--h:15">Отмена</button>
               </form>

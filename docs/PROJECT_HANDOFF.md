@@ -1,6 +1,6 @@
 # NoxPlayer — описание проекта, история стадий и handoff для разработки
 
-> **Актуальная версия:** `1.4.1` ([релиз v1.4.1](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.4.1))<br>
+> **Актуальная версия:** `1.5.0` ([релиз v1.5.0](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.5.0))<br>
 > **Репозиторий:** https://github.com/evgen8246/NoxPlayer  
 > **Назначение документа:** полная техническая точка входа для любого разработчика или AI-агента, продолжающего работу над NoxPlayer без контекста прошлых сессий.
 
@@ -34,12 +34,12 @@
 
 ```text
 NoxPlayer/
-├── CMakeLists.txt                # Проект CMake (v1.4.1), переносимые тесты + NoxPlayer WIN32
+├── CMakeLists.txt                # Проект CMake (v1.5.0), переносимые тесты + NoxPlayer WIN32
 ├── build_release.bat             # Сборка Release x64 и упаковка dist/
 ├── installer.iss                 # Inno Setup 6 установщик (out_installer/)
 ├── mpv.conf                      # Базовый конфиг libmpv + HLS/RAM-буфер + reconnect
 ├── README.md                     # Пользовательское руководство
-├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.4.1)
+├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.5.0)
 ├── HANDOFF_FULL.md               # Исторический handoff MiniPlayer v3
 ├── .github/workflows/windows.yml # CI: windows-2022, windows-2025, publish по тегу vX.Y.Z
 ├── browser_extension/            # Расширение Chrome/Edge (Manifest V3)
@@ -52,7 +52,7 @@ NoxPlayer/
 │   ├── refactoring.md            # Разбор рефакторинга после 1.0.0
 │   └── PROJECT_HANDOFF.md        # Этот документ
 ├── resources/
-│   ├── app.ico, app.manifest     # Иконка (16–256 px), PerMonitorV2, longPathAware, version 1.4.1.0
+│   ├── app.ico, app.manifest     # Иконка (16–256 px), PerMonitorV2, longPathAware, version 1.5.0.0
 │   ├── NoxPlayer.rc, resource.h  # VS_VERSION_INFO, IDD_OPEN_URL, IDD_SETTINGS
 ├── scripts/
 │   ├── setup-libmpv.ps1          # Загрузка проверенных по SHA-256 libmpv + FFmpeg, генерация mpv.lib
@@ -122,6 +122,7 @@ NoxPlayer/
 | **Запуск и отзывчивость интерфейса** | `1.3.1` | Загрузка libmpv и создание устройства D3D11 в фоновых потоках, отложенная подготовка миниатюр и системных медиакнопок, отрисовка видимых строк плейлиста. Добавлены метки `[startup]` в журнал и измерения времени запуска в Windows CI. |
 | **Стартовая страница и диалоги** | `1.4.0` | Возобновление недавних локальных видео, общий стиль настроек и окна URL, сохранение истории между экземплярами. |
 | **Фирменное оформление** | `1.4.1` | Новый логотип приложения, установщика и расширения. Автор и версия сборки в настройках. |
+| **Компактное окно и ассоциации** | `1.5.0` | «Окно в окне», панель URL возле кнопки, переключатели в диалогах и регистрация видеофайлов в установщике. |
 
 ---
 
