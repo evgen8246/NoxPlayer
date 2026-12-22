@@ -111,6 +111,18 @@ public static class NoxSmokeWindow {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SendMessage(IntPtr hwnd, uint message, UIntPtr wParam, string text);
 
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hwnd);
+
+    public static bool ClickHome(IntPtr overlay, int designX, int designY) {
+        if (!IsWindowVisible(overlay) || !GetClientRect(overlay, out Rect rect)) return false;
+        double scale = Math.Min(rect.Right / 1280.0, rect.Bottom / 720.0);
+        if (scale <= 0) return false;
+        int x = (int)Math.Round(rect.Right / 2.0 + (designX - 640) * scale);
+        int y = (int)Math.Round(rect.Bottom / 2.0 + (designY - 360) * scale);
+        return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | x));
+    }
+
     public static bool ClickUrlButton(IntPtr overlay) {
         if (overlay == IntPtr.Zero || !GetClientRect(overlay, out Rect rect)) return false;
         double scale = GetDpiForWindow(overlay) / 96.0;
@@ -118,6 +130,22 @@ public static class NoxSmokeWindow {
         int x = rect.Right - (int)Math.Round(151 * scale);
         int y = (int)Math.Round(14 * scale);
         return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | (x & 0xFFFF)));
+    }
+
+    public static bool WindowContains(IntPtr owner, IntPtr child) {
+        return GetWindowRect(owner, out Rect outer) && GetWindowRect(child, out Rect inner) &&
+            outer.Left <= inner.Left && outer.Top <= inner.Top &&
+            outer.Right >= inner.Right && outer.Bottom >= inner.Bottom;
+    }
+
+    public static int CountPlayerDialogs(IntPtr owner) {
+        int count = 0;
+        EnumThreadWindows(GetWindowThreadProcessId(owner, out _), (hwnd, _) => {
+            if (GetWindow(hwnd, 4) == owner && IsWindowVisible(hwnd) &&
+                (GetDlgItem(hwnd, 1002) != IntPtr.Zero || GetDlgItem(hwnd, 1101) != IntPtr.Zero)) count++;
+            return true;
+        }, IntPtr.Zero);
+        return count;
     }
 
     public static IntPtr FindUrlDialog(IntPtr owner) {
@@ -173,7 +201,8 @@ public static class NoxSmokeWindow {
         throw "Playback timed out waiting for $title. Window handle $($process.MainWindowHandle). Title '$($process.MainWindowTitle)'. Log present: $(Test-Path $log)."
     }
 
-    $process = Start-Process -FilePath $Player -ArgumentList ('"' + $folder.FullName + '"') -PassThru
+    # Exercise relative paths through folder import and reopening from the home screen.
+    $process = Start-Process -FilePath $Player -WorkingDirectory $work -ArgumentList ('"' + $folder.Name + '"') -PassThru
     Wait-ForPlayback '2.mkv' 1
     # WM_KEYDOWN and VK_NEXT exercise the player's Page Down handler.
     if (![NoxSmokeWindow]::PostMessage($process.MainWindowHandle, 0x0100, [UIntPtr]0x22, [IntPtr]0)) {
@@ -218,8 +247,29 @@ public static class NoxSmokeWindow {
 
     $writtenAt = (Get-Item -LiteralPath $entry[0].Path).LastWriteTimeUtc
     $restartCount = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
-    $reopenedFile = Join-Path $folder.FullName '10.mkv'
-    $process = Start-Process -FilePath $Player -ArgumentList ('"' + $reopenedFile + '"') -PassThru
+    function Start-EmptyPlayer {
+        $instance = Start-Process -FilePath $Player -PassThru
+        for ($i = 0; $i -lt 100; $i++) {
+            $instance.Refresh()
+            if ($instance.HasExited) { throw 'Player exited during startup.' }
+            if ($instance.MainWindowHandle -ne [IntPtr]::Zero) { return $instance }
+            Start-Sleep -Milliseconds 100
+        }
+        $instance.Kill()
+        throw 'Player did not show a window.'
+    }
+
+    function Click-Home([int]$X, [int]$Y) {
+        for ($attempt = 0; $attempt -lt 100; $attempt++) {
+            $window = [NoxSmokeWindow]::FindOverlay($process.MainWindowHandle)
+            if ([NoxSmokeWindow]::ClickHome($window, $X, $Y)) { return }
+            Start-Sleep -Milliseconds 100
+        }
+        throw 'Home screen did not become visible.'
+    }
+
+    $process = Start-EmptyPlayer
+    Click-Home 199 268
     Wait-ForPlayback '10.mkv' ($restartCount + 1)
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
         throw 'Player did not close cleanly after reopening the file.'
@@ -240,18 +290,6 @@ public static class NoxSmokeWindow {
         throw 'Player settings were not saved or a temporary settings file remains.'
     }
     if ($UrlTest) {
-        function Start-EmptyPlayer {
-            $instance = Start-Process -FilePath $Player -PassThru
-            for ($i = 0; $i -lt 100; $i++) {
-                $instance.Refresh()
-                if ($instance.HasExited) { throw 'Player exited during URL test startup.' }
-                if ($instance.MainWindowHandle -ne [IntPtr]::Zero) { return $instance }
-                Start-Sleep -Milliseconds 100
-            }
-            $instance.Kill()
-            throw 'Player did not show a window for the URL test.'
-        }
-
         function Close-UrlPlayer {
             if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
                 throw 'Player did not close cleanly after the URL test.'
@@ -279,8 +317,9 @@ public static class NoxSmokeWindow {
         $process = Start-EmptyPlayer
         $owner = $process.MainWindowHandle
         $overlay = [NoxSmokeWindow]::FindOverlay($owner)
-        function Open-UrlTestDialog {
-            if (![NoxSmokeWindow]::ClickUrlButton($overlay)) { throw 'Could not click the URL button.' }
+        function Open-UrlTestDialog([switch]$HomeScreen) {
+            if ($HomeScreen) { Click-Home 964 110 }
+            elseif (![NoxSmokeWindow]::ClickUrlButton($overlay)) { throw 'Could not click the URL button.' }
             for ($i = 0; $i -lt 100; $i++) {
                 $window = [NoxSmokeWindow]::FindUrlDialog($owner)
                 if ($window -ne [IntPtr]::Zero) { return $window }
@@ -290,7 +329,17 @@ public static class NoxSmokeWindow {
             throw 'Clicking URL did not open the input dialog.'
         }
 
-        $dialog = Open-UrlTestDialog
+        if (![NoxSmokeWindow]::MoveAndResize($owner)) { throw 'Could not move the player for the URL test.' }
+        $dialog = Open-UrlTestDialog -HomeScreen
+        if (![NoxSmokeWindow]::WindowContains($owner, $dialog)) {
+            throw 'The URL dialog opened outside the player window.'
+        }
+        Click-Home 964 110
+        Start-Sleep -Milliseconds 250
+        if ([NoxSmokeWindow]::CountPlayerDialogs($owner) -ne 1 -or
+            [NoxSmokeWindow]::FindUrlDialog($owner) -ne $dialog) {
+            throw 'Opening the URL dialog again created a second modal window.'
+        }
         if (![NoxSmokeWindow]::EnterUrl($dialog, 'file:///local.mkv', $false)) {
             throw 'Could not submit an unsupported URL for validation.'
         }

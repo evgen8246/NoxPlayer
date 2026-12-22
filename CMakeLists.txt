@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NoxPlayer VERSION 1.3.1 LANGUAGES CXX)
+project(NoxPlayer VERSION 1.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -56,6 +56,10 @@ target_link_libraries(nox_thumbnails PUBLIC nox_core PRIVATE windowscodecs ole32
 if (BUILD_TESTING)
     add_executable(thumbnails-test tests/thumbnails.cpp)
     target_link_libraries(thumbnails-test PRIVATE nox_thumbnails)
+
+    add_executable(recent-test tests/recent.cpp src/recent.cpp src/app_config.cpp src/win_util.cpp)
+    target_link_libraries(recent-test PRIVATE nox_core shell32 ole32 uuid)
+    add_test(NAME recent COMMAND recent-test)
 endif()
 
 add_executable(NoxPlayer WIN32
@@ -64,6 +68,7 @@ add_executable(NoxPlayer WIN32
     src/app_config.cpp
     src/win_util.hpp
     src/win_util.cpp
+    src/window_appearance.cpp
     src/taskbar_progress.hpp
     src/taskbar_progress.cpp
     src/smtc_controller.hpp
@@ -79,6 +84,8 @@ add_executable(NoxPlayer WIN32
     src/overlay_window.cpp
     src/overlay_graphics.cpp
     src/overlay_draw.cpp
+    src/overlay_home.cpp
+    src/recent.cpp
     src/overlay_menus.cpp
     src/overlay_input.cpp
     src/main_window.hpp
@@ -121,6 +128,8 @@ target_link_libraries(NoxPlayer PRIVATE
     dwrite
     dcomp
     dwmapi
+    uxtheme
+    comctl32
     nox_thumbnails
     nox_core
     runtimeobject

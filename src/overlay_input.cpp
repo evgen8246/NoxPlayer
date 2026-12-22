@@ -113,7 +113,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             if (on_user_activity) on_user_activity();
 
             const bool was_progress_hovered = progress_hovered_;
-            const bool next_hovered = over_scrubber(x, y);
+            const bool next_hovered = !home && over_scrubber(x, y);
             progress_hovered_ = next_hovered;
 
             if (scrubbing_) {
@@ -247,6 +247,20 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             if (pt_in_rect(win_btn_rects_[0], x, y)) { if (on_minimize) on_minimize(); return 0; }
             if (pt_in_rect(win_btn_rects_[1], x, y)) { if (on_maximize_restore) on_maximize_restore(); return 0; }
             if (pt_in_rect(win_btn_rects_[2], x, y)) { if (on_close) on_close(); return 0; }
+            if (home) {
+                if (pt_in_rect(home_url_, x, y)) on_open_url();
+                else if (pt_in_rect(home_file_, x, y) || pt_in_rect(home_drop_, x, y)) on_open_file();
+                else {
+                    for (size_t i = 0; i < recent.items().size(); ++i) {
+                        if (pt_in_rect(cards_[i], x, y)) {
+                            on_recent(recent.items()[i].path);
+                            return 0;
+                        }
+                    }
+                    SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+                }
+                return 0;
+            }
 
             // 4. Капсулы внизу
             if (pt_in_rect(play_capsule_rect_, x, y)) {
@@ -332,6 +346,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             }
             break;
         }
+        case WM_DROPFILES:
         case WM_KEYDOWN: {
             if (owner_hwnd_) {
                 return SendMessageW(owner_hwnd_, msg, wp, lp);

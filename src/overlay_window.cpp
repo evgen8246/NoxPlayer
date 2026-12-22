@@ -1,4 +1,5 @@
 #include "overlay_window.hpp"
+#include "window_appearance.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -27,7 +28,7 @@ bool OverlayWindow::create(HINSTANCE hInstance, HWND owner_hwnd) {
     RegisterClassExW(&wc);
 
     hwnd_ = CreateWindowExW(
-        WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
+        WS_EX_ACCEPTFILES | WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
         kOverlayClassName,
         L"",
         WS_POPUP,
@@ -105,6 +106,7 @@ void OverlayWindow::sync_bounds_to_owner() {
     const int h = std::max(1, static_cast<int>(br.y - tl.y));
     const bool resized = static_cast<UINT>(w) != pixel_w_ || static_cast<UINT>(h) != pixel_h_;
     SetWindowPos(hwnd_, HWND_TOP, tl.x, tl.y, w, h, SWP_NOACTIVATE);
+    set_window_corners(hwnd_, fullscreen_ || IsZoomed(owner_hwnd_) ? 0 : kPlayerCornerRadiusDip);
     if (!window_shown_) {
         // Keep input hit testing valid even while the GPU driver is loading.
         layout_hud_geometry(w * 96.0f / dpi_, h * 96.0f / dpi_);
@@ -141,6 +143,16 @@ void OverlayWindow::set_hud_visible(bool visible) {
         clear_preview_thumbnail();
     }
     if (window_shown_) render();
+}
+
+void OverlayWindow::set_home(bool visible) {
+    home = visible;
+    if (!home) return;
+    active_popup_ = ActivePopupMenu::None;
+    target_popup_ = ActivePopupMenu::None;
+    popup_anim_progress_ = 0.0f;
+    popup_rows_.clear();
+    hovered_popup_row_ = -1;
 }
 
 void OverlayWindow::set_playlist_open(bool open) {

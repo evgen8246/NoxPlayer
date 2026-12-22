@@ -1,4 +1,5 @@
 #include "main_window.hpp"
+#include "window_appearance.hpp"
 
 #include "http_media_url.hpp"
 #include "../resources/resource.h"
@@ -11,6 +12,7 @@ struct OpenUrlDialog {
 };
 
 INT_PTR CALLBACK url_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
+    if (const auto styled = style_player_dialog(dialog, message, wp, lp)) return styled;
     if (message == WM_INITDIALOG) {
         auto* options = reinterpret_cast<OpenUrlDialog*>(lp);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(options));
@@ -57,8 +59,9 @@ INT_PTR CALLBACK url_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp
 }
 
 void MainWindow::open_url_dialog() {
+    if (modal_dialog_open_) return;
     OpenUrlDialog options{{}, config_.network_disk_cache};
-    const auto result = run_modal([&] {
+    const auto result = run_player_dialog([&] {
         return DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_OPEN_URL), hwnd_,
             url_dialog_proc, reinterpret_cast<LPARAM>(&options));
     });

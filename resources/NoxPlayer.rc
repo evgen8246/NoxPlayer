@@ -6,8 +6,8 @@
 IDI_APP_ICON ICON "app.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,3,1,0
- PRODUCTVERSION 1,3,1,0
+ FILEVERSION 1,4,0,0
+ PRODUCTVERSION 1,4,0,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -24,11 +24,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "NoxPlayer"
             VALUE "FileDescription", "NoxPlayer — минималистичный видеоплеер для Windows"
-            VALUE "FileVersion", "1.3.1.0"
+            VALUE "FileVersion", "1.4.0.0"
             VALUE "InternalName", "NoxPlayer"
             VALUE "OriginalFilename", "NoxPlayer.exe"
             VALUE "ProductName", "NoxPlayer"
-            VALUE "ProductVersion", "1.3.1.0"
+            VALUE "ProductVersion", "1.4.0.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -37,47 +37,53 @@ BEGIN
     END
 END
 
-IDD_OPEN_URL DIALOGEX 0, 0, 310, 109
-STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+IDD_OPEN_URL DIALOGEX 0, 0, 310, 137
+STYLE DS_SETFONT | WS_POPUP
 CAPTION "Открыть URL"
 FONT 9, "Segoe UI"
 BEGIN
-    LTEXT           "Ссылка на видео или поток (HTTP/HTTPS):", -1, 10, 10, 290, 12
-    EDITTEXT        IDC_URL_INPUT, 10, 25, 290, 15, ES_AUTOHSCROLL
+    LTEXT           "Открыть URL", -1, 12, 11, 260, 12
+    PUSHBUTTON      "×", IDC_PLAYER_DIALOG_CLOSE, 276, 7, 22, 17, NOT WS_TABSTOP
+
+    LTEXT           "Ссылка на видео или поток (HTTP/HTTPS):", -1, 10, 38, 290, 12
+    EDITTEXT        IDC_URL_INPUT, 10, 53, 290, 15, ES_AUTOHSCROLL
     CONTROL         "Временный кэш на диске (может занять много места)", IDC_URL_DISK_CACHE,
-                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 10, 47, 290, 12
-    LTEXT           "", IDC_URL_ERROR, 10, 63, 290, 12
-    DEFPUSHBUTTON   "Открыть", IDOK, 186, 84, 55, 15
-    PUSHBUTTON      "Отмена", IDCANCEL, 245, 84, 55, 15
+                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 10, 75, 290, 12
+    LTEXT           "", IDC_URL_ERROR, 10, 91, 290, 12
+    DEFPUSHBUTTON   "Открыть", IDOK, 186, 112, 55, 15
+    PUSHBUTTON      "Отмена", IDCANCEL, 245, 112, 55, 15
 END
 
-IDD_SETTINGS DIALOGEX 0, 0, 320, 214
-STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+IDD_SETTINGS DIALOGEX 0, 0, 320, 242
+STYLE DS_SETFONT | WS_POPUP
 CAPTION "Настройки NoxPlayer"
 FONT 9, "Segoe UI"
 BEGIN
-    LTEXT           "Буфер в ОЗУ (для потоков и HLS):", -1, 12, 14, 130, 12
-    COMBOBOX        IDC_SETTINGS_RAM_CACHE, 148, 11, 160, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Настройки NoxPlayer", -1, 12, 11, 270, 12
+    PUSHBUTTON      "×", IDC_PLAYER_DIALOG_CLOSE, 286, 7, 22, 17, NOT WS_TABSTOP
 
-    LTEXT           "Громкость (0–150%):", -1, 12, 36, 130, 12
-    EDITTEXT        IDC_SETTINGS_VOLUME, 148, 33, 60, 14, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT           "Буфер в ОЗУ (для потоков и HLS):", -1, 12, 42, 130, 12
+    COMBOBOX        IDC_SETTINGS_RAM_CACHE, 148, 39, 160, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
-    LTEXT           "Скорость воспроизведения:", -1, 12, 58, 130, 12
-    COMBOBOX        IDC_SETTINGS_SPEED, 148, 55, 100, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Громкость (0–150%):", -1, 12, 64, 130, 12
+    EDITTEXT        IDC_SETTINGS_VOLUME, 148, 61, 60, 14, ES_NUMBER | ES_AUTOHSCROLL
+
+    LTEXT           "Скорость воспроизведения:", -1, 12, 86, 130, 12
+    COMBOBOX        IDC_SETTINGS_SPEED, 148, 83, 100, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
     CONTROL         "Временный кэш на диске для URL (по умолчанию)", IDC_SETTINGS_DISK_CACHE,
-                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 80, 296, 12
+                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 108, 296, 12
     CONTROL         "Открывать окно развёрнутым при запуске", IDC_SETTINGS_MAXIMIZED,
-                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 98, 296, 12
+                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 126, 296, 12
     CONTROL         "Поверх всех окон (T)", IDC_SETTINGS_ON_TOP,
-                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 116, 296, 12
+                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 144, 296, 12
     CONTROL         "Автопереключение следующей серии в плейлисте", IDC_SETTINGS_AUTO_NEXT,
-                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 134, 296, 12
+                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 162, 296, 12
 
-    LTEXT           "Папка настроек:", -1, 12, 156, 72, 12
-    EDITTEXT        IDC_SETTINGS_CONFIG_DIR, 84, 154, 224, 14, ES_READONLY | ES_AUTOHSCROLL
+    LTEXT           "Папка настроек:", -1, 12, 184, 72, 12
+    EDITTEXT        IDC_SETTINGS_CONFIG_DIR, 84, 182, 224, 14, ES_READONLY | ES_AUTOHSCROLL
 
-    PUSHBUTTON      "Открыть mpv.log", IDC_SETTINGS_OPEN_LOG, 12, 186, 92, 16
-    DEFPUSHBUTTON   "Сохранить", IDOK, 194, 186, 56, 16
-    PUSHBUTTON      "Отмена", IDCANCEL, 254, 186, 56, 16
+    PUSHBUTTON      "Открыть mpv.log", IDC_SETTINGS_OPEN_LOG, 12, 214, 92, 16
+    DEFPUSHBUTTON   "Сохранить", IDOK, 194, 214, 56, 16
+    PUSHBUTTON      "Отмена", IDCANCEL, 254, 214, 56, 16
 END

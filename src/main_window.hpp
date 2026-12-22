@@ -79,6 +79,18 @@ private:
         return result;
     }
 
+    template<class ShowDialog>
+    auto run_player_dialog(ShowDialog show) {
+        return run_modal([&] {
+            const HWND panel = overlay_.hwnd();
+            const bool was_enabled = panel && IsWindowEnabled(panel);
+            if (was_enabled) EnableWindow(panel, FALSE);
+            const auto result = show();
+            if (was_enabled && panel == overlay_.hwnd()) EnableWindow(panel, TRUE);
+            return result;
+        });
+    }
+
     void wire_callbacks();
     void sync_overlay_state();
     void load_current_playlist_item();
@@ -102,6 +114,7 @@ private:
 
     HWND hwnd_ = nullptr;
     AppConfig config_{};
+    std::wstring current_local_;
     MpvEngine mpv_{};
     PlaylistModel playlist_{};
     OverlayWindow overlay_{mpv_.state(), playlist_};

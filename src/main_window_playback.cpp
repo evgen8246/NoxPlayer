@@ -1,9 +1,11 @@
 #include "main_window.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <format>
 #include <utility>
 
+#include "http_media_url.hpp"
 #include "playback_format.hpp"
 
 void MainWindow::apply_playback_settings() {
@@ -18,6 +20,8 @@ void MainWindow::wire_callbacks() {
     };
     mpv_.on_state_changed = [this]() { sync_overlay_state(); };
     mpv_.on_playback_error = [this](bool network) {
+        overlay_.set_home(true);
+        show_hud_temporarily();
         overlay_.show_osd(network
             ? L"Не удалось открыть видео. Проверьте ссылку и подключение."
             : L"Не удалось открыть видео.");
@@ -29,6 +33,8 @@ void MainWindow::wire_callbacks() {
         }
     };
 
+    overlay_.on_recent = [this](const std::wstring& path) { open_files({path}); };
+    overlay_.on_open_file = [this]() { open_file_dialog(false); };
     overlay_.on_open_url = [this]() { open_url_dialog(); };
     overlay_.on_open_settings = [this]() { open_settings_dialog(); };
     overlay_.on_toggle_play = [this]() { mpv_.toggle_pause(); };
@@ -90,7 +96,16 @@ void MainWindow::wire_callbacks() {
 }
 
 void MainWindow::open_files(const std::vector<std::wstring>& paths, bool append) {
-    import_worker_.submit(media::Paths(paths.begin(), paths.end()), append);
+    media::Paths inputs;
+    inputs.reserve(paths.size());
+    for (const auto& path : paths) {
+        auto& input = inputs.emplace_back(path);
+        if (input.empty() || input.is_absolute() || media::parse_http_media_url(path)) continue;
+        std::error_code error;
+        auto absolute = std::filesystem::absolute(input, error);
+        if (!error) input = std::move(absolute);
+    }
+    import_worker_.submit(std::move(inputs), append);
 }
 
 void MainWindow::apply_import(const media::ImportResult& result) {
@@ -120,6 +135,7 @@ void MainWindow::load_current_playlist_item() {
     }
 
     prepare_media(item->path);
+    if (!item->remote) current_local_ = item->path;
     mpv_.load_file(*item, config_.network_disk_cache);
     update_media_title(item->title);
 }
@@ -137,6 +153,13 @@ void MainWindow::open_pending_streams() {
 }
 
 void MainWindow::prepare_media(std::wstring_view path) {
+    if (!current_local_.empty() && mpv_.state().has_media) {
+        overlay_.recent.remember(current_local_, mpv_.state().time_pos, mpv_.state().duration);
+        mpv_.write_watch_later();
+    }
+    current_local_.clear();
+    overlay_.set_home(false);
+    show_hud_temporarily();
     overlay_.cancel_drag();
     overlay_.clear_preview_thumbnail();
     thumb_gen_.set_media(path);

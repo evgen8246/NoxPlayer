@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include "recent.hpp"
 #include "playback_state.hpp"
 #include "playlist_model.hpp"
 #include "playlist_viewport.hpp"
@@ -56,6 +57,8 @@ public:
 
     void update_state(bool fullscreen, bool maximized);
     void set_hud_visible(bool visible);
+    void set_home(bool visible);
+    bool is_home() const { return home; }
     bool is_hud_visible() const { return hud_visible_; }
     bool is_cursor_over_controls() const;
     bool has_open_popup() const { return active_popup_ != ActivePopupMenu::None || playlist_open_; }
@@ -82,6 +85,9 @@ public:
     std::function<void(int64_t id)> on_select_audio;
     std::function<void(int64_t id)> on_select_sub;
     std::function<void()> on_add_sub_file;
+    RecentVideos recent;
+    std::function<void(const std::wstring&)> on_recent;
+    std::function<void()> on_open_file;
     std::function<void()> on_open_url;
     std::function<void()> on_open_settings;
     std::function<void()> on_toggle_mute;
@@ -96,6 +102,7 @@ public:
     std::function<void(POINT screen_pt)> on_context_menu;
 
 private:
+    bool home = true;
     static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     static bool pt_in_rect(const D2D1_RECT_F& r, float x, float y) {
         return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
@@ -118,6 +125,8 @@ private:
     void stop_popup_timer();
 
     void layout_hud_geometry(float dip_w, float dip_h);
+    void draw_home(float width, float height);
+    D2D1_RECT_F home_file_{}, home_url_{}, home_drop_{}, cards_[4]{};
     void draw_top_bar(float dip_w);
     void draw_glass_surface(const D2D1_RECT_F& rect, float radius, bool is_menu, float alpha);
     void draw_play_capsule();
