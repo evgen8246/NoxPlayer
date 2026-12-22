@@ -51,6 +51,7 @@ private:
         kCmdOpenUrl       = 1004,
         kCmdSettings      = 1005,
         kCmdAlwaysOnTop   = 1006,
+        kCmdPictureInPicture = 1007,
         kCmdZoomBase      = 1200, // 1200..1205
         kCmdOpenMpvLog    = 1401,
         kCmdExit          = 1999,
@@ -85,7 +86,14 @@ private:
             const HWND panel = overlay_.hwnd();
             const bool was_enabled = panel && IsWindowEnabled(panel);
             if (was_enabled) EnableWindow(panel, FALSE);
+            RECT compact{};
+            const bool restore_compact = picture_in_picture_ && GetWindowRect(hwnd_, &compact);
             const auto result = show();
+            if (restore_compact && picture_in_picture_) {
+                SetWindowPos(hwnd_, nullptr, compact.left, compact.top,
+                             compact.right - compact.left, compact.bottom - compact.top,
+                             SWP_NOZORDER | SWP_NOACTIVATE);
+            }
             if (was_enabled && panel == overlay_.hwnd()) EnableWindow(panel, TRUE);
             return result;
         });
@@ -101,6 +109,7 @@ private:
     void hide_hud_and_cursor();
     void ensure_cursor_visible();
     void toggle_fullscreen();
+    void set_picture_in_picture(bool enabled, bool show_osd = true);
     void set_always_on_top(bool enabled, bool show_osd = true);
     void toggle_always_on_top();
     void handle_mouse_wheel(WPARAM wp);
@@ -132,6 +141,8 @@ private:
     BufferingNotice buffering_notice_;
 
     bool fullscreen_ = false;
+    bool picture_in_picture_ = false;
+    WINDOWPLACEMENT pip_restore_{sizeof(WINDOWPLACEMENT)};
     bool fs_restore_maximized_ = false;
     WINDOWPLACEMENT prev_placement_{sizeof(WINDOWPLACEMENT)};
     POINT last_mouse_pos_{-1, -1};

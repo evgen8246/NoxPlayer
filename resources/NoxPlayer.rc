@@ -55,7 +55,7 @@ BEGIN
     PUSHBUTTON      "Отмена", IDCANCEL, 215, 86, 55, 15
 END
 
-IDD_SETTINGS DIALOGEX 0, 0, 320, 264
+IDD_SETTINGS DIALOGEX 0, 0, 320, 282
 STYLE DS_SETFONT | WS_POPUP
 CAPTION "Настройки NoxPlayer"
 FONT 9, "Segoe UI"
@@ -81,13 +81,16 @@ BEGIN
     CONTROL         "Автопереключение следующей серии в плейлисте", IDC_SETTINGS_AUTO_NEXT,
                     "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 162, 296, 12
 
-    LTEXT           "Папка настроек:", -1, 12, 184, 72, 12
-    EDITTEXT        IDC_SETTINGS_CONFIG_DIR, 84, 182, 224, 14, ES_READONLY | ES_AUTOHSCROLL
+    CONTROL         "Окно в окне (I)", IDC_SETTINGS_PIP,
+                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 180, 296, 12
 
-    PUSHBUTTON      "Открыть mpv.log", IDC_SETTINGS_OPEN_LOG, 12, 214, 92, 16
-    DEFPUSHBUTTON   "Сохранить", IDOK, 194, 214, 56, 16
-    PUSHBUTTON      "Отмена", IDCANCEL, 254, 214, 56, 16
+    LTEXT           "Папка настроек:", -1, 12, 202, 72, 12
+    EDITTEXT        IDC_SETTINGS_CONFIG_DIR, 84, 200, 224, 14, ES_READONLY | ES_AUTOHSCROLL
 
-    LTEXT           "project by evgen8246", -1, 12, 242, 180, 12
-    RTEXT           "", IDC_SETTINGS_VERSION, 194, 242, 114, 12
+    PUSHBUTTON      "Открыть mpv.log", IDC_SETTINGS_OPEN_LOG, 12, 232, 92, 16
+    DEFPUSHBUTTON   "Сохранить", IDOK, 194, 232, 56, 16
+    PUSHBUTTON      "Отмена", IDCANCEL, 254, 232, 56, 16
+
+    LTEXT           "project by evgen8246", -1, 12, 260, 180, 12
+    RTEXT           "", IDC_SETTINGS_VERSION, 194, 260, 114, 12
 END

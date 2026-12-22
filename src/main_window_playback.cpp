@@ -71,6 +71,10 @@ void MainWindow::wire_callbacks() {
     overlay_.on_toggle_fullscreen = [this]() { toggle_fullscreen(); };
     overlay_.on_minimize = [this]() { ShowWindow(hwnd_, SW_MINIMIZE); };
     overlay_.on_maximize_restore = [this]() {
+        if (picture_in_picture_) {
+            set_picture_in_picture(false);
+            return;
+        }
         if (fullscreen_) {
             toggle_fullscreen();
             return;

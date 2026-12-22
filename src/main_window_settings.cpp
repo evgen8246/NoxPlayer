@@ -14,6 +14,7 @@ namespace {
 
 struct SettingsDialogState {
     AppConfig config;
+    bool picture_in_picture = false;
     bool open_log_requested = false;
 };
 
@@ -51,6 +52,7 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
             state->config.maximized ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(dialog, IDC_SETTINGS_ON_TOP,
             state->config.always_on_top ? BST_CHECKED : BST_UNCHECKED);
+        CheckDlgButton(dialog, IDC_SETTINGS_PIP, state->picture_in_picture ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(dialog, IDC_SETTINGS_AUTO_NEXT,
             state->config.auto_next ? BST_CHECKED : BST_UNCHECKED);
         SetDlgItemTextW(dialog, IDC_SETTINGS_CONFIG_DIR, AppConfig::config_dir().c_str());
@@ -87,6 +89,7 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
             state->config.network_disk_cache = IsDlgButtonChecked(dialog, IDC_SETTINGS_DISK_CACHE) == BST_CHECKED;
             state->config.maximized = IsDlgButtonChecked(dialog, IDC_SETTINGS_MAXIMIZED) == BST_CHECKED;
             state->config.always_on_top = IsDlgButtonChecked(dialog, IDC_SETTINGS_ON_TOP) == BST_CHECKED;
+            state->picture_in_picture = IsDlgButtonChecked(dialog, IDC_SETTINGS_PIP) == BST_CHECKED;
             state->config.auto_next = IsDlgButtonChecked(dialog, IDC_SETTINGS_AUTO_NEXT) == BST_CHECKED;
             EndDialog(dialog, IDOK);
             return TRUE;
@@ -107,6 +110,7 @@ void MainWindow::open_settings_dialog() {
     if (modal_dialog_open_) return;
     SettingsDialogState state{};
     state.config = config_;
+    state.picture_in_picture = picture_in_picture_;
     if (initialized_) {
         state.config.volume = mpv_.state().volume;
         state.config.speed = clamp_playback_speed(mpv_.state().speed);
@@ -128,6 +132,7 @@ void MainWindow::open_settings_dialog() {
     config_ = state.config;
     apply_playback_settings();
     set_always_on_top(config_.always_on_top, false);
+    set_picture_in_picture(state.picture_in_picture, false);
     config_.save();
     overlay_.show_osd(std::format(L"Настройки сохранены (ОЗУ кэш: {} МБ)", config_.ram_cache_mb));
 }

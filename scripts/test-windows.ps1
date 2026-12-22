@@ -123,14 +123,53 @@ public static class NoxSmokeWindow {
         return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | x));
     }
 
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+    public static string Bounds(IntPtr hwnd) {
+        if (!GetWindowRect(hwnd, out Rect rect)) return "";
+        return $"{rect.Left},{rect.Top},{rect.Right},{rect.Bottom}";
+    }
+
+    public static bool IsCompactTopmost(IntPtr hwnd) {
+        if (!GetWindowRect(hwnd, out Rect rect)) return false;
+        double scale = GetDpiForWindow(hwnd) / 96.0;
+        return (GetWindowLong(hwnd, -20) & 8) != 0 &&
+            Math.Abs((rect.Right - rect.Left) / scale - 480) < 2 &&
+            Math.Abs((rect.Bottom - rect.Top) / scale - 270) < 2;
+    }
+
+    public static IntPtr FindSettingsDialog(IntPtr owner) {
+        IntPtr dialog = IntPtr.Zero;
+        EnumThreadWindows(GetWindowThreadProcessId(owner, out _), (hwnd, _) => {
+            if (GetWindow(hwnd, 4) != owner || GetDlgItem(hwnd, 1111) == IntPtr.Zero || !IsWindowVisible(hwnd))
+                return true;
+            dialog = hwnd;
+            return false;
+        }, IntPtr.Zero);
+        return dialog;
+    }
+
+    public static bool EnablePictureInPicture(IntPtr dialog) {
+        return CheckDlgButton(dialog, 1111, 1) && PostMessage(dialog, 0x0111, new UIntPtr(1), IntPtr.Zero);
+    }
+
+    public static bool ClickSettingsButton(IntPtr overlay) {
+        return ClickTopButton(overlay, 3.5);
+    }
+
     public static bool ClickUrlButton(IntPtr overlay) {
+        return ClickTopButton(overlay, 4.5);
+    }
+
+    private static bool ClickTopButton(IntPtr overlay, double fromRight) {
         if (overlay == IntPtr.Zero || !GetClientRect(overlay, out Rect rect)) return false;
         double scale = GetDpiForWindow(overlay) / 96.0;
         if (scale <= 0) return false;
         double width = (rect.Right - rect.Left) / scale;
         double panel = Math.Min(1240, Math.Max(1, width - 40));
         double panelRight = (width + panel) / 2;
-        int x = (int)Math.Round((panelRight - 11 - 4.5 * 53) * scale);
+        int x = (int)Math.Round((panelRight - 11 - fromRight * 53) * scale);
         int y = (int)Math.Round(41 * scale);
         return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | (x & 0xFFFF)));
     }
@@ -236,6 +275,31 @@ public static class NoxSmokeWindow {
         throw 'Could not move and resize the playback window.'
     }
     $overlay = [NoxSmokeWindow]::FindOverlay($process.MainWindowHandle)
+    if (![NoxSmokeWindow]::ClickSettingsButton($overlay)) { throw 'Could not open settings for the PiP test.' }
+    $settingsDialog = [IntPtr]::Zero
+    for ($attempt = 0; $attempt -lt 50; $attempt++) {
+        $settingsDialog = [NoxSmokeWindow]::FindSettingsDialog($process.MainWindowHandle)
+        if ($settingsDialog -ne [IntPtr]::Zero) { break }
+        Start-Sleep -Milliseconds 100
+    }
+    if ($settingsDialog -eq [IntPtr]::Zero) { throw 'Settings did not show the PiP checkbox.' }
+    $normalBounds = [NoxSmokeWindow]::Bounds($process.MainWindowHandle)
+    if (![NoxSmokeWindow]::EnablePictureInPicture($settingsDialog)) { throw 'Could not set PiP in settings.' }
+    for ($attempt = 0; $attempt -lt 50; $attempt++) {
+        if ([NoxSmokeWindow]::IsCompactTopmost($process.MainWindowHandle)) { break }
+        Start-Sleep -Milliseconds 100
+    }
+    if (![NoxSmokeWindow]::IsCompactTopmost($process.MainWindowHandle)) { throw 'PiP did not create a compact topmost window.' }
+    if (![NoxSmokeWindow]::PostMessage($process.MainWindowHandle, 0x0100, [UIntPtr]0x1b, [IntPtr]0)) {
+        throw 'Could not exit PiP with Escape.'
+    }
+    for ($attempt = 0; $attempt -lt 50; $attempt++) {
+        if ([NoxSmokeWindow]::Bounds($process.MainWindowHandle) -eq $normalBounds) { break }
+        Start-Sleep -Milliseconds 100
+    }
+    if ([NoxSmokeWindow]::Bounds($process.MainWindowHandle) -ne $normalBounds) {
+        throw 'Exiting PiP did not restore the normal window geometry.'
+    }
     if (![NoxSmokeWindow]::SendTimelineMouse($overlay, 0x0201, 0.25)) {
         throw 'Could not press the playback timeline.'
     }
