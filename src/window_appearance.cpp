@@ -6,17 +6,21 @@
 #include <uxtheme.h>
 
 void set_window_corners(HWND window, int radius_dip) {
-    if (radius_dip == 0) {
-        SetWindowRgn(window, nullptr, TRUE);
-        return;
-    }
     RECT bounds{};
     if (!GetWindowRect(window, &bounds)) return;
-    const UINT dpi = GetDpiForWindow(window);
-    const int diameter = MulDiv(2 * radius_dip, dpi ? dpi : 96, 96);
-    HRGN region = CreateRoundRectRgn(0, 0, bounds.right - bounds.left + 1,
-                                    bounds.bottom - bounds.top + 1, diameter, diameter);
-    if (region && !SetWindowRgn(window, region, TRUE)) DeleteObject(region);
+    HRGN current = CreateRectRgn(0, 0, 0, 0);
+    const bool clipped = current && GetWindowRgn(window, current) != ERROR;
+    if (radius_dip == 0) {
+        if (clipped) SetWindowRgn(window, nullptr, TRUE);
+    } else {
+        const UINT dpi = GetDpiForWindow(window);
+        const int diameter = MulDiv(2 * radius_dip, dpi ? dpi : 96, 96);
+        HRGN region = CreateRoundRectRgn(0, 0, bounds.right - bounds.left + 1,
+                                        bounds.bottom - bounds.top + 1, diameter, diameter);
+        if (region && ((clipped && EqualRgn(current, region)) || !SetWindowRgn(window, region, TRUE)))
+            DeleteObject(region);
+    }
+    if (current) DeleteObject(current);
 }
 
 namespace {
