@@ -89,7 +89,8 @@ public:
     RecentVideos recent;
     std::function<void(const std::wstring&)> on_recent;
     std::function<void()> on_open_file;
-    std::function<void()> on_open_url;
+    std::function<void(bool home_button)> on_open_url;
+    RECT url_anchor(bool home_button) const;
     std::function<void()> on_open_settings;
     std::function<void()> on_toggle_mute;
     std::function<void()> on_toggle_fullscreen;

@@ -58,7 +58,7 @@ const DialogBrushes& dialog_brushes(HWND dialog) {
 }
 
 LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
-                            UINT_PTR id, DWORD_PTR checkbox) {
+                            UINT_PTR id, DWORD_PTR is_toggle) {
     if (message == WM_NCDESTROY) RemoveWindowSubclass(button, paint_button, id);
     if (message != WM_PAINT && message != WM_PRINTCLIENT) {
         const auto result = DefSubclassProc(button, message, wp, lp);
@@ -82,28 +82,30 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
     const bool primary = GetDlgCtrlID(button) == IDOK;
     const auto state = SendMessageW(button, BM_GETSTATE, 0, 0);
     const bool pressed = (state & BST_PUSHED) != 0;
-    const bool checked = checkbox && (state & BST_CHECKED);
+    const bool checked = is_toggle && (state & BST_CHECKED);
     const int height = r.bottom - r.top;
-    const auto shape_fill = primary || checked ? (pressed ? accent : text) :
+    const auto shape_fill = checked ? accent : primary ? (pressed ? accent : text) :
                                                   (pressed ? RGB(59, 60, 83) : button_fill);
     HBRUSH fill = CreateSolidBrush(shape_fill);
     HPEN outline = CreatePen(PS_SOLID, 1, primary || checked ? shape_fill : border);
     SelectObject(dc, fill);
     SelectObject(dc, outline);
-    if (checkbox) {
-        const int size = MulDiv(14, GetDpiForWindow(button), 96);
-        const int y = (height - size) / 2;
-        RoundRect(dc, 1, y, 1 + size, y + size, 5, 5);
-        if (checked) {
-            HPEN tick = CreatePen(PS_SOLID, 2, brushes.background);
-            SelectObject(dc, tick);
-            MoveToEx(dc, size / 4, y + size / 2, nullptr);
-            LineTo(dc, size / 2, y + 3 * size / 4);
-            LineTo(dc, 3 * size / 4 + 1, y + size / 4);
-            SelectObject(dc, outline);
-            DeleteObject(tick);
-        }
-        r.left += size + MulDiv(8, GetDpiForWindow(button), 96);
+    if (is_toggle) {
+        const UINT dpi = GetDpiForWindow(button);
+        const int track_h = std::min(height - 2, MulDiv(16, dpi, 96));
+        const int track_w = MulDiv(30, dpi, 96);
+        const int y = (height - track_h) / 2;
+        const int inset = MulDiv(3, dpi, 96);
+        const int knob = track_h - 2 * inset;
+        RoundRect(dc, 1, y, 1 + track_w, y + track_h, track_h, track_h);
+        const auto track_brush = SelectObject(dc, GetStockObject(DC_BRUSH));
+        const auto track_pen = SelectObject(dc, GetStockObject(NULL_PEN));
+        SetDCBrushColor(dc, checked ? brushes.background : color);
+        const int knob_x = checked ? 1 + track_w - inset - knob : 1 + inset;
+        Ellipse(dc, knob_x, y + inset, knob_x + knob, y + inset + knob);
+        SelectObject(dc, track_pen);
+        SelectObject(dc, track_brush);
+        r.left += track_w + MulDiv(8, dpi, 96);
     } else {
         RoundRect(dc, 0, 0, r.right, r.bottom, height, height);
     }
@@ -113,7 +115,7 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
     wchar_t label[256]{};
     GetWindowTextW(button, label, static_cast<int>(sizeof label / sizeof *label));
     DrawTextW(dc, label, -1, &r, DT_SINGLELINE | DT_VCENTER |
-              (checkbox ? DT_LEFT : DT_CENTER) |
+              (is_toggle ? DT_LEFT : DT_CENTER) |
               ((SendMessageW(button, WM_QUERYUISTATE, 0, 0) & UISF_HIDEACCEL) ? DT_HIDEPREFIX : 0));
     if (GetFocus() == button && !(SendMessageW(button, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS)) {
         InflateRect(&r, -3, -3);
@@ -126,10 +128,11 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
     return 0;
 }
 
-void position_player_dialog(HWND dialog) {
+void position_player_dialog(HWND dialog, const RECT* anchor) {
     const HWND owner = GetWindow(dialog, GW_OWNER);
     RECT bounds{}, modal{};
     if (!owner || !GetWindowRect(owner, &bounds) || !GetWindowRect(dialog, &modal)) return;
+    const RECT original_owner = bounds;
     const LONG width = modal.right - modal.left;
     const LONG height = modal.bottom - modal.top;
     const LONG padding = MulDiv(8, GetDpiForWindow(dialog), 96);
@@ -158,10 +161,21 @@ void position_player_dialog(HWND dialog) {
             bounds = visible;
     }
 
-    SetWindowPos(dialog, nullptr,
-                 bounds.left + (bounds.right - bounds.left - width) / 2,
-                 bounds.top + (bounds.bottom - bounds.top - height) / 2,
-                 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    LONG x = bounds.left + (bounds.right - bounds.left - width) / 2;
+    LONG y = bounds.top + (bounds.bottom - bounds.top - height) / 2;
+    if (anchor && anchor->right > anchor->left) {
+        RECT button = *anchor;
+        RECT owner_now{};
+        if (GetWindowRect(owner, &owner_now))
+            OffsetRect(&button, owner_now.left - original_owner.left, owner_now.top - original_owner.top);
+        const LONG right = std::max(bounds.left, bounds.right - width);
+        const LONG bottom = std::max(bounds.top, bounds.bottom - height);
+        x = std::clamp(button.right - width, bounds.left, right);
+        const LONG below = button.bottom + padding / 2;
+        const LONG above = button.top - height - padding / 2;
+        y = below > bottom && above >= bounds.top ? above : std::clamp(below, bounds.top, bottom);
+    }
+    SetWindowPos(dialog, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 void paint_dialog_background(HWND dialog, HDC dc) {
@@ -208,14 +222,14 @@ BOOL CALLBACK theme_control(HWND control, LPARAM) {
 }
 }
 
-INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
+INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp, const RECT* anchor) {
     switch (message) {
         case WM_INITDIALOG: {
             strip_system_frame(dialog, WS_CAPTION | WS_THICKFRAME,
                                WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE);
             const DWMNCRENDERINGPOLICY rendering = DWMNCRP_DISABLED;
             DwmSetWindowAttribute(dialog, DWMWA_NCRENDERING_POLICY, &rendering, sizeof(rendering));
-            position_player_dialog(dialog);
+            position_player_dialog(dialog, anchor);
             set_window_corners(dialog, dialog_corner_radius);
             EnumChildWindows(dialog, theme_control, 0);
             break;

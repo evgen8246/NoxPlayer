@@ -1,5 +1,6 @@
 #include "main_window.hpp"
 
+#include <algorithm>
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <windowsx.h>
@@ -178,7 +179,7 @@ void MainWindow::hide_hud_and_cursor() {
 void MainWindow::set_always_on_top(bool enabled, bool show_osd) {
     config_.always_on_top = enabled;
     if (hwnd_) {
-        SetWindowPos(hwnd_, enabled ? HWND_TOPMOST : HWND_NOTOPMOST,
+        SetWindowPos(hwnd_, enabled || picture_in_picture_ ? HWND_TOPMOST : HWND_NOTOPMOST,
                      0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
     if (show_osd) {
@@ -190,7 +191,44 @@ void MainWindow::toggle_always_on_top() {
     set_always_on_top(!config_.always_on_top, true);
 }
 
+void MainWindow::set_picture_in_picture(bool enabled, bool show_osd) {
+    if (!hwnd_ || picture_in_picture_ == enabled) return;
+    if (enabled) {
+        MONITORINFO monitor{sizeof(monitor)};
+        if (!GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &monitor)) return;
+        if (fullscreen_) toggle_fullscreen();
+        if (!GetWindowPlacement(hwnd_, &pip_restore_)) return;
+
+        picture_in_picture_ = true;
+        if (IsZoomed(hwnd_) || IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
+        overlay_.set_playlist_open(false);
+        const RECT& work = monitor.rcWork;
+        const UINT dpi = GetDpiForWindow(hwnd_);
+        const int margin = MulDiv(16, dpi, 96);
+        const int width = std::min(MulDiv(480, dpi, 96), static_cast<int>(work.right - work.left));
+        const int height = std::min(MulDiv(270, dpi, 96), static_cast<int>(work.bottom - work.top));
+        if (!SetWindowPos(hwnd_, HWND_TOPMOST,
+                         std::max(work.left, work.right - width - margin),
+                         std::max(work.top, work.bottom - height - margin), width, height,
+                         SWP_NOACTIVATE)) {
+            picture_in_picture_ = false;
+            SetWindowPlacement(hwnd_, &pip_restore_);
+            return;
+        }
+    } else {
+        picture_in_picture_ = false;
+        SetWindowPlacement(hwnd_, &pip_restore_);
+        set_always_on_top(config_.always_on_top, false);
+    }
+    sync_overlay_state();
+    overlay_.sync_bounds_to_owner();
+    show_hud_temporarily();
+    if (show_osd)
+        overlay_.show_osd(enabled ? L"Окно в окне (I)" : L"Обычное окно");
+}
+
 void MainWindow::toggle_fullscreen() {
+    if (picture_in_picture_) set_picture_in_picture(false, false);
     const DWORD style = static_cast<DWORD>(GetWindowLongW(hwnd_, GWL_STYLE));
 
     if (!fullscreen_) {
@@ -230,7 +268,8 @@ void MainWindow::toggle_fullscreen() {
 
 void MainWindow::capture_normal_window_rect() {
     WINDOWPLACEMENT wp{sizeof(wp)};
-    if (GetWindowPlacement(hwnd_, &wp)) {
+    if (picture_in_picture_ || GetWindowPlacement(hwnd_, &wp)) {
+        if (picture_in_picture_) wp = pip_restore_;
         config_.win_x = wp.rcNormalPosition.left;
         config_.win_y = wp.rcNormalPosition.top;
         config_.win_w = wp.rcNormalPosition.right - wp.rcNormalPosition.left;
@@ -344,11 +383,18 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             }
             break;
 
+        case WM_SYSCOMMAND:
+            if (picture_in_picture_ && (wp & 0xfff0) == SC_MAXIMIZE) {
+                set_picture_in_picture(false);
+                return 0;
+            }
+            break;
+
         case WM_GETMINMAXINFO: {
             auto* limits = reinterpret_cast<MINMAXINFO*>(lp);
             const UINT dpi = GetDpiForWindow(hwnd_);
-            limits->ptMinTrackSize.x = MulDiv(480, dpi ? dpi : 96, 96);
-            limits->ptMinTrackSize.y = MulDiv(320, dpi ? dpi : 96, 96);
+            limits->ptMinTrackSize.x = MulDiv(picture_in_picture_ ? 420 : 480, dpi ? dpi : 96, 96);
+            limits->ptMinTrackSize.y = MulDiv(picture_in_picture_ ? 200 : 320, dpi ? dpi : 96, 96);
             return 0;
         }
 

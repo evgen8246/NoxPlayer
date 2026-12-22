@@ -240,14 +240,14 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             if (pt_in_rect(url_btn_rect_, x, y)) {
-                if (on_open_url) on_open_url();
+                if (on_open_url) on_open_url(false);
                 return 0;
             }
             if (pt_in_rect(win_btn_rects_[0], x, y)) { if (on_minimize) on_minimize(); return 0; }
             if (pt_in_rect(win_btn_rects_[1], x, y)) { if (on_maximize_restore) on_maximize_restore(); return 0; }
             if (pt_in_rect(win_btn_rects_[2], x, y)) { if (on_close) on_close(); return 0; }
             if (home) {
-                if (pt_in_rect(home_url_, x, y)) on_open_url();
+                if (pt_in_rect(home_url_, x, y) && on_open_url) on_open_url(true);
                 else if (pt_in_rect(home_file_, x, y) || pt_in_rect(home_drop_, x, y)) on_open_file();
                 else {
                     for (size_t i = 0; i < recent.items().size(); ++i) {

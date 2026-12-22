@@ -130,15 +130,21 @@ input[type=range]{accent-color:var(--ui-accent);width:100%;margin:0}
 }
 .modal .dialog-close::after{transform:rotate(-45deg)}
 .modal input[type=checkbox]{
-  appearance:none;display:grid;place-content:center;flex:0 0 14px;width:14px;height:14px;margin:0;
-  border-radius:5px;
-  color:var(--surface);cursor:pointer;
+  appearance:none;display:block;flex:0 0 30px;width:30px;height:16px;margin:0;
+  border-radius:100px;cursor:pointer;position:relative;
 }
-.modal input[type=checkbox]:checked{background:linear-gradient(145deg,var(--text),var(--control-highlight))}
+.modal input[type=checkbox]::after{
+  content:"";position:absolute;left:2px;top:50%;width:10px;height:10px;
+  border-radius:50%;background:var(--text);transform:translateY(-50%);
+  transition:transform 140ms ease,background-color 140ms ease;
+}
+.modal input[type=checkbox]:checked{
+  background:linear-gradient(145deg,var(--text),var(--control-highlight));
+}
 .modal input[type=checkbox]:checked::after{
-  content:"";width:6px;height:3px;border:solid currentColor;border-width:0 0 2px 2px;
-  transform:translateY(-1px) rotate(-45deg);
+  transform:translate(14px,-50%);background:var(--surface);
 }
+@media (prefers-reduced-motion:reduce){.modal input[type=checkbox]::after{transition:none}}
 .modal select option{color:var(--text);background:var(--control-bg)}
 @supports (appearance:base-select){
   .modal select,.modal select::picker(select){appearance:base-select}
@@ -157,8 +163,18 @@ input[type=range]{accent-color:var(--ui-accent);width:100%;margin:0}
 }
 .modal .align-right{justify-content:flex-end}
 #media-error{color:#ffa6ba}
-#settings{--dw:320;--dh:264}
-#url{--dw:310;--dh:137}
+#settings{--dw:320;--dh:282}
+#url{
+  --dw:280;--dh:108;
+  position:absolute;left:var(--anchor-x,0);top:var(--anchor-y,0);
+  transform-origin:var(--origin-x,50%) var(--origin-y,0);
+  animation:url-reveal 180ms cubic-bezier(.16,1,.3,1);
+}
+@keyframes url-reveal{
+  from{opacity:0;transform:translateY(var(--reveal-y,-8px)) scale(.86,.76)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+@media (prefers-reduced-motion:reduce){#url{animation:none}}
 
 .player::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 24% -20%,rgb(255 255 255 / calc(var(--shine)*.01)),transparent 63%)}
 #playlist footer{position:absolute;bottom:13px;left:12px;right:12px;display:flex;gap:8px}

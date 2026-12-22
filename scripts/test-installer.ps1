@@ -41,6 +41,29 @@ try {
     if ((Get-Item -LiteralPath $player).VersionInfo.ProductVersion -ne $expectedVersion) {
         throw "Installed executable does not report version $expectedVersion."
     }
+    $classes = 'HKLM:\Software\Classes'
+    $capabilities = 'HKLM:\Software\NoxPlayer\Capabilities'
+    $registered = Get-Item 'HKLM:\Software\RegisteredApplications'
+    if ($registered.GetValue('NoxPlayer') -ne 'Software\NoxPlayer\Capabilities') {
+        throw 'NoxPlayer was not registered as a default-app candidate.'
+    }
+    $fileAssociations = Get-Item "$capabilities\FileAssociations"
+    foreach ($ext in '.mp4', '.mkv', '.avi', '.mov', '.webm', '.ts', '.m4v', '.mpg', '.mpeg', '.m2ts', '.wmv', '.flv', '.ogv', '.vob') {
+        $openWith = Get-Item "$classes\$ext\OpenWithProgids"
+        if ($fileAssociations.GetValue($ext) -ne 'NoxPlayer.Video' -or
+            'NoxPlayer.Video' -notin $openWith.GetValueNames()) {
+            throw "Association for $ext was not registered."
+        }
+    }
+    $command = (Get-Item "$classes\NoxPlayer.Video\shell\open\command").GetValue('')
+    if ($command -ne ('"' + $player + '" "%1"')) {
+        throw "Unexpected open command: $command"
+    }
+    $icon = (Get-Item "$classes\NoxPlayer.Video\DefaultIcon").GetValue('')
+    if ($icon -ne ('"' + $player + '",0')) {
+        throw "Unexpected video icon: $icon"
+    }
+
     $uninstallers = @(Get-ChildItem -LiteralPath $dest -Filter 'unins*.exe')
     if ($uninstallers.Count -ne 1 -or $uninstallers[0].FullName -ne $uninstaller) {
         throw 'Expected a single uninstaller in the installation directory.'
@@ -52,6 +75,14 @@ finally {
     if (Test-Path -LiteralPath $uninstaller) {
         $removed = Start-Process $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
         if ($removed.ExitCode -ne 0 -or (Test-Path -LiteralPath $player)) { throw 'Uninstall failed.' }
+        if ((Test-Path -LiteralPath 'HKLM:\Software\Classes\NoxPlayer.Video') -or
+            (Get-Item 'HKLM:\Software\RegisteredApplications').GetValue('NoxPlayer')) {
+            throw 'Uninstall left a registered NoxPlayer association.'
+        }
+        $openWith = Get-Item 'HKLM:\Software\Classes\.mkv\OpenWithProgids' -ErrorAction SilentlyContinue
+        if ($openWith -and 'NoxPlayer.Video' -in $openWith.GetValueNames()) {
+            throw 'Uninstall left NoxPlayer in Open with.'
+        }
     }
     Remove-Item -LiteralPath $work -Recurse -Force
 }

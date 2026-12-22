@@ -35,7 +35,7 @@ void MainWindow::wire_callbacks() {
 
     overlay_.on_recent = [this](const std::wstring& path) { open_files({path}); };
     overlay_.on_open_file = [this]() { open_file_dialog(false); };
-    overlay_.on_open_url = [this]() { open_url_dialog(); };
+    overlay_.on_open_url = [this](bool home_button) { open_url_dialog(home_button); };
     overlay_.on_open_settings = [this]() { open_settings_dialog(); };
     overlay_.on_toggle_play = [this]() { mpv_.toggle_pause(); };
     overlay_.on_seek_fraction = [this](double fraction, ScrubPhase phase) {
@@ -71,6 +71,10 @@ void MainWindow::wire_callbacks() {
     overlay_.on_toggle_fullscreen = [this]() { toggle_fullscreen(); };
     overlay_.on_minimize = [this]() { ShowWindow(hwnd_, SW_MINIMIZE); };
     overlay_.on_maximize_restore = [this]() {
+        if (picture_in_picture_) {
+            set_picture_in_picture(false);
+            return;
+        }
         if (fullscreen_) {
             toggle_fullscreen();
             return;
