@@ -1,4 +1,5 @@
 #include "main_window.hpp"
+#include "window_appearance.hpp"
 
 #include "http_media_url.hpp"
 #include "../resources/resource.h"
@@ -11,6 +12,7 @@ struct OpenUrlDialog {
 };
 
 INT_PTR CALLBACK url_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
+    if (const auto styled = style_player_dialog(dialog, message, wp, lp)) return styled;
     if (message == WM_INITDIALOG) {
         auto* options = reinterpret_cast<OpenUrlDialog*>(lp);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(options));

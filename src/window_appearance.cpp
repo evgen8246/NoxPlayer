@@ -1,0 +1,152 @@
+#include "window_appearance.hpp"
+#include "../resources/resource.h"
+
+#include <commctrl.h>
+#include <dwmapi.h>
+#include <uxtheme.h>
+
+void set_window_corners(HWND window, int radius_dip) {
+    if (radius_dip == 0) {
+        SetWindowRgn(window, nullptr, TRUE);
+        return;
+    }
+    RECT bounds{};
+    if (!GetWindowRect(window, &bounds)) return;
+    const UINT dpi = GetDpiForWindow(window);
+    const int diameter = MulDiv(2 * radius_dip, dpi ? dpi : 96, 96);
+    HRGN region = CreateRoundRectRgn(0, 0, bounds.right - bounds.left + 1,
+                                    bounds.bottom - bounds.top + 1, diameter, diameter);
+    if (region && !SetWindowRgn(window, region, TRUE)) DeleteObject(region);
+}
+
+namespace {
+constexpr COLORREF background = RGB(17, 17, 25);
+constexpr COLORREF field = RGB(35, 36, 53);
+constexpr COLORREF text = RGB(247, 247, 252);
+constexpr COLORREF border = RGB(102, 105, 141);
+constexpr COLORREF accent = RGB(177, 192, 255);
+
+struct DialogBrushes {
+    HBRUSH background_brush = CreateSolidBrush(background);
+    HBRUSH field_brush = CreateSolidBrush(field);
+    ~DialogBrushes() {
+        DeleteObject(background_brush);
+        DeleteObject(field_brush);
+    }
+};
+
+LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
+                            UINT_PTR id, DWORD_PTR checkbox) {
+    if (message == WM_NCDESTROY) RemoveWindowSubclass(button, paint_button, id);
+    if (message != WM_PAINT && message != WM_PRINTCLIENT) {
+        const auto result = DefSubclassProc(button, message, wp, lp);
+        switch (message) {
+            case BM_SETCHECK: case BM_SETSTATE: case BM_SETSTYLE:
+            case WM_SETFOCUS: case WM_KILLFOCUS: case WM_ENABLE:
+            case WM_UPDATEUISTATE:
+                InvalidateRect(button, nullptr, FALSE);
+        }
+        return result;
+    }
+
+    PAINTSTRUCT ps{};
+    HDC dc = message == WM_PAINT ? BeginPaint(button, &ps) : reinterpret_cast<HDC>(wp);
+    RECT r{};
+    GetClientRect(button, &r);
+    static DialogBrushes brushes;
+    FillRect(dc, &r, brushes.background_brush);
+    const int saved = SaveDC(dc);
+    const auto color = IsWindowEnabled(button) ? text : RGB(135, 135, 151);
+    const bool primary = GetDlgCtrlID(button) == IDOK;
+    const auto state = SendMessageW(button, BM_GETSTATE, 0, 0);
+    const bool pressed = (state & BST_PUSHED) != 0;
+    const bool checked = checkbox && (state & BST_CHECKED);
+    const int height = r.bottom - r.top;
+    const auto shape_fill = primary || checked ? (pressed ? accent : text) :
+                                                  (pressed ? RGB(59, 60, 83) : field);
+    HBRUSH fill = CreateSolidBrush(shape_fill);
+    HPEN outline = CreatePen(PS_SOLID, 1, primary || checked ? shape_fill : border);
+    SelectObject(dc, fill);
+    SelectObject(dc, outline);
+    if (checkbox) {
+        const int size = MulDiv(14, GetDpiForWindow(button), 96);
+        const int y = (height - size) / 2;
+        RoundRect(dc, 1, y, 1 + size, y + size, 5, 5);
+        if (checked) {
+            HPEN tick = CreatePen(PS_SOLID, 2, background);
+            SelectObject(dc, tick);
+            MoveToEx(dc, size / 4, y + size / 2, nullptr);
+            LineTo(dc, size / 2, y + 3 * size / 4);
+            LineTo(dc, 3 * size / 4 + 1, y + size / 4);
+            SelectObject(dc, outline);
+            DeleteObject(tick);
+        }
+        r.left += size + MulDiv(8, GetDpiForWindow(button), 96);
+    } else {
+        RoundRect(dc, 0, 0, r.right, r.bottom, height, height);
+    }
+    SelectObject(dc, reinterpret_cast<HFONT>(SendMessageW(button, WM_GETFONT, 0, 0)));
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, primary ? background : color);
+    wchar_t label[256]{};
+    GetWindowTextW(button, label, static_cast<int>(sizeof label / sizeof *label));
+    DrawTextW(dc, label, -1, &r, DT_SINGLELINE | DT_VCENTER |
+              (checkbox ? DT_LEFT : DT_CENTER) |
+              ((SendMessageW(button, WM_QUERYUISTATE, 0, 0) & UISF_HIDEACCEL) ? DT_HIDEPREFIX : 0));
+    if (GetFocus() == button && !(SendMessageW(button, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS)) {
+        InflateRect(&r, -3, -3);
+        DrawFocusRect(dc, &r);
+    }
+    RestoreDC(dc, saved);
+    DeleteObject(outline);
+    DeleteObject(fill);
+    if (message == WM_PAINT) EndPaint(button, &ps);
+    return 0;
+}
+
+BOOL CALLBACK theme_control(HWND control, LPARAM) {
+    wchar_t name[32]{};
+    GetClassNameW(control, name, 32);
+    if (lstrcmpiW(name, L"Button") == 0) {
+        const auto type = GetWindowLongPtrW(control, GWL_STYLE) & BS_TYPEMASK;
+        SetWindowSubclass(control, paint_button, 1, type == BS_AUTOCHECKBOX);
+    } else if (lstrcmpiW(name, L"Edit") == 0 || lstrcmpiW(name, L"ComboBox") == 0) {
+        SetWindowTheme(control, L"DarkMode_Explorer", nullptr);
+    }
+    return TRUE;
+}
+}
+
+INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
+    switch (message) {
+        case WM_INITDIALOG: {
+            const BOOL dark = TRUE;
+            DwmSetWindowAttribute(dialog, 20, &dark, sizeof(dark));
+            DwmSetWindowAttribute(dialog, 35, &background, sizeof(background));
+            DwmSetWindowAttribute(dialog, 36, &text, sizeof(text));
+            set_window_corners(dialog, 14);
+            EnumChildWindows(dialog, theme_control, 0);
+            break;
+        }
+        case WM_SIZE:
+            if (wp != SIZE_MINIMIZED) set_window_corners(dialog, 14);
+            break;
+        case WM_CTLCOLORDLG:
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLOREDIT:
+        case WM_CTLCOLORLISTBOX: {
+            static DialogBrushes brushes;
+            const auto dc = reinterpret_cast<HDC>(wp);
+            const auto control = reinterpret_cast<HWND>(lp);
+            wchar_t name[32]{};
+            GetClassNameW(control, name, 32);
+            const bool input = message == WM_CTLCOLOREDIT || message == WM_CTLCOLORLISTBOX ||
+                               lstrcmpiW(name, L"Edit") == 0;
+            SetTextColor(dc, GetDlgCtrlID(control) == IDC_URL_ERROR
+                         ? RGB(255, 166, 186) : text);
+            SetBkColor(dc, input ? field : background);
+            return reinterpret_cast<INT_PTR>(input ? brushes.field_brush : brushes.background_brush);
+        }
+    }
+    return FALSE;
+}

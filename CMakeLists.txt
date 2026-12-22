@@ -64,6 +64,7 @@ add_executable(NoxPlayer WIN32
     src/app_config.cpp
     src/win_util.hpp
     src/win_util.cpp
+    src/window_appearance.cpp
     src/taskbar_progress.hpp
     src/taskbar_progress.cpp
     src/smtc_controller.hpp
@@ -123,6 +124,8 @@ target_link_libraries(NoxPlayer PRIVATE
     dwrite
     dcomp
     dwmapi
+    uxtheme
+    comctl32
     nox_thumbnails
     nox_core
     runtimeobject

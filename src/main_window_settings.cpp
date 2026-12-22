@@ -1,4 +1,5 @@
 #include "main_window.hpp"
+#include "window_appearance.hpp"
 
 #include <windows.h>
 
@@ -17,6 +18,7 @@ struct SettingsDialogState {
 };
 
 INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
+    if (const auto styled = style_player_dialog(dialog, message, wp, lp)) return styled;
     if (message == WM_INITDIALOG) {
         auto* state = reinterpret_cast<SettingsDialogState*>(lp);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(state));

@@ -1,4 +1,5 @@
 #include "overlay_window.hpp"
+#include "window_appearance.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -105,6 +106,7 @@ void OverlayWindow::sync_bounds_to_owner() {
     const int h = std::max(1, static_cast<int>(br.y - tl.y));
     const bool resized = static_cast<UINT>(w) != pixel_w_ || static_cast<UINT>(h) != pixel_h_;
     SetWindowPos(hwnd_, HWND_TOP, tl.x, tl.y, w, h, SWP_NOACTIVATE);
+    set_window_corners(hwnd_, fullscreen_ || IsZoomed(owner_hwnd_) ? 0 : 26);
     if (!window_shown_) {
         // Keep input hit testing valid even while the GPU driver is loading.
         layout_hud_geometry(w * 96.0f / dpi_, h * 96.0f / dpi_);
