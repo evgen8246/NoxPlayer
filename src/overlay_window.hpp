@@ -16,6 +16,7 @@
 
 #include "recent.hpp"
 #include "playback_state.hpp"
+#include "design_theme.hpp"
 #include "playlist_model.hpp"
 #include "playlist_viewport.hpp"
 #include "scrub_throttle.hpp"
@@ -128,8 +129,10 @@ private:
     void draw_home(float width, float height);
     void load_home_logo();
     D2D1_RECT_F home_file_{}, home_url_{}, home_drop_{}, cards_[4]{};
-    void draw_top_bar(float dip_w);
+    void draw_top_bar();
     void draw_glass_surface(const D2D1_RECT_F& rect, float radius, bool is_menu, float alpha);
+    void draw_themed_glass(const D2D1_RECT_F& rect, float radius,
+                           const design_theme::Glass& glass, float alpha = 1.f);
     void draw_play_capsule();
     void draw_scrubber_capsule();
     void draw_controls_capsule();
@@ -147,17 +150,17 @@ private:
     static constexpr UINT_PTR kTimerOsdHide     = 42;
     static constexpr UINT     kPopupAnimMs      = 16;
 
-    static constexpr float kCapsuleHeight       = 64.0f;
+    static constexpr float kCapsuleHeight       = design_theme::hud_height;
     static constexpr float kCapsuleRadius       = 32.0f;
     static constexpr float kCapsuleGap          = 12.0f;
-    static constexpr float kBottomMargin        = 100.0f;
+    static constexpr float kBottomMargin        = design_theme::hud_bottom;
     static constexpr float kSpeedMenuWidth      = 184.0f;
     static constexpr float kSpeedMenuHeight     = 244.0f;
     static constexpr float kAvMenuWidth         = 232.0f;
     static constexpr float kAvMenuHeight        = 318.0f;
     static constexpr float kMenuBottomOffset    = 176.0f;
     static constexpr float kMenuRadius          = 24.0f;
-    static constexpr float kPlaylistWidth       = 300.0f;
+    static constexpr float kPlaylistWidth       = design_theme::playlist_width;
 
     HWND hwnd_ = nullptr;
     HWND owner_hwnd_ = nullptr;
@@ -206,9 +209,6 @@ private:
     D2D1_RECT_F track_rect_{};
     D2D1_RECT_F thumb_rect_{};
     D2D1_RECT_F top_bar_rect_{};
-    D2D1_RECT_F top_controls_rect_{};
-    D2D1_RECT_F top_actions_rect_{};
-    D2D1_RECT_F playlist_btn_rect_{};
     D2D1_RECT_F url_btn_rect_{};
     D2D1_RECT_F settings_btn_rect_{};
     D2D1_RECT_F win_btn_rects_[3]{};
@@ -238,6 +238,7 @@ private:
     Microsoft::WRL::ComPtr<IDWriteFactory> dwrite_factory_;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> text_format_;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> title_format_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> brand_format_;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> badge_format_;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> osd_format_;
 
@@ -253,7 +254,8 @@ private:
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> thumb_fill_brush_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> text_white_brush_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> text_muted_brush_;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> top_shade_brush_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> theme_brush_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> theme_sheen_;
 
     // Кэш миниатюры таймлайна и иконки
     Microsoft::WRL::ComPtr<ID2D1Bitmap1> preview_bitmap_;

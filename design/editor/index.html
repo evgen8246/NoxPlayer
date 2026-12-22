@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NoxPlayer · Редактор дизайна</title>
+<link rel="stylesheet" href="style.css?v=141j">
+<script defer src="theme.js?v=3"></script>
+<script defer src="app.js?v=141f"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="assets/nox.png" alt=""><div><strong>NoxPlayer</strong><small>Конструктор · релиз 1.4.1</small></div></div>
+  <div class="actions"><button id="reset">Сбросить</button><button id="export" class="primary">Скачать тему</button></div>
+</header>
+<main>
+  <section class="workspace" aria-label="Предпросмотр">
+    <header class="toolbar">
+      <nav class="segments" aria-label="Экран плеера">
+        <button data-view="home" aria-pressed="true">Стартовая</button>
+        <button data-view="video" aria-pressed="false">Воспроизведение</button>
+        <button data-view="settings" aria-pressed="false">Настройки</button>
+        <button data-view="url" aria-pressed="false">URL</button>
+      </nav>
+      <output id="dimensions"></output>
+    </header>
+    <div class="canvas">
+      <div id="viewport">
+        <article class="player" id="player" aria-label="Макет NoxPlayer" data-view="home">
+          <header class="titlebar glass">
+            <div class="player-brand">NoxPlayer</div>
+            <div class="window-actions">
+              <button class="top-url" data-open="url" title="Открыть URL" aria-label="Открыть URL">URL</button>
+              <button class="top-settings" data-open="settings" title="Настройки" aria-label="Настройки">⚙︎</button>
+              <span class="top-minimize" aria-hidden="true"></span>
+              <span class="top-maximize" aria-hidden="true"></span>
+              <span class="top-close" aria-hidden="true">×</span>
+            </div>
+          </header>
+          <div class="home">
+            <h1>Продолжить просмотр</h1>
+            <button class="home-button glass url" data-open="url">Открыть ссылку</button>
+            <button class="home-button glass file" id="open-file">Открыть файл</button>
+            <div class="cards">
+              <button class="card" data-film="0"><span class="card-image glass"><i style="--progress:60%"></i></span><strong>За горизонтом</strong><small>Осталось 34 мин</small></button>
+              <button class="card" data-film="1"><span class="card-image glass"><i style="--progress:38%"></i></span><strong>Ночной город</strong><small>Осталось 52 мин</small></button>
+              <button class="card" data-film="2"><span class="card-image glass"><i style="--progress:76%"></i></span><strong>Тихое утро</strong><small>Осталось 18 мин</small></button>
+              <button class="card" data-film="3"><span class="card-image glass"><i style="--progress:47%"></i></span><strong>Последний рейс</strong><small>Осталось 41 мин</small></button>
+            </div>
+            <button id="drop-file" class="drop glass"><i class="folder-icon" aria-hidden="true"></i><strong>Перетащите видео или папку</strong><small>MP4, MKV, MOV, AVI</small></button>
+            <input type="file" id="media-file" accept="video/*" hidden>
+          </div>
+          <div class="video-view" hidden>
+            <img id="still" alt="Демонстрационный кадр">
+            <video id="media" hidden playsinline></video>
+            <div class="hud"><div class="glass hud-play"><button id="play" aria-label="Воспроизвести">▶</button></div><div class="glass hud-track"><output id="position">06:12</output><input id="timeline" type="range" min="0" max="100" value="45" aria-label="Позиция видео"><span>16:00</span></div><div class="glass hud-controls"><button id="speed" aria-label="Скорость">1×</button><button id="tracks" aria-label="Дорожки и субтитры">▤</button><button id="volume" aria-label="Звук">◖))</button><button id="fullscreen" aria-label="Полный экран">⛶</button></div></div>
+            <div id="hud-popup" class="glass" hidden></div>
+          </div>
+          <section id="playlist" class="glass" aria-label="Плейлист" hidden><strong>Плейлист (4)</strong><div id="playlist-entries"></div><footer><button id="playlist-add">+ Добавить</button><button id="playlist-clear">Очистить</button></footer></section>
+          <div class="shade" hidden>
+            <section class="modal glass" id="settings" role="dialog" aria-label="Настройки NoxPlayer" hidden>
+              <h2 style="--x:12;--y:11;--w:270;--h:12">Настройки NoxPlayer</h2><button class="dialog-close" data-close style="--x:286;--y:7;--w:22;--h:17" aria-label="Закрыть"></button>
+              <label for="ram" style="--x:12;--y:42;--w:130;--h:12">Буфер в ОЗУ (для потоков и HLS):</label><select id="ram" style="--x:148;--y:39;--w:160;--h:14"><option>1 ГБ (максимальный, 10 мин HLS)</option><option>512 МБ</option><option>256 МБ</option><option>64 МБ</option></select>
+              <label for="gain" style="--x:12;--y:64;--w:130;--h:12">Громкость (0–150%):</label><input type="number" id="gain" min="0" max="150" value="100" style="--x:148;--y:61;--w:60;--h:14">
+              <label for="preset-speed" style="--x:12;--y:86;--w:130;--h:12">Скорость воспроизведения:</label><select id="preset-speed" style="--x:148;--y:83;--w:100;--h:14"><option>0.5×</option><option>0.75×</option><option selected>1×</option><option>1.25×</option><option>1.5×</option><option>2×</option></select>
+              <label class="check" style="--x:12;--y:108;--w:296;--h:12"><input type="checkbox"> Временный кэш на диске для URL (по умолчанию)</label>
+              <label class="check" style="--x:12;--y:126;--w:296;--h:12"><input type="checkbox"> Открывать окно развёрнутым при запуске</label>
+              <label class="check" style="--x:12;--y:144;--w:296;--h:12"><input type="checkbox"> Поверх всех окон (T)</label>
+              <label class="check" style="--x:12;--y:162;--w:296;--h:12"><input type="checkbox" checked> Автопереключение следующей серии в плейлисте</label>
+              <label for="config-dir" style="--x:12;--y:184;--w:72;--h:12">Папка настроек:</label><input id="config-dir" readonly value="%APPDATA%&#92;MiniPlayer" style="--x:84;--y:182;--w:224;--h:14">
+              <button data-close style="--x:12;--y:214;--w:92;--h:16">Открыть mpv.log</button><button class="native-primary" data-close style="--x:194;--y:214;--w:56;--h:16">Сохранить</button><button data-close style="--x:254;--y:214;--w:56;--h:16">Отмена</button>
+              <span style="--x:12;--y:242;--w:180;--h:12">project by evgen8246</span><span class="align-right" style="--x:194;--y:242;--w:114;--h:12">NoxPlayer 1.4.1</span>
+            </section>
+            <section class="modal glass" id="url" role="dialog" aria-label="Открыть URL" hidden>
+              <h2 style="--x:12;--y:11;--w:260;--h:12">Открыть URL</h2><button class="dialog-close" data-close style="--x:276;--y:7;--w:22;--h:17" aria-label="Закрыть"></button>
+              <form id="url-form">
+                <label for="media-url" style="--x:10;--y:38;--w:290;--h:12">Ссылка на видео или поток (HTTP/HTTPS):</label><input id="media-url" type="url" required style="--x:10;--y:53;--w:290;--h:15">
+                <label class="check" style="--x:10;--y:75;--w:290;--h:12"><input type="checkbox"> Временный кэш на диске (может занять много места)</label>
+                <output id="media-error" style="--x:10;--y:91;--w:290;--h:12"></output>
+                <button class="native-primary" type="submit" style="--x:186;--y:112;--w:55;--h:15">Открыть</button><button type="button" data-close style="--x:245;--y:112;--w:55;--h:15">Отмена</button>
+              </form>
+            </section>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+  <aside aria-label="Настройки дизайна">
+    <div class="inspector-title"><h2>Инспектор</h2><span aria-hidden="true">◈</span></div>
+    <label class="target">Элемент<select id="target"><option value="player">Окно плеера</option><option value="bar">Верхняя панель</option><option value="card">Карточка 1</option><option value="card2">Карточка 2</option><option value="card3">Карточка 3</option><option value="card4">Карточка 4</option><option value="homeButton">Кнопки стартовой</option><option value="drop">Зона перетаскивания</option><option value="hud">Панель воспроизведения</option><option value="playlist">Плейлист</option><option value="settings">Настройки</option><option value="url">Открытие URL</option></select></label>
+    <nav class="segments inspector-tabs" aria-label="Свойства">
+      <button data-tab="size" aria-pressed="false">Размеры</button><button data-tab="color" aria-pressed="false">Цвета</button><button data-tab="glass" aria-pressed="true">Стекло</button>
+    </nav>
+    <div id="controls"></div>
+    <output id="status" role="status"></output>
+  </aside>
+</main>
+</body>
+</html>

@@ -9,7 +9,7 @@ using Microsoft::WRL::ComPtr;
 void OverlayWindow::draw_home(float w, float h) {
     using namespace D2D1;
     auto* dc = d2d_context_.Get();
-    dc->Clear(ColorF(0x111119));
+    dc->Clear(ColorF(0x111119, .17f));
     ensure_glass_brushes();
     const float scale = std::min(w / 1280.f, h / 720.f);
     if (scale <= 0 || !dwrite_factory_) return;
@@ -36,6 +36,7 @@ void OverlayWindow::draw_home(float w, float h) {
     };
     glow(.9f*w, 0, 0x4664d2, .4f);
     glow(.18f*w, h, 0xb9507a, .45f);
+    glow(.24f*w, 0, 0xe1ebff, .12f);
     ComPtr<ID2D1SolidColorBrush> ink;
     if (FAILED(dc->CreateSolidColorBrush(ColorF(ColorF::White), ink.GetAddressOf()))) return;
     auto white = [&](float alpha = 1.f) {
@@ -56,18 +57,10 @@ void OverlayWindow::draw_home(float w, float h) {
         dc->DrawTextW(value.data(), static_cast<UINT32>(value.size()), font.Get(), rect,
                       ink.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
     };
-    auto panel = [&](D2D1_RECT_F r, float radius) {
-        const auto shape = RoundedRect(r, radius*scale, radius*scale);
-        dc->FillRoundedRectangle(shape, white(hover(r) ? .16f : .08f));
-        dc->DrawRoundedRectangle(shape, white(.3f));
-    };
-    if (!home_logo_) load_home_logo();
-    if (home_logo_) dc->DrawBitmap(home_logo_.Get(), RectF(20, 5, 38, 23));
-    label(L"NoxPlayer", RectF(home_logo_ ? 45.f : 20.f, 3, w-204, 25), 12);
     label(L"Продолжить просмотр", box(64,88,720,44), 32);
     home_url_ = box(880,88,168,44);
     home_file_ = box(1060,88,156,44);
-    panel(home_url_,22);
+    draw_themed_glass(home_url_, 22 * scale, design_theme::home_link);
     dc->FillRoundedRectangle(RoundedRect(home_file_,22*scale,22*scale),white(hover(home_file_) ? .86f : 1.f));
     label(L"Открыть ссылку",home_url_,14,true);
     label(L"Открыть файл",home_file_,14,true,true);
@@ -98,7 +91,7 @@ void OverlayWindow::draw_home(float w, float h) {
               box(x,384,270,17),12);
     }
     home_drop_ = box(64,472,1152,200);
-    panel(home_drop_,32);
+    draw_themed_glass(home_drop_, 32 * scale, design_theme::home_drop);
     constexpr D2D1_POINT_2F folder[] = {
         {627,550}, {627,532}, {630,529}, {637,529}, {640,532},
         {651,532}, {654,535}, {654,550}, {651,553}, {630,553}, {627,550}
