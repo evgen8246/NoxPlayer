@@ -106,6 +106,7 @@ private:
     void handle_smtc_action(SmtcAction action);
 
     void show_hud_temporarily();
+    void note_pointer_movement();
     void hide_hud_and_cursor();
     void ensure_cursor_visible();
     void toggle_fullscreen();

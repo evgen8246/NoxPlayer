@@ -154,6 +154,29 @@ public static class NoxSmokeWindow {
         return CheckDlgButton(dialog, 1111, 1) && PostMessage(dialog, 0x0111, new UIntPtr(1), IntPtr.Zero);
     }
 
+    public static bool SendVideoDoubleClick(IntPtr overlay) {
+        if (overlay == IntPtr.Zero || !GetClientRect(overlay, out Rect rect)) return false;
+        int x = rect.Right / 2, y = rect.Bottom / 2;
+        var point = new IntPtr((y << 16) | (x & 0xFFFF));
+        return PostMessage(overlay, 0x0201, new UIntPtr(1), point) &&
+            PostMessage(overlay, 0x0202, UIntPtr.Zero, point) &&
+            PostMessage(overlay, 0x0203, new UIntPtr(1), point) &&
+            PostMessage(overlay, 0x0202, UIntPtr.Zero, point);
+    }
+
+    public static bool IsFullscreen(IntPtr owner) {
+        return (GetWindowLong(owner, -16) & 0x00040000) == 0;
+    }
+
+    public static bool ClickFullscreenPlaylistButton(IntPtr overlay) {
+        if (overlay == IntPtr.Zero || !GetClientRect(overlay, out Rect rect)) return false;
+        double scale = GetDpiForWindow(overlay) / 96.0;
+        if (scale <= 0) return false;
+        int x = rect.Right - (int)Math.Round((11 + 5.5 * 53) * scale);
+        int y = (int)Math.Round(25 * scale);
+        return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | (x & 0xFFFF)));
+    }
+
     public static bool ClickSettingsButton(IntPtr overlay) {
         return ClickTopButton(overlay, 3.5);
     }
@@ -167,7 +190,7 @@ public static class NoxSmokeWindow {
         double scale = GetDpiForWindow(overlay) / 96.0;
         if (scale <= 0) return false;
         double width = (rect.Right - rect.Left) / scale;
-        double panel = Math.Min(1240, Math.Max(1, width - 40));
+        double panel = Math.Max(1, width - 40);
         double panelRight = (width + panel) / 2;
         int x = (int)Math.Round((panelRight - 11 - fromRight * 53) * scale);
         int y = (int)Math.Round(41 * scale);
@@ -299,6 +322,35 @@ public static class NoxSmokeWindow {
     }
     if ([NoxSmokeWindow]::Bounds($process.MainWindowHandle) -ne $normalBounds) {
         throw 'Exiting PiP did not restore the normal window geometry.'
+    }
+    $ownerForFullscreen = $process.MainWindowHandle
+    $beforeFullscreen = [NoxSmokeWindow]::Bounds($ownerForFullscreen)
+    function Wait-FullscreenState([bool]$enabled) {
+        for ($attempt = 0; $attempt -lt 50; $attempt++) {
+            if ([NoxSmokeWindow]::IsFullscreen($ownerForFullscreen) -eq $enabled) { return }
+            Start-Sleep -Milliseconds 100
+        }
+        throw "Fullscreen state did not become $enabled."
+    }
+    if (![NoxSmokeWindow]::SendVideoDoubleClick($overlay)) { throw 'Could not double-click the video.' }
+    Wait-FullscreenState $true
+    if (![NoxSmokeWindow]::ClickFullscreenPlaylistButton($overlay) -or
+        ![NoxSmokeWindow]::PostMessage($overlay, 0x0100, [UIntPtr]0x1b, [IntPtr]0)) {
+        throw 'Could not open and close the playlist using the expanded top bar.'
+    }
+    # The first Escape closes the playlist. It would leave fullscreen if the button had missed.
+    Start-Sleep -Milliseconds 200
+    if (![NoxSmokeWindow]::IsFullscreen($ownerForFullscreen)) {
+        throw 'The playlist button was not active at the expanded top bar position.'
+    }
+    if (![NoxSmokeWindow]::SendVideoDoubleClick($overlay)) { throw 'Could not exit fullscreen by double-clicking.' }
+    Wait-FullscreenState $false
+    for ($attempt = 0; $attempt -lt 50; $attempt++) {
+        if ([NoxSmokeWindow]::Bounds($ownerForFullscreen) -eq $beforeFullscreen) { break }
+        Start-Sleep -Milliseconds 100
+    }
+    if ([NoxSmokeWindow]::Bounds($ownerForFullscreen) -ne $beforeFullscreen) {
+        throw 'Exiting fullscreen did not restore the window bounds.'
     }
     if (![NoxSmokeWindow]::SendTimelineMouse($overlay, 0x0201, 0.25)) {
         throw 'Could not press the playback timeline.'

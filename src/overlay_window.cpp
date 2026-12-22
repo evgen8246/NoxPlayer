@@ -21,6 +21,7 @@ bool OverlayWindow::create(HINSTANCE hInstance, HWND owner_hwnd) {
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
+    wc.style = CS_DBLCLKS;
     wc.lpfnWndProc = &OverlayWindow::wnd_proc;
     wc.hInstance = hInstance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -152,6 +153,7 @@ void OverlayWindow::set_hud_visible(bool visible) {
 }
 
 void OverlayWindow::set_home(bool visible) {
+    if (hwnd_) KillTimer(hwnd_, kTimerVideoClick);
     home = visible;
     if (!home) return;
     active_popup_ = ActivePopupMenu::None;
@@ -186,8 +188,7 @@ bool OverlayWindow::is_cursor_over_controls() const {
     if (pt_in_rect(play_capsule_rect_, x, y) ||
         pt_in_rect(scrub_capsule_rect_, x, y) ||
         pt_in_rect(ctl_capsule_rect_, x, y) ||
-        pt_in_rect(top_bar_rect_, x, y) || pt_in_rect(url_btn_rect_, x, y) ||
-        pt_in_rect(settings_btn_rect_, x, y)) {
+        pt_in_rect(top_bar_rect_, x, y)) {
         return true;
     }
     if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, x, y)) {
