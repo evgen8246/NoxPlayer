@@ -2,6 +2,7 @@
 #include "../resources/resource.h"
 
 #include <commctrl.h>
+#include <dwmapi.h>
 #include <windowsx.h>
 #include <uxtheme.h>
 
@@ -108,6 +109,16 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
     return 0;
 }
 
+void strip_system_frame(HWND window, LONG_PTR styles, LONG_PTR extended_styles) {
+    const auto style = GetWindowLongPtrW(window, GWL_STYLE);
+    const auto ex_style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+    if (!(style & styles) && !(ex_style & extended_styles)) return;
+    SetWindowLongPtrW(window, GWL_STYLE, style & ~styles);
+    SetWindowLongPtrW(window, GWL_EXSTYLE, ex_style & ~extended_styles);
+    SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
 BOOL CALLBACK theme_control(HWND control, LPARAM) {
     wchar_t name[32]{};
     GetClassNameW(control, name, 32);
@@ -116,6 +127,13 @@ BOOL CALLBACK theme_control(HWND control, LPARAM) {
         SetWindowSubclass(control, paint_button, 1, type == BS_AUTOCHECKBOX);
     } else if (lstrcmpiW(name, L"Edit") == 0 || lstrcmpiW(name, L"ComboBox") == 0) {
         SetWindowTheme(control, L"DarkMode_Explorer", nullptr);
+        strip_system_frame(control, WS_BORDER,
+                           WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE);
+        if (lstrcmpiW(name, L"Edit") == 0) {
+            const auto padding = MulDiv(6, GetDpiForWindow(control), 96);
+            SendMessageW(control, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
+                         MAKELPARAM(padding, padding));
+        }
     }
     return TRUE;
 }
@@ -124,6 +142,10 @@ BOOL CALLBACK theme_control(HWND control, LPARAM) {
 INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
     switch (message) {
         case WM_INITDIALOG: {
+            strip_system_frame(dialog, WS_CAPTION | WS_THICKFRAME,
+                               WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE);
+            const DWMNCRENDERINGPOLICY rendering = DWMNCRP_DISABLED;
+            DwmSetWindowAttribute(dialog, DWMWA_NCRENDERING_POLICY, &rendering, sizeof(rendering));
             set_window_corners(dialog, 14);
             EnumChildWindows(dialog, theme_control, 0);
             break;

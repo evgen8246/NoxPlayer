@@ -103,6 +103,7 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
 } // namespace
 
 void MainWindow::open_settings_dialog() {
+    if (modal_dialog_open_) return;
     SettingsDialogState state{};
     state.config = config_;
     if (initialized_) {
@@ -110,7 +111,7 @@ void MainWindow::open_settings_dialog() {
         state.config.speed = clamp_playback_speed(mpv_.state().speed);
     }
 
-    const auto result = run_modal([&] {
+    const auto result = run_player_dialog([&] {
         return DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_SETTINGS), hwnd_,
             settings_dialog_proc, reinterpret_cast<LPARAM>(&state));
     });

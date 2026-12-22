@@ -59,8 +59,9 @@ INT_PTR CALLBACK url_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp
 }
 
 void MainWindow::open_url_dialog() {
+    if (modal_dialog_open_) return;
     OpenUrlDialog options{{}, config_.network_disk_cache};
-    const auto result = run_modal([&] {
+    const auto result = run_player_dialog([&] {
         return DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_OPEN_URL), hwnd_,
             url_dialog_proc, reinterpret_cast<LPARAM>(&options));
     });
