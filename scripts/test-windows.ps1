@@ -135,13 +135,16 @@ public static class NoxSmokeWindow {
         return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | (x & 0xFFFF)));
     }
 
-    public static bool UrlFollowsHomeButton(IntPtr overlay, IntPtr dialog) {
-        if (!GetWindowRect(overlay, out Rect outer) || !GetClientRect(overlay, out Rect client) ||
-            !GetWindowRect(dialog, out Rect inner)) return false;
+    public static bool UrlFollowsHomeButton(IntPtr owner, IntPtr overlay, IntPtr dialog) {
+        if (!GetWindowRect(owner, out Rect ownerBounds) || !GetWindowRect(overlay, out Rect outer) ||
+            !GetClientRect(overlay, out Rect client) || !GetWindowRect(dialog, out Rect inner)) return false;
         double scale = Math.Min(client.Right / 1280.0, client.Bottom / 720.0);
         double buttonRight = outer.Left + client.Right / 2.0 + (1048 - 640) * scale;
         double buttonBottom = outer.Top + client.Bottom / 2.0 + (132 - 360) * scale;
-        return Math.Abs(inner.Right - buttonRight) <= 2 &&
+        // A wide dialog aligns to the player's left edge when it cannot
+        // fit between that edge and the button's right edge.
+        double expectedRight = Math.Max(buttonRight, ownerBounds.Left + inner.Right - inner.Left);
+        return Math.Abs(inner.Right - expectedRight) <= 2 &&
             inner.Top >= buttonBottom - 1 &&
             inner.Top <= buttonBottom + Math.Max(2, 6 * GetDpiForWindow(overlay) / 96.0);
     }
@@ -349,7 +352,7 @@ public static class NoxSmokeWindow {
             throw 'The URL dialog opened outside the player window.'
         }
         Start-Sleep -Milliseconds 200
-        if (![NoxSmokeWindow]::UrlFollowsHomeButton($overlay, $dialog)) {
+        if (![NoxSmokeWindow]::UrlFollowsHomeButton($owner, $overlay, $dialog)) {
             throw 'The URL dialog did not settle below the home screen URL button.'
         }
         Click-Home 964 110
