@@ -152,7 +152,7 @@ void MainWindow::show_hud_temporarily() {
 
 void MainWindow::hide_hud_and_cursor() {
     KillTimer(hwnd_, kTimerHideHud);
-    if (overlay_.home || modal_dialog_open_ || overlay_.is_cursor_over_controls() || overlay_.has_open_popup()) return;
+    if (overlay_.is_home() || modal_dialog_open_ || overlay_.is_cursor_over_controls() || overlay_.has_open_popup()) return;
 
     const HWND fg = GetForegroundWindow();
     if (fg != hwnd_ && fg != overlay_.hwnd()) {

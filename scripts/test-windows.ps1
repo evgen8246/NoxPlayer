@@ -201,7 +201,8 @@ public static class NoxSmokeWindow {
         throw "Playback timed out waiting for $title. Window handle $($process.MainWindowHandle). Title '$($process.MainWindowTitle)'. Log present: $(Test-Path $log)."
     }
 
-    $process = Start-Process -FilePath $Player -ArgumentList ('"' + $folder.FullName + '"') -PassThru
+    # Exercise relative paths through folder import and reopening from the home screen.
+    $process = Start-Process -FilePath $Player -WorkingDirectory $work -ArgumentList ('"' + $folder.Name + '"') -PassThru
     Wait-ForPlayback '2.mkv' 1
     # WM_KEYDOWN and VK_NEXT exercise the player's Page Down handler.
     if (![NoxSmokeWindow]::PostMessage($process.MainWindowHandle, 0x0100, [UIntPtr]0x22, [IntPtr]0)) {

@@ -56,6 +56,10 @@ target_link_libraries(nox_thumbnails PUBLIC nox_core PRIVATE windowscodecs ole32
 if (BUILD_TESTING)
     add_executable(thumbnails-test tests/thumbnails.cpp)
     target_link_libraries(thumbnails-test PRIVATE nox_thumbnails)
+
+    add_executable(recent-test tests/recent.cpp src/recent.cpp src/app_config.cpp src/win_util.cpp)
+    target_link_libraries(recent-test PRIVATE nox_core shell32 ole32 uuid)
+    add_test(NAME recent COMMAND recent-test)
 endif()
 
 add_executable(NoxPlayer WIN32

@@ -1,9 +1,11 @@
 #include "main_window.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <format>
 #include <utility>
 
+#include "http_media_url.hpp"
 #include "playback_format.hpp"
 
 void MainWindow::apply_playback_settings() {
@@ -18,7 +20,7 @@ void MainWindow::wire_callbacks() {
     };
     mpv_.on_state_changed = [this]() { sync_overlay_state(); };
     mpv_.on_playback_error = [this](bool network) {
-        overlay_.home = true;
+        overlay_.set_home(true);
         show_hud_temporarily();
         overlay_.show_osd(network
             ? L"Не удалось открыть видео. Проверьте ссылку и подключение."
@@ -94,7 +96,16 @@ void MainWindow::wire_callbacks() {
 }
 
 void MainWindow::open_files(const std::vector<std::wstring>& paths, bool append) {
-    import_worker_.submit(media::Paths(paths.begin(), paths.end()), append);
+    media::Paths inputs;
+    inputs.reserve(paths.size());
+    for (const auto& path : paths) {
+        auto& input = inputs.emplace_back(path);
+        if (input.empty() || input.is_absolute() || media::parse_http_media_url(path)) continue;
+        std::error_code error;
+        auto absolute = std::filesystem::absolute(input, error);
+        if (!error) input = std::move(absolute);
+    }
+    import_worker_.submit(std::move(inputs), append);
 }
 
 void MainWindow::apply_import(const media::ImportResult& result) {
@@ -147,7 +158,7 @@ void MainWindow::prepare_media(std::wstring_view path) {
         mpv_.write_watch_later();
     }
     current_local_.clear();
-    overlay_.home = false;
+    overlay_.set_home(false);
     show_hud_temporarily();
     overlay_.cancel_drag();
     overlay_.clear_preview_thumbnail();

@@ -145,6 +145,16 @@ void OverlayWindow::set_hud_visible(bool visible) {
     if (window_shown_) render();
 }
 
+void OverlayWindow::set_home(bool visible) {
+    home = visible;
+    if (!home) return;
+    active_popup_ = ActivePopupMenu::None;
+    target_popup_ = ActivePopupMenu::None;
+    popup_anim_progress_ = 0.0f;
+    popup_rows_.clear();
+    hovered_popup_row_ = -1;
+}
+
 void OverlayWindow::set_playlist_open(bool open) {
     if (playlist_open_ == open) return;
     playlist_open_ = open;

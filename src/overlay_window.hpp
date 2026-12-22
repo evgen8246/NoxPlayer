@@ -57,6 +57,8 @@ public:
 
     void update_state(bool fullscreen, bool maximized);
     void set_hud_visible(bool visible);
+    void set_home(bool visible);
+    bool is_home() const { return home; }
     bool is_hud_visible() const { return hud_visible_; }
     bool is_cursor_over_controls() const;
     bool has_open_popup() const { return active_popup_ != ActivePopupMenu::None || playlist_open_; }
@@ -84,7 +86,6 @@ public:
     std::function<void(int64_t id)> on_select_sub;
     std::function<void()> on_add_sub_file;
     RecentVideos recent;
-    bool home = true;
     std::function<void(const std::wstring&)> on_recent;
     std::function<void()> on_open_file;
     std::function<void()> on_open_url;
@@ -101,6 +102,7 @@ public:
     std::function<void(POINT screen_pt)> on_context_menu;
 
 private:
+    bool home = true;
     static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     static bool pt_in_rect(const D2D1_RECT_F& r, float x, float y) {
         return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
