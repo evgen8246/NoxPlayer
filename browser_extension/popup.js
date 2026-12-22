@@ -34,7 +34,7 @@ function renderStreams(streams) {
     btn.appendChild(urlSpan);
 
     btn.onclick = () => {
-      setStatus("Отправка в MiniPlayer…");
+      setStatus("Отправка в NoxPlayer…");
       chrome.runtime.sendMessage(
         {
           type: "OPEN_IN_MINIPLAYER",
@@ -49,7 +49,7 @@ function renderStreams(streams) {
               true
             );
           } else {
-            setStatus("Запущено в MiniPlayer");
+            setStatus("Запущено в NoxPlayer");
             setTimeout(() => window.close(), 500);
           }
         }

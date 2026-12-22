@@ -105,6 +105,7 @@ target_include_directories(NoxPlayer PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/resources"
     "${MPV_ROOT}/include"
 )
+target_compile_definitions(NoxPlayer PRIVATE NOXPLAYER_VERSION=L"${PROJECT_VERSION}")
 
 target_link_options(NoxPlayer PRIVATE "/DELAYLOAD:libmpv-2.dll" "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/resources/app.manifest")
 
