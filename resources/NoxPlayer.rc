@@ -38,21 +38,21 @@ BEGIN
     END
 END
 
-IDD_OPEN_URL DIALOGEX 0, 0, 310, 137
+IDD_OPEN_URL DIALOGEX 0, 0, 280, 108
 STYLE DS_SETFONT | WS_POPUP
 CAPTION "Открыть URL"
 FONT 9, "Segoe UI"
 BEGIN
-    LTEXT           "Открыть URL", -1, 12, 11, 260, 12
-    PUSHBUTTON      "×", IDC_PLAYER_DIALOG_CLOSE, 276, 7, 22, 17, NOT WS_TABSTOP
+    LTEXT           "Открыть URL", -1, 10, 8, 220, 12
+    PUSHBUTTON      "×", IDC_PLAYER_DIALOG_CLOSE, 246, 5, 22, 16, NOT WS_TABSTOP
 
-    LTEXT           "Ссылка на видео или поток (HTTP/HTTPS):", -1, 10, 38, 290, 12
-    EDITTEXT        IDC_URL_INPUT, 10, 53, 290, 15, ES_AUTOHSCROLL
+    LTEXT           "Ссылка на видео или поток (HTTP/HTTPS):", -1, 10, 24, 260, 10
+    EDITTEXT        IDC_URL_INPUT, 10, 36, 260, 15, ES_AUTOHSCROLL
     CONTROL         "Временный кэш на диске (может занять много места)", IDC_URL_DISK_CACHE,
-                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 10, 75, 290, 12
-    LTEXT           "", IDC_URL_ERROR, 10, 91, 290, 12
-    DEFPUSHBUTTON   "Открыть", IDOK, 186, 112, 55, 15
-    PUSHBUTTON      "Отмена", IDCANCEL, 245, 112, 55, 15
+                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 10, 55, 260, 12
+    LTEXT           "", IDC_URL_ERROR, 10, 69, 260, 14
+    DEFPUSHBUTTON   "Открыть", IDOK, 156, 86, 55, 15
+    PUSHBUTTON      "Отмена", IDCANCEL, 215, 86, 55, 15
 END
 
 IDD_SETTINGS DIALOGEX 0, 0, 320, 264

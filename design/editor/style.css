@@ -158,7 +158,17 @@ input[type=range]{accent-color:var(--ui-accent);width:100%;margin:0}
 .modal .align-right{justify-content:flex-end}
 #media-error{color:#ffa6ba}
 #settings{--dw:320;--dh:264}
-#url{--dw:310;--dh:137}
+#url{
+  --dw:280;--dh:108;
+  position:absolute;left:var(--anchor-x,0);top:var(--anchor-y,0);
+  transform-origin:var(--origin-x,50%) var(--origin-y,0);
+  animation:url-reveal 180ms cubic-bezier(.16,1,.3,1);
+}
+@keyframes url-reveal{
+  from{opacity:0;transform:translateY(var(--reveal-y,-8px)) scale(.86,.76)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+@media (prefers-reduced-motion:reduce){#url{animation:none}}
 
 .player::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 24% -20%,rgb(255 255 255 / calc(var(--shine)*.01)),transparent 63%)}
 #playlist footer{position:absolute;bottom:13px;left:12px;right:12px;display:flex;gap:8px}

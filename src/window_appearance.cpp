@@ -126,10 +126,11 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
     return 0;
 }
 
-void position_player_dialog(HWND dialog) {
+void position_player_dialog(HWND dialog, const RECT* anchor) {
     const HWND owner = GetWindow(dialog, GW_OWNER);
     RECT bounds{}, modal{};
     if (!owner || !GetWindowRect(owner, &bounds) || !GetWindowRect(dialog, &modal)) return;
+    const RECT original_owner = bounds;
     const LONG width = modal.right - modal.left;
     const LONG height = modal.bottom - modal.top;
     const LONG padding = MulDiv(8, GetDpiForWindow(dialog), 96);
@@ -158,10 +159,21 @@ void position_player_dialog(HWND dialog) {
             bounds = visible;
     }
 
-    SetWindowPos(dialog, nullptr,
-                 bounds.left + (bounds.right - bounds.left - width) / 2,
-                 bounds.top + (bounds.bottom - bounds.top - height) / 2,
-                 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    LONG x = bounds.left + (bounds.right - bounds.left - width) / 2;
+    LONG y = bounds.top + (bounds.bottom - bounds.top - height) / 2;
+    if (anchor && anchor->right > anchor->left) {
+        RECT button = *anchor;
+        RECT owner_now{};
+        if (GetWindowRect(owner, &owner_now))
+            OffsetRect(&button, owner_now.left - original_owner.left, owner_now.top - original_owner.top);
+        const LONG right = std::max(bounds.left, bounds.right - width);
+        const LONG bottom = std::max(bounds.top, bounds.bottom - height);
+        x = std::clamp(button.right - width, bounds.left, right);
+        const LONG below = button.bottom + padding / 2;
+        const LONG above = button.top - height - padding / 2;
+        y = below > bottom && above >= bounds.top ? above : std::clamp(below, bounds.top, bottom);
+    }
+    SetWindowPos(dialog, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 void paint_dialog_background(HWND dialog, HDC dc) {
@@ -208,14 +220,14 @@ BOOL CALLBACK theme_control(HWND control, LPARAM) {
 }
 }
 
-INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
+INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp, const RECT* anchor) {
     switch (message) {
         case WM_INITDIALOG: {
             strip_system_frame(dialog, WS_CAPTION | WS_THICKFRAME,
                                WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE);
             const DWMNCRENDERINGPOLICY rendering = DWMNCRP_DISABLED;
             DwmSetWindowAttribute(dialog, DWMWA_NCRENDERING_POLICY, &rendering, sizeof(rendering));
-            position_player_dialog(dialog);
+            position_player_dialog(dialog, anchor);
             set_window_corners(dialog, dialog_corner_radius);
             EnumChildWindows(dialog, theme_control, 0);
             break;

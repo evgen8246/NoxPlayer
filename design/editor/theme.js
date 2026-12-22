@@ -228,7 +228,7 @@ const initialTheme = {
     "field": "#8f90a3",
     "field-border": "#66698d",
     "accent": "#b1c0ff",
-    "width": 543,
-    "height": 257
+    "width": 490,
+    "height": 203
   }
 };

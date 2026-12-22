@@ -135,6 +135,17 @@ public static class NoxSmokeWindow {
         return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | (x & 0xFFFF)));
     }
 
+    public static bool UrlFollowsHomeButton(IntPtr overlay, IntPtr dialog) {
+        if (!GetWindowRect(overlay, out Rect outer) || !GetClientRect(overlay, out Rect client) ||
+            !GetWindowRect(dialog, out Rect inner)) return false;
+        double scale = Math.Min(client.Right / 1280.0, client.Bottom / 720.0);
+        double buttonRight = outer.Left + client.Right / 2.0 + (1048 - 640) * scale;
+        double buttonBottom = outer.Top + client.Bottom / 2.0 + (132 - 360) * scale;
+        return Math.Abs(inner.Right - buttonRight) <= 2 &&
+            inner.Top >= buttonBottom - 1 &&
+            inner.Top <= buttonBottom + Math.Max(2, 6 * GetDpiForWindow(overlay) / 96.0);
+    }
+
     public static bool WindowContains(IntPtr owner, IntPtr child) {
         return GetWindowRect(owner, out Rect outer) && GetWindowRect(child, out Rect inner) &&
             outer.Left <= inner.Left && outer.Top <= inner.Top &&
@@ -336,6 +347,10 @@ public static class NoxSmokeWindow {
         $dialog = Open-UrlTestDialog -HomeScreen
         if (![NoxSmokeWindow]::WindowContains($owner, $dialog)) {
             throw 'The URL dialog opened outside the player window.'
+        }
+        Start-Sleep -Milliseconds 200
+        if (![NoxSmokeWindow]::UrlFollowsHomeButton($overlay, $dialog)) {
+            throw 'The URL dialog did not settle below the home screen URL button.'
         }
         Click-Home 964 110
         Start-Sleep -Milliseconds 250

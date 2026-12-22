@@ -60,7 +60,7 @@ const defaults = {
   hud: {...common, width:960, height:64, 'control-width':258, gap:12, radius:32, pad:100, accent:'#ffffff'},
   playlist: {...common, width:320, height:670, pad:16, radius:24, opacity:56},
   settings: {...dialog, width:560, height:495},
-  url: {...dialog, width:543, height:257}
+  url: {...dialog, width:490, height:203}
 };
 const nodes = {
   player:[player], bar:[pick('.titlebar')], card:[pick('[data-film="0"]')],
@@ -86,6 +86,7 @@ let simulatedPlayback;
 let state = structuredClone(defaults);
 let tab = 'glass';
 let baseView = 'home';
+let urlAnchor = pick('.top-url');
 
 function normalize(key, value, fallback) {
   const fields = geometry[key] || optics[key];
@@ -95,6 +96,10 @@ function normalize(key, value, fallback) {
 }
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey)) ?? initialTheme;
+  if (saved.url?.width === 543 && saved.url?.height === 257) {
+    saved.url.width = defaults.url.width;
+    saved.url.height = defaults.url.height;
+  }
   for (const [name, values] of Object.entries(defaults)) {
     for (const [key, value] of Object.entries(values)) {
       state[name][key] = normalize(key, saved?.[name]?.[key] ?? value, value);
@@ -115,6 +120,7 @@ function fit() {
   viewport.style.height = `${height * scale}px`;
   player.style.setProperty('--home-scale', Math.min(width / 1280, height / 720));
   player.style.transform = `scale(${scale})`;
+  positionUrl();
   pick('#dimensions').value = `${width} × ${height} px · ${Math.round(scale * 100)}%`;
 }
 function apply(name) {
@@ -181,8 +187,31 @@ function drawControls() {
     controls.append(wrapper);
   }
 }
+function positionUrl() {
+  const dialog = pick('#url');
+  if (dialog.hidden) return;
+  const frame = player.getBoundingClientRect();
+  const button = urlAnchor.getBoundingClientRect();
+  const scale = frame.width / player.offsetWidth;
+  if (!scale) return;
+  const right = (button.right - frame.left) / scale;
+  const bottom = (button.bottom - frame.top) / scale;
+  const top = (button.top - frame.top) / scale;
+  const x = Math.min(Math.max(0, right - dialog.offsetWidth), player.clientWidth - dialog.offsetWidth);
+  const floor = player.clientHeight - dialog.offsetHeight;
+  const above = bottom + 4 > floor && top - dialog.offsetHeight - 4 >= 0;
+  const y = above ? top - dialog.offsetHeight - 4 : Math.min(bottom + 4, floor);
+  const origin = Math.max(0, Math.min(dialog.offsetWidth, right - x - button.width / scale / 2));
+  dialog.style.setProperty('--anchor-x', x + 'px');
+  dialog.style.setProperty('--anchor-y', y + 'px');
+  dialog.style.setProperty('--origin-x', origin + 'px');
+  dialog.style.setProperty('--origin-y', above ? '100%' : '0');
+  dialog.style.setProperty('--reveal-y', above ? '8px' : '-8px');
+}
+
 function show(view) {
   const modal = view === 'url' || view === 'settings';
+  const urlWasOpen = !pick('#url').hidden;
   if (!modal) baseView = view;
   player.dataset.view = baseView;
   pick('.home').hidden = baseView !== 'home';
@@ -191,6 +220,13 @@ function show(view) {
   pick('.shade').hidden = !modal;
   pick('#settings').hidden = view !== 'settings';
   pick('#url').hidden = view !== 'url';
+  if (view === 'url') {
+    if (!urlAnchor.getClientRects().length) urlAnchor = pick('.top-url');
+    positionUrl();
+    pick('#media-url').focus({preventScroll:true});
+  } else if (urlWasOpen && !modal) {
+    urlAnchor.focus({preventScroll:true});
+  }
   for (const button of all('[data-view]', pick('.toolbar'))) button.setAttribute('aria-pressed', button.dataset.view === view);
 }
 function selectView(view) {
@@ -232,7 +268,10 @@ for (const button of all('[data-view]', pick('.toolbar'))) {
     else selectView(button.dataset.view);
   };
 }
-for (const button of all('[data-open]')) button.onclick = () => selectView(button.dataset.open);
+for (const button of all('[data-open]')) button.onclick = () => {
+  if (button.dataset.open === 'url') urlAnchor = button;
+  selectView(button.dataset.open);
+};
 for (const button of all('[data-close]')) button.onclick = () => selectView(baseView);
 for (const button of all('[data-film]')) button.onclick = () => showScene(Number(button.dataset.film));
 for (const button of all('[data-tab]')) button.onclick = () => {
