@@ -27,18 +27,18 @@ void set_window_corners(HWND window, int radius_dip) {
 
 namespace {
 constexpr int dialog_corner_radius = 14;
-constexpr COLORREF field = RGB(143, 144, 163);
-constexpr COLORREF input_text = RGB(17, 17, 25);
-constexpr COLORREF button_fill = RGB(35, 36, 53);
+// Flat Win32 equivalent of the editor control tint: 18% field colour
+// mixed with the #111119 surface, then composited over the dialog.
+constexpr COLORREF control_tint = RGB(40, 40, 50);
 constexpr COLORREF text = RGB(247, 247, 252);
-constexpr COLORREF border = RGB(102, 105, 141);
+constexpr COLORREF border = RGB(134, 136, 165);
 constexpr COLORREF accent = RGB(177, 192, 255);
 
 struct DialogBrushes {
     COLORREF background;
     HBRUSH background_brush = CreateSolidBrush(background);
     HBRUSH outline_brush;
-    HBRUSH field_brush = CreateSolidBrush(field);
+    HBRUSH field_brush = CreateSolidBrush(control_tint);
 
     DialogBrushes(COLORREF fill, COLORREF outline)
         : background(fill), outline_brush(CreateSolidBrush(outline)) {}
@@ -50,8 +50,7 @@ struct DialogBrushes {
 };
 
 const DialogBrushes& dialog_brushes(HWND dialog) {
-    // Standard Win32 controls need an opaque surface. Use solid glass tints
-    // and keep input glyphs readable over the approved lighter field color.
+    // Win32 paints these child controls over the dialog’s solid tint.
     static const DialogBrushes settings(RGB(30, 31, 44), RGB(66, 68, 91));
     static const DialogBrushes url(RGB(21, 22, 33), RGB(91, 92, 100));
     return GetDlgItem(dialog, IDC_URL_INPUT) ? url : settings;
@@ -85,27 +84,36 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
     const bool checked = is_toggle && (state & BST_CHECKED);
     const int height = r.bottom - r.top;
     const auto shape_fill = checked ? accent : primary ? (pressed ? accent : text) :
-                                                  (pressed ? RGB(59, 60, 83) : button_fill);
+                                                  (pressed ? RGB(59, 60, 83) : control_tint);
     HBRUSH fill = CreateSolidBrush(shape_fill);
     HPEN outline = CreatePen(PS_SOLID, 1, primary || checked ? shape_fill : border);
     SelectObject(dc, fill);
     SelectObject(dc, outline);
     if (is_toggle) {
+        // Paint the entire interactive row in the same style as the fields.
+        const auto shape_brush = SelectObject(dc, brushes.field_brush);
+        const auto shape_pen = SelectObject(dc, GetStockObject(DC_PEN));
+        SetDCPenColor(dc, border);
+        const int corner = MulDiv(16, GetDpiForWindow(button), 96);
+        RoundRect(dc, 0, 0, r.right, r.bottom, corner, corner);
+        SelectObject(dc, shape_pen);
+        SelectObject(dc, shape_brush);
         const UINT dpi = GetDpiForWindow(button);
         const int track_h = std::min(height - 2, MulDiv(16, dpi, 96));
         const int track_w = MulDiv(30, dpi, 96);
         const int y = (height - track_h) / 2;
         const int inset = MulDiv(3, dpi, 96);
         const int knob = track_h - 2 * inset;
-        RoundRect(dc, 1, y, 1 + track_w, y + track_h, track_h, track_h);
+        const int leading = MulDiv(8, dpi, 96);
+        RoundRect(dc, leading, y, leading + track_w, y + track_h, track_h, track_h);
         const auto track_brush = SelectObject(dc, GetStockObject(DC_BRUSH));
         const auto track_pen = SelectObject(dc, GetStockObject(NULL_PEN));
         SetDCBrushColor(dc, checked ? brushes.background : color);
-        const int knob_x = checked ? 1 + track_w - inset - knob : 1 + inset;
+        const int knob_x = checked ? leading + track_w - inset - knob : leading + inset;
         Ellipse(dc, knob_x, y + inset, knob_x + knob, y + inset + knob);
         SelectObject(dc, track_pen);
         SelectObject(dc, track_brush);
-        r.left += track_w + MulDiv(8, dpi, 96);
+        r.left += leading + track_w + MulDiv(8, dpi, 96);
     } else {
         RoundRect(dc, 0, 0, r.right, r.bottom, height, height);
     }
@@ -209,7 +217,8 @@ BOOL CALLBACK theme_control(HWND control, LPARAM) {
         const auto type = GetWindowLongPtrW(control, GWL_STYLE) & BS_TYPEMASK;
         SetWindowSubclass(control, paint_button, 1, type == BS_AUTOCHECKBOX);
     } else if (lstrcmpiW(name, L"Edit") == 0 || lstrcmpiW(name, L"ComboBox") == 0) {
-        SetWindowTheme(control, L"DarkMode_Explorer", nullptr);
+        // Let the parent supply the same text and fill for edits and dropdowns.
+        SetWindowTheme(control, L"", L"");
         strip_system_frame(control, WS_BORDER,
                            WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE);
         if (lstrcmpiW(name, L"Edit") == 0) {
@@ -269,8 +278,8 @@ INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp, con
             const bool input = message == WM_CTLCOLOREDIT || message == WM_CTLCOLORLISTBOX ||
                                lstrcmpiW(name, L"Edit") == 0;
             SetTextColor(dc, GetDlgCtrlID(control) == IDC_URL_ERROR
-                         ? RGB(255, 166, 186) : (input ? input_text : text));
-            SetBkColor(dc, input ? field : brushes.background);
+                         ? RGB(255, 166, 186) : text);
+            SetBkColor(dc, input ? control_tint : brushes.background);
             return reinterpret_cast<INT_PTR>(input ? brushes.field_brush : brushes.background_brush);
         }
     }
