@@ -132,6 +132,16 @@ public static class NoxSmokeWindow {
         return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | (x & 0xFFFF)));
     }
 
+    public static int CountPlayerDialogs(IntPtr owner) {
+        int count = 0;
+        EnumThreadWindows(GetWindowThreadProcessId(owner, out _), (hwnd, _) => {
+            if (GetWindow(hwnd, 4) == owner && IsWindowVisible(hwnd) &&
+                (GetDlgItem(hwnd, 1002) != IntPtr.Zero || GetDlgItem(hwnd, 1101) != IntPtr.Zero)) count++;
+            return true;
+        }, IntPtr.Zero);
+        return count;
+    }
+
     public static IntPtr FindUrlDialog(IntPtr owner) {
         IntPtr dialog = IntPtr.Zero;
         EnumThreadWindows(GetWindowThreadProcessId(owner, out _), (hwnd, _) => {
@@ -313,6 +323,12 @@ public static class NoxSmokeWindow {
         }
 
         $dialog = Open-UrlTestDialog -HomeScreen
+        Click-Home 964 110
+        Start-Sleep -Milliseconds 250
+        if ([NoxSmokeWindow]::CountPlayerDialogs($owner) -ne 1 -or
+            [NoxSmokeWindow]::FindUrlDialog($owner) -ne $dialog) {
+            throw 'Opening the URL dialog again created a second modal window.'
+        }
         if (![NoxSmokeWindow]::EnterUrl($dialog, 'file:///local.mkv', $false)) {
             throw 'Could not submit an unsupported URL for validation.'
         }
