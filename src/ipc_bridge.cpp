@@ -260,7 +260,7 @@ bool IpcBridge::send_json_to_pipe(const std::string& utf8_json, bool launch_if_m
 
     HANDLE pipe = try_open();
     if (pipe == INVALID_HANDLE_VALUE && launch_if_missing) {
-        // Запускаем основной экземпляр MiniPlayer.exe и ждём поднятия пайпа до 3 сек
+        // Запускаем основной экземпляр NoxPlayer.exe и ждём поднятия пайпа до 3 сек
         const std::wstring exe = get_exe_path();
         STARTUPINFOW si{sizeof(si)};
         PROCESS_INFORMATION pi{};
@@ -310,7 +310,7 @@ bool IpcBridge::register_native_messaging_host(std::wstring_view extension_id) {
         if (!mf.is_open()) return false;
         mf << "{\n"
            << "  \"name\": \"" << wide_to_utf8(kNativeHostName) << "\",\n"
-           << "  \"description\": \"MiniPlayer Native Messaging Bridge\",\n"
+           << "  \"description\": \"NoxPlayer Native Messaging Bridge\",\n"
            << "  \"path\": \"" << json_escape(wide_to_utf8(bat_path.wstring())) << "\",\n"
            << "  \"type\": \"stdio\",\n"
            << "  \"allowed_origins\": [\n"

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NoxPlayer VERSION 1.4.0 LANGUAGES CXX)
+project(NoxPlayer VERSION 1.4.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -105,6 +105,7 @@ target_include_directories(NoxPlayer PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/resources"
     "${MPV_ROOT}/include"
 )
+target_compile_definitions(NoxPlayer PRIVATE NOXPLAYER_VERSION=L"${PROJECT_VERSION}")
 
 target_link_options(NoxPlayer PRIVATE "/DELAYLOAD:libmpv-2.dll" "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/resources/app.manifest")
 
@@ -129,6 +130,7 @@ target_link_libraries(NoxPlayer PRIVATE
     dcomp
     dwmapi
     uxtheme
+    windowscodecs
     comctl32
     nox_thumbnails
     nox_core

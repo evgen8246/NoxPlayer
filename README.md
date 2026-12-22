@@ -1,10 +1,12 @@
 # NoxPlayer
 
+<img src="resources/logo.png" width="96" height="96" alt="Логотип NoxPlayer">
+
 Нативный видеоплеер для Windows x64 с интерфейсом Win32 и DirectX. Воспроизводит локальные файлы, видео по прямым HTTP/HTTPS-ссылкам и HLS/DASH-потоки из браузера (включая Kodik) через libmpv.
 
 ## Скачать и запустить
 
-Текущий стабильный выпуск — **1.4.0**. Выберите установщик или распакуйте портативный ZIP целиком и запустите `NoxPlayer.exe`. На странице выпуска также опубликованы контрольные суммы SHA‑256. Установщик без подписи Authenticode. [Скачать NoxPlayer 1.4.0](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.4.0)
+Текущий стабильный выпуск — **1.4.1**. Выберите установщик или распакуйте портативный ZIP целиком и запустите `NoxPlayer.exe`. На странице выпуска также опубликованы контрольные суммы SHA‑256. Установщик без подписи Authenticode. [Скачать NoxPlayer 1.4.1](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.4.1)
 
 ## Продолжить просмотр
 
@@ -66,7 +68,7 @@
 - [Подробное описание проекта, стадии разработки и handoff для следующего агента](docs/PROJECT_HANDOFF.md)
 - [Сборка, устройство проекта, тесты и выпуск](docs/development.md)
 - [Разбор рефакторинга](docs/refactoring.md)
-- [Заметки к текущему выпуску (1.4.0)](RELEASE_NOTES.md)
+- [Заметки к текущему выпуску (1.4.1)](RELEASE_NOTES.md)
 - [Зависимости и лицензии](third_party/THIRD_PARTY.md)
 - [Исторический handoff MiniPlayer v3](HANDOFF_FULL.md)
 

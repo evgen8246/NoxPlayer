@@ -30,12 +30,12 @@ public:
     IpcBridge(const IpcBridge&) = delete;
     IpcBridge& operator=(const IpcBridge&) = delete;
 
-    // Режим 1: Вызывается из main.cpp при запуске `MiniPlayer.exe --native-host`
-    // Читает Native Messaging JSON из stdin, пересылает в Named Pipe (запуская MiniPlayer при необходимости)
+    // Режим 1: Вызывается из main.cpp при запуске `NoxPlayer.exe --native-host`
+    // Читает Native Messaging JSON из stdin, пересылает в Named Pipe (запуская NoxPlayer при необходимости)
     // и возвращает код выхода процесса.
     static int run_native_host_mode();
 
-    // Режим 2: Вызывается из main.cpp при `MiniPlayer.exe --register-browser <extension_id>`
+    // Режим 2: Вызывается из main.cpp при `NoxPlayer.exe --register-browser <extension_id>`
     // Создаёт native_host.json в %APPDATA%\MiniPlayer\ и регистрирует HKCU для Chrome и Edge.
     static bool register_native_messaging_host(std::wstring_view extension_id);
 

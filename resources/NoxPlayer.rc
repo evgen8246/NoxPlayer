@@ -4,10 +4,11 @@
 #include "resource.h"
 
 IDI_APP_ICON ICON "app.ico"
+IDR_APP_LOGO RCDATA "logo.png"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,4,0,0
- PRODUCTVERSION 1,4,0,0
+ FILEVERSION 1,4,1,0
+ PRODUCTVERSION 1,4,1,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -24,11 +25,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "NoxPlayer"
             VALUE "FileDescription", "NoxPlayer — минималистичный видеоплеер для Windows"
-            VALUE "FileVersion", "1.4.0.0"
+            VALUE "FileVersion", "1.4.1.0"
             VALUE "InternalName", "NoxPlayer"
             VALUE "OriginalFilename", "NoxPlayer.exe"
             VALUE "ProductName", "NoxPlayer"
-            VALUE "ProductVersion", "1.4.0.0"
+            VALUE "ProductVersion", "1.4.1.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -54,7 +55,7 @@ BEGIN
     PUSHBUTTON      "Отмена", IDCANCEL, 245, 112, 55, 15
 END
 
-IDD_SETTINGS DIALOGEX 0, 0, 320, 242
+IDD_SETTINGS DIALOGEX 0, 0, 320, 264
 STYLE DS_SETFONT | WS_POPUP
 CAPTION "Настройки NoxPlayer"
 FONT 9, "Segoe UI"
@@ -86,4 +87,7 @@ BEGIN
     PUSHBUTTON      "Открыть mpv.log", IDC_SETTINGS_OPEN_LOG, 12, 214, 92, 16
     DEFPUSHBUTTON   "Сохранить", IDOK, 194, 214, 56, 16
     PUSHBUTTON      "Отмена", IDCANCEL, 254, 214, 56, 16
+
+    LTEXT           "project by evgen8246", -1, 12, 242, 180, 12
+    RTEXT           "", IDC_SETTINGS_VERSION, 194, 242, 114, 12
 END

@@ -54,6 +54,7 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
         CheckDlgButton(dialog, IDC_SETTINGS_AUTO_NEXT,
             state->config.auto_next ? BST_CHECKED : BST_UNCHECKED);
         SetDlgItemTextW(dialog, IDC_SETTINGS_CONFIG_DIR, AppConfig::config_dir().c_str());
+        SetDlgItemTextW(dialog, IDC_SETTINGS_VERSION, L"NoxPlayer " NOXPLAYER_VERSION);
         return TRUE;
     }
 

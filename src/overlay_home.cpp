@@ -61,7 +61,9 @@ void OverlayWindow::draw_home(float w, float h) {
         dc->FillRoundedRectangle(shape, white(hover(r) ? .16f : .08f));
         dc->DrawRoundedRectangle(shape, white(.3f));
     };
-    label(L"Плеер", RectF(20, 3, w-204, 25), 12);
+    if (!home_logo_) load_home_logo();
+    if (home_logo_) dc->DrawBitmap(home_logo_.Get(), RectF(20, 5, 38, 23));
+    label(L"NoxPlayer", RectF(home_logo_ ? 45.f : 20.f, 3, w-204, 25), 12);
     label(L"Продолжить просмотр", box(64,88,720,44), 32);
     home_url_ = box(880,88,168,44);
     home_file_ = box(1060,88,156,44);
