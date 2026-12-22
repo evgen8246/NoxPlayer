@@ -46,7 +46,7 @@ BEGIN
     PUSHBUTTON      "×", IDC_PLAYER_DIALOG_CLOSE, 276, 7, 22, 17, NOT WS_TABSTOP
 
     LTEXT           "Ссылка на видео или поток (HTTP/HTTPS):", -1, 10, 38, 290, 12
-    EDITTEXT        IDC_URL_INPUT, 10, 25, 290, 15, ES_AUTOHSCROLL
+    EDITTEXT        IDC_URL_INPUT, 10, 53, 290, 15, ES_AUTOHSCROLL
     CONTROL         "Временный кэш на диске (может занять много места)", IDC_URL_DISK_CACHE,
                     "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 10, 75, 290, 12
     LTEXT           "", IDC_URL_ERROR, 10, 91, 290, 12
@@ -63,13 +63,13 @@ BEGIN
     PUSHBUTTON      "×", IDC_PLAYER_DIALOG_CLOSE, 286, 7, 22, 17, NOT WS_TABSTOP
 
     LTEXT           "Буфер в ОЗУ (для потоков и HLS):", -1, 12, 42, 130, 12
-    COMBOBOX        IDC_SETTINGS_RAM_CACHE, 148, 11, 160, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    COMBOBOX        IDC_SETTINGS_RAM_CACHE, 148, 39, 160, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
     LTEXT           "Громкость (0–150%):", -1, 12, 64, 130, 12
-    EDITTEXT        IDC_SETTINGS_VOLUME, 148, 33, 60, 14, ES_NUMBER | ES_AUTOHSCROLL
+    EDITTEXT        IDC_SETTINGS_VOLUME, 148, 61, 60, 14, ES_NUMBER | ES_AUTOHSCROLL
 
     LTEXT           "Скорость воспроизведения:", -1, 12, 86, 130, 12
-    COMBOBOX        IDC_SETTINGS_SPEED, 148, 55, 100, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    COMBOBOX        IDC_SETTINGS_SPEED, 148, 83, 100, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
     CONTROL         "Временный кэш на диске для URL (по умолчанию)", IDC_SETTINGS_DISK_CACHE,
                     "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 108, 296, 12
@@ -81,7 +81,7 @@ BEGIN
                     "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 162, 296, 12
 
     LTEXT           "Папка настроек:", -1, 12, 184, 72, 12
-    EDITTEXT        IDC_SETTINGS_CONFIG_DIR, 84, 154, 224, 14, ES_READONLY | ES_AUTOHSCROLL
+    EDITTEXT        IDC_SETTINGS_CONFIG_DIR, 84, 182, 224, 14, ES_READONLY | ES_AUTOHSCROLL
 
     PUSHBUTTON      "Открыть mpv.log", IDC_SETTINGS_OPEN_LOG, 12, 214, 92, 16
     DEFPUSHBUTTON   "Сохранить", IDOK, 194, 214, 56, 16
