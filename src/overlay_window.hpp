@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include "recent.hpp"
 #include "playback_state.hpp"
 #include "playlist_model.hpp"
 #include "playlist_viewport.hpp"
@@ -82,6 +83,10 @@ public:
     std::function<void(int64_t id)> on_select_audio;
     std::function<void(int64_t id)> on_select_sub;
     std::function<void()> on_add_sub_file;
+    RecentVideos recent;
+    bool home = true;
+    std::function<void(const std::wstring&)> on_recent;
+    std::function<void()> on_open_file;
     std::function<void()> on_open_url;
     std::function<void()> on_open_settings;
     std::function<void()> on_toggle_mute;
@@ -118,6 +123,8 @@ private:
     void stop_popup_timer();
 
     void layout_hud_geometry(float dip_w, float dip_h);
+    void draw_home(float width, float height);
+    D2D1_RECT_F home_file_{}, home_url_{}, home_drop_{}, cards_[4]{};
     void draw_top_bar(float dip_w);
     void draw_glass_surface(const D2D1_RECT_F& rect, float radius, bool is_menu, float alpha);
     void draw_play_capsule();

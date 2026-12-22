@@ -89,7 +89,7 @@ void OverlayWindow::draw_top_bar(float dip_w) {
     if (top_shade_brush_) {
         d2d_context_->FillRectangle(top_bar_rect_, top_shade_brush_.Get());
     }
-    if (title_format_ && text_white_brush_ && !state_.media_title.empty()) {
+    if (!home && title_format_ && text_white_brush_ && !state_.media_title.empty()) {
         const D2D1_RECT_F tr = D2D1::RectF(12.0f, 4.0f, settings_btn_rect_.left - 12.0f, 24.0f);
         d2d_context_->DrawTextW(state_.media_title.c_str(), static_cast<UINT32>(state_.media_title.size()),
                                 title_format_.Get(), tr, text_white_brush_.Get(),
@@ -466,7 +466,11 @@ void OverlayWindow::render() {
     d2d_context_->BeginDraw();
     d2d_context_->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
 
-    if (hud_visible_ && hud_alpha_ > 0.01f) {
+    if (home) {
+        draw_home(dip_w, dip_h);
+        draw_top_bar(dip_w);
+        draw_playlist_drawer(dip_w, dip_h);
+    } else if (hud_visible_ && hud_alpha_ > 0.01f) {
         draw_top_bar(dip_w);
         draw_play_capsule();
         draw_scrubber_capsule();

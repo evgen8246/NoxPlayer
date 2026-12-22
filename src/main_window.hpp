@@ -102,6 +102,7 @@ private:
 
     HWND hwnd_ = nullptr;
     AppConfig config_{};
+    std::wstring current_local_;
     MpvEngine mpv_{};
     PlaylistModel playlist_{};
     OverlayWindow overlay_{mpv_.state(), playlist_};

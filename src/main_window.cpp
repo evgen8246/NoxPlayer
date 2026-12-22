@@ -19,6 +19,7 @@ MainWindow::~MainWindow() {
 bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     startup_.entry = startup_ms();
     config_.load();
+    overlay_.recent.load();
     startup_.settings = startup_ms();
 
     WNDCLASSEXW wc{};
@@ -103,6 +104,7 @@ void MainWindow::shutdown() {
     KillTimer(hwnd_, kTimerHideHud);
     ensure_cursor_visible();
     if (initialized_) {
+        overlay_.recent.remember(current_local_, mpv_.state().time_pos, mpv_.state().duration);
         mpv_.write_watch_later();
         capture_normal_window_rect();
         config_.save();
@@ -148,7 +150,7 @@ void MainWindow::show_hud_temporarily() {
 
 void MainWindow::hide_hud_and_cursor() {
     KillTimer(hwnd_, kTimerHideHud);
-    if (modal_dialog_open_ || overlay_.is_cursor_over_controls() || overlay_.has_open_popup()) return;
+    if (overlay_.home || modal_dialog_open_ || overlay_.is_cursor_over_controls() || overlay_.has_open_popup()) return;
 
     const HWND fg = GetForegroundWindow();
     if (fg != hwnd_ && fg != overlay_.hwnd()) {

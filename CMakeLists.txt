@@ -79,6 +79,8 @@ add_executable(NoxPlayer WIN32
     src/overlay_window.cpp
     src/overlay_graphics.cpp
     src/overlay_draw.cpp
+    src/overlay_home.cpp
+    src/recent.cpp
     src/overlay_menus.cpp
     src/overlay_input.cpp
     src/main_window.hpp

@@ -18,6 +18,8 @@ void MainWindow::wire_callbacks() {
     };
     mpv_.on_state_changed = [this]() { sync_overlay_state(); };
     mpv_.on_playback_error = [this](bool network) {
+        overlay_.home = true;
+        show_hud_temporarily();
         overlay_.show_osd(network
             ? L"Не удалось открыть видео. Проверьте ссылку и подключение."
             : L"Не удалось открыть видео.");
@@ -29,6 +31,8 @@ void MainWindow::wire_callbacks() {
         }
     };
 
+    overlay_.on_recent = [this](const std::wstring& path) { open_files({path}); };
+    overlay_.on_open_file = [this]() { open_file_dialog(false); };
     overlay_.on_open_url = [this]() { open_url_dialog(); };
     overlay_.on_open_settings = [this]() { open_settings_dialog(); };
     overlay_.on_toggle_play = [this]() { mpv_.toggle_pause(); };
@@ -120,6 +124,7 @@ void MainWindow::load_current_playlist_item() {
     }
 
     prepare_media(item->path);
+    if (!item->remote) current_local_ = item->path;
     mpv_.load_file(*item, config_.network_disk_cache);
     update_media_title(item->title);
 }
@@ -137,6 +142,13 @@ void MainWindow::open_pending_streams() {
 }
 
 void MainWindow::prepare_media(std::wstring_view path) {
+    if (!current_local_.empty() && mpv_.state().has_media) {
+        overlay_.recent.remember(current_local_, mpv_.state().time_pos, mpv_.state().duration);
+        mpv_.write_watch_later();
+    }
+    current_local_.clear();
+    overlay_.home = false;
+    show_hud_temporarily();
     overlay_.cancel_drag();
     overlay_.clear_preview_thumbnail();
     thumb_gen_.set_media(path);

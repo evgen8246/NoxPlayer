@@ -27,7 +27,7 @@ bool OverlayWindow::create(HINSTANCE hInstance, HWND owner_hwnd) {
     RegisterClassExW(&wc);
 
     hwnd_ = CreateWindowExW(
-        WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
+        WS_EX_ACCEPTFILES | WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
         kOverlayClassName,
         L"",
         WS_POPUP,
