@@ -132,6 +132,12 @@ public static class NoxSmokeWindow {
         return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | (x & 0xFFFF)));
     }
 
+    public static bool WindowContains(IntPtr owner, IntPtr child) {
+        return GetWindowRect(owner, out Rect outer) && GetWindowRect(child, out Rect inner) &&
+            outer.Left <= inner.Left && outer.Top <= inner.Top &&
+            outer.Right >= inner.Right && outer.Bottom >= inner.Bottom;
+    }
+
     public static int CountPlayerDialogs(IntPtr owner) {
         int count = 0;
         EnumThreadWindows(GetWindowThreadProcessId(owner, out _), (hwnd, _) => {
@@ -322,7 +328,11 @@ public static class NoxSmokeWindow {
             throw 'Clicking URL did not open the input dialog.'
         }
 
+        if (![NoxSmokeWindow]::MoveAndResize($owner)) { throw 'Could not move the player for the URL test.' }
         $dialog = Open-UrlTestDialog -HomeScreen
+        if (![NoxSmokeWindow]::WindowContains($owner, $dialog)) {
+            throw 'The URL dialog opened outside the player window.'
+        }
         Click-Home 964 110
         Start-Sleep -Milliseconds 250
         if ([NoxSmokeWindow]::CountPlayerDialogs($owner) -ne 1 -or

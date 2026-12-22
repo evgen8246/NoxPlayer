@@ -1,6 +1,7 @@
 #include "window_appearance.hpp"
 #include "../resources/resource.h"
 
+#include <algorithm>
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <windowsx.h>
@@ -25,6 +26,8 @@ void set_window_corners(HWND window, int radius_dip) {
 }
 
 namespace {
+constexpr int dialog_corner_radius = 14;
+constexpr COLORREF dialog_outline = RGB(66, 68, 91);
 constexpr COLORREF background = RGB(17, 17, 25);
 constexpr COLORREF field = RGB(35, 36, 53);
 constexpr COLORREF text = RGB(247, 247, 252);
@@ -109,6 +112,59 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
     return 0;
 }
 
+void position_player_dialog(HWND dialog) {
+    const HWND owner = GetWindow(dialog, GW_OWNER);
+    RECT bounds{}, modal{};
+    if (!owner || !GetWindowRect(owner, &bounds) || !GetWindowRect(dialog, &modal)) return;
+    const LONG width = modal.right - modal.left;
+    const LONG height = modal.bottom - modal.top;
+    const LONG padding = MulDiv(8, GetDpiForWindow(dialog), 96);
+
+    MONITORINFO monitor{sizeof(monitor)};
+    if (GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &monitor)) {
+        const RECT& work = monitor.rcWork;
+        RECT visible{};
+        if (!IntersectRect(&visible, &bounds, &work)) visible = bounds;
+        if (!IsZoomed(owner) && (visible.right - visible.left < width ||
+                                visible.bottom - visible.top < height) &&
+            width <= work.right - work.left && height <= work.bottom - work.top) {
+            // Fixed-size dialogs need room for every input. Grow a small player
+            // window just enough to keep the entire dialog reachable.
+            const LONG w = std::min(work.right - work.left,
+                                   std::max(bounds.right - bounds.left, width + 2 * padding));
+            const LONG h = std::min(work.bottom - work.top,
+                                   std::max(bounds.bottom - bounds.top, height + 2 * padding));
+            const auto x = std::clamp(bounds.left, work.left, work.right - w);
+            const auto y = std::clamp(bounds.top, work.top, work.bottom - h);
+            SetWindowPos(owner, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+            GetWindowRect(owner, &bounds);
+        }
+        if (IntersectRect(&visible, &bounds, &work) &&
+            visible.right - visible.left >= width && visible.bottom - visible.top >= height)
+            bounds = visible;
+    }
+
+    SetWindowPos(dialog, nullptr,
+                 bounds.left + (bounds.right - bounds.left - width) / 2,
+                 bounds.top + (bounds.bottom - bounds.top - height) / 2,
+                 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void paint_dialog_background(HWND dialog, HDC dc) {
+    RECT client{};
+    GetClientRect(dialog, &client);
+    static DialogBrushes brushes;
+    FillRect(dc, &client, brushes.background_brush);
+    const UINT dpi = GetDpiForWindow(dialog);
+    const int diameter = MulDiv(2 * dialog_corner_radius, dpi ? dpi : 96, 96);
+    HRGN shape = CreateRoundRectRgn(0, 0, client.right + 1, client.bottom + 1, diameter, diameter);
+    if (!shape) return;
+    static const auto outline = CreateSolidBrush(dialog_outline);
+    const int thickness = std::max(1, MulDiv(1, dpi ? dpi : 96, 96));
+    FrameRgn(dc, shape, outline, thickness, thickness);
+    DeleteObject(shape);
+}
+
 void strip_system_frame(HWND window, LONG_PTR styles, LONG_PTR extended_styles) {
     const auto style = GetWindowLongPtrW(window, GWL_STYLE);
     const auto ex_style = GetWindowLongPtrW(window, GWL_EXSTYLE);
@@ -146,7 +202,8 @@ INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
                                WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE);
             const DWMNCRENDERINGPOLICY rendering = DWMNCRP_DISABLED;
             DwmSetWindowAttribute(dialog, DWMWA_NCRENDERING_POLICY, &rendering, sizeof(rendering));
-            set_window_corners(dialog, 14);
+            position_player_dialog(dialog);
+            set_window_corners(dialog, dialog_corner_radius);
             EnumChildWindows(dialog, theme_control, 0);
             break;
         }
@@ -168,8 +225,11 @@ INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
             break;
         }
         case WM_SIZE:
-            if (wp != SIZE_MINIMIZED) set_window_corners(dialog, 14);
+            if (wp != SIZE_MINIMIZED) set_window_corners(dialog, dialog_corner_radius);
             break;
+        case WM_ERASEBKGND:
+            paint_dialog_background(dialog, reinterpret_cast<HDC>(wp));
+            return TRUE;
         case WM_CTLCOLORDLG:
         case WM_CTLCOLORSTATIC:
         case WM_CTLCOLOREDIT:
