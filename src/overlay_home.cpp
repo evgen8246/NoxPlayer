@@ -97,9 +97,13 @@ void OverlayWindow::draw_home(float w, float h) {
     }
     home_drop_ = box(64,472,1152,200);
     panel(home_drop_,32);
-    const auto folder = box(626,530,28,21);
-    dc->DrawRoundedRectangle(RoundedRect(folder,3*scale,3*scale),white(),2*scale);
-    dc->DrawLine({folder.left,folder.top+4*scale},{folder.right,folder.top+4*scale},white(),2*scale);
+    constexpr D2D1_POINT_2F folder[] = {
+        {627,550}, {627,532}, {630,529}, {637,529}, {640,532},
+        {651,532}, {654,535}, {654,550}, {651,553}, {630,553}, {627,550}
+    };
+    auto point = [&](D2D1_POINT_2F p) { return Point2F(left+p.x*scale,top+p.y*scale); };
+    for (size_t i = 1; i < std::size(folder); ++i)
+        dc->DrawLine(point(folder[i-1]),point(folder[i]),white(),2*scale);
     label(L"Перетащите видео или папку",box(64,567,1152,24),18,true);
     label(L"MP4, MKV, MOV, AVI",box(64,601,1152,18),13,true);
 }
