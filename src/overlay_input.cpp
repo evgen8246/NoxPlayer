@@ -243,7 +243,6 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                 if (on_open_url) on_open_url();
                 return 0;
             }
-            if (pt_in_rect(playlist_btn_rect_, x, y)) { toggle_playlist(); return 0; }
             if (pt_in_rect(win_btn_rects_[0], x, y)) { if (on_minimize) on_minimize(); return 0; }
             if (pt_in_rect(win_btn_rects_[1], x, y)) { if (on_maximize_restore) on_maximize_restore(); return 0; }
             if (pt_in_rect(win_btn_rects_[2], x, y)) { if (on_close) on_close(); return 0; }

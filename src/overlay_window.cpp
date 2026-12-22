@@ -60,6 +60,12 @@ void OverlayWindow::finish_graphics() {
             DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 14.0f, L"ru-RU", &text_format_);
         dwrite_factory_->CreateTextFormat(L"Segoe UI Variable", nullptr, DWRITE_FONT_WEIGHT_MEDIUM,
             DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 12.0f, L"ru-RU", &title_format_);
+        dwrite_factory_->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_BOLD,
+            DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 18.0f, L"ru-RU", &brand_format_);
+        if (brand_format_) {
+            brand_format_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            brand_format_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        }
         dwrite_factory_->CreateTextFormat(L"Segoe UI Variable", nullptr, DWRITE_FONT_WEIGHT_MEDIUM,
             DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 12.0f, L"ru-RU", &badge_format_);
         dwrite_factory_->CreateTextFormat(L"Segoe UI Variable", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD,
@@ -180,8 +186,7 @@ bool OverlayWindow::is_cursor_over_controls() const {
     if (pt_in_rect(play_capsule_rect_, x, y) ||
         pt_in_rect(scrub_capsule_rect_, x, y) ||
         pt_in_rect(ctl_capsule_rect_, x, y) ||
-        pt_in_rect(top_controls_rect_, x, y) ||
-        pt_in_rect(playlist_btn_rect_, x, y) || pt_in_rect(url_btn_rect_, x, y) ||
+        pt_in_rect(top_bar_rect_, x, y) || pt_in_rect(url_btn_rect_, x, y) ||
         pt_in_rect(settings_btn_rect_, x, y)) {
         return true;
     }

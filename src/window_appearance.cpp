@@ -27,21 +27,35 @@ void set_window_corners(HWND window, int radius_dip) {
 
 namespace {
 constexpr int dialog_corner_radius = 14;
-constexpr COLORREF dialog_outline = RGB(66, 68, 91);
-constexpr COLORREF background = RGB(17, 17, 25);
-constexpr COLORREF field = RGB(35, 36, 53);
+constexpr COLORREF field = RGB(143, 144, 163);
+constexpr COLORREF input_text = RGB(17, 17, 25);
+constexpr COLORREF button_fill = RGB(35, 36, 53);
 constexpr COLORREF text = RGB(247, 247, 252);
 constexpr COLORREF border = RGB(102, 105, 141);
 constexpr COLORREF accent = RGB(177, 192, 255);
 
 struct DialogBrushes {
+    COLORREF background;
     HBRUSH background_brush = CreateSolidBrush(background);
+    HBRUSH outline_brush;
     HBRUSH field_brush = CreateSolidBrush(field);
+
+    DialogBrushes(COLORREF fill, COLORREF outline)
+        : background(fill), outline_brush(CreateSolidBrush(outline)) {}
     ~DialogBrushes() {
         DeleteObject(background_brush);
+        DeleteObject(outline_brush);
         DeleteObject(field_brush);
     }
 };
+
+const DialogBrushes& dialog_brushes(HWND dialog) {
+    // Standard Win32 controls need an opaque surface. Use solid glass tints
+    // and keep input glyphs readable over the approved lighter field color.
+    static const DialogBrushes settings(RGB(30, 31, 44), RGB(66, 68, 91));
+    static const DialogBrushes url(RGB(21, 22, 33), RGB(91, 92, 100));
+    return GetDlgItem(dialog, IDC_URL_INPUT) ? url : settings;
+}
 
 LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
                             UINT_PTR id, DWORD_PTR checkbox) {
@@ -61,7 +75,7 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
     HDC dc = message == WM_PAINT ? BeginPaint(button, &ps) : reinterpret_cast<HDC>(wp);
     RECT r{};
     GetClientRect(button, &r);
-    static DialogBrushes brushes;
+    const auto& brushes = dialog_brushes(GetParent(button));
     FillRect(dc, &r, brushes.background_brush);
     const int saved = SaveDC(dc);
     const auto color = IsWindowEnabled(button) ? text : RGB(135, 135, 151);
@@ -71,7 +85,7 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
     const bool checked = checkbox && (state & BST_CHECKED);
     const int height = r.bottom - r.top;
     const auto shape_fill = primary || checked ? (pressed ? accent : text) :
-                                                  (pressed ? RGB(59, 60, 83) : field);
+                                                  (pressed ? RGB(59, 60, 83) : button_fill);
     HBRUSH fill = CreateSolidBrush(shape_fill);
     HPEN outline = CreatePen(PS_SOLID, 1, primary || checked ? shape_fill : border);
     SelectObject(dc, fill);
@@ -81,7 +95,7 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
         const int y = (height - size) / 2;
         RoundRect(dc, 1, y, 1 + size, y + size, 5, 5);
         if (checked) {
-            HPEN tick = CreatePen(PS_SOLID, 2, background);
+            HPEN tick = CreatePen(PS_SOLID, 2, brushes.background);
             SelectObject(dc, tick);
             MoveToEx(dc, size / 4, y + size / 2, nullptr);
             LineTo(dc, size / 2, y + 3 * size / 4);
@@ -95,7 +109,7 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
     }
     SelectObject(dc, reinterpret_cast<HFONT>(SendMessageW(button, WM_GETFONT, 0, 0)));
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, primary ? background : color);
+    SetTextColor(dc, primary ? brushes.background : color);
     wchar_t label[256]{};
     GetWindowTextW(button, label, static_cast<int>(sizeof label / sizeof *label));
     DrawTextW(dc, label, -1, &r, DT_SINGLELINE | DT_VCENTER |
@@ -153,15 +167,14 @@ void position_player_dialog(HWND dialog) {
 void paint_dialog_background(HWND dialog, HDC dc) {
     RECT client{};
     GetClientRect(dialog, &client);
-    static DialogBrushes brushes;
+    const auto& brushes = dialog_brushes(dialog);
     FillRect(dc, &client, brushes.background_brush);
     const UINT dpi = GetDpiForWindow(dialog);
     const int diameter = MulDiv(2 * dialog_corner_radius, dpi ? dpi : 96, 96);
     HRGN shape = CreateRoundRectRgn(0, 0, client.right + 1, client.bottom + 1, diameter, diameter);
     if (!shape) return;
-    static const auto outline = CreateSolidBrush(dialog_outline);
     const int thickness = std::max(1, MulDiv(1, dpi ? dpi : 96, 96));
-    FrameRgn(dc, shape, outline, thickness, thickness);
+    FrameRgn(dc, shape, brushes.outline_brush, thickness, thickness);
     DeleteObject(shape);
 }
 
@@ -234,7 +247,7 @@ INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
         case WM_CTLCOLORSTATIC:
         case WM_CTLCOLOREDIT:
         case WM_CTLCOLORLISTBOX: {
-            static DialogBrushes brushes;
+            const auto& brushes = dialog_brushes(dialog);
             const auto dc = reinterpret_cast<HDC>(wp);
             const auto control = reinterpret_cast<HWND>(lp);
             wchar_t name[32]{};
@@ -242,8 +255,8 @@ INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
             const bool input = message == WM_CTLCOLOREDIT || message == WM_CTLCOLORLISTBOX ||
                                lstrcmpiW(name, L"Edit") == 0;
             SetTextColor(dc, GetDlgCtrlID(control) == IDC_URL_ERROR
-                         ? RGB(255, 166, 186) : text);
-            SetBkColor(dc, input ? field : background);
+                         ? RGB(255, 166, 186) : (input ? input_text : text));
+            SetBkColor(dc, input ? field : brushes.background);
             return reinterpret_cast<INT_PTR>(input ? brushes.field_brush : brushes.background_brush);
         }
     }

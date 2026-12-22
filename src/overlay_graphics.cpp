@@ -47,7 +47,8 @@ void OverlayWindow::release_glass_brushes() {
     thumb_fill_brush_.Reset();
     text_white_brush_.Reset();
     text_muted_brush_.Reset();
-    top_shade_brush_.Reset();
+    theme_brush_.Reset();
+    theme_sheen_.Reset();
 }
 
 void OverlayWindow::release_device_resources() {
@@ -187,5 +188,13 @@ void OverlayWindow::ensure_glass_brushes() {
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0.96f, 0.96f, 0.98f, 0.96f), &thumb_fill_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.92f), &text_white_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.72f), &text_muted_brush_);
-    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.32f), &top_shade_brush_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::White), &theme_brush_);
+    const D2D1_GRADIENT_STOP sheen[] = {
+        {0.f, D2D1::ColorF(0xe1ebff, .48f)}, {1.f, D2D1::ColorF(0xe1ebff, 0.f)}
+    };
+    ComPtr<ID2D1GradientStopCollection> sheen_stops;
+    if (SUCCEEDED(d2d_context_->CreateGradientStopCollection(sheen, ARRAYSIZE(sheen), &sheen_stops))) {
+        d2d_context_->CreateLinearGradientBrush(
+            D2D1::LinearGradientBrushProperties({}, {0.f, 1.f}), sheen_stops.Get(), &theme_sheen_);
+    }
 }

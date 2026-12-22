@@ -35,18 +35,39 @@ void OverlayWindow::draw_glass_surface(const D2D1_RECT_F& rect, float radius,
     }
 }
 
-void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
-    top_bar_rect_ = D2D1::RectF(0.0f, 0.0f, dip_w, 28.0f);
-    top_controls_rect_ = D2D1::RectF(dip_w - 8.0f - 90.0f, 3.0f, dip_w - 8.0f, 25.0f);
-    top_actions_rect_ = D2D1::RectF(top_controls_rect_.left - 8.0f - 90.0f, 3.0f,
-                                    top_controls_rect_.left - 8.0f, 25.0f);
-    settings_btn_rect_ = D2D1::RectF(top_actions_rect_.left, 3.0f, top_actions_rect_.left + 30.0f, 25.0f);
-    url_btn_rect_ = D2D1::RectF(top_actions_rect_.left + 30.0f, 3.0f, top_actions_rect_.left + 60.0f, 25.0f);
-    playlist_btn_rect_ = D2D1::RectF(top_actions_rect_.left + 60.0f, 3.0f, top_actions_rect_.right, 25.0f);
-    for (int i = 0; i < 3; ++i) {
-        const float l = top_controls_rect_.left + i * 30.0f;
-        win_btn_rects_[i] = D2D1::RectF(l, top_controls_rect_.top, l + 30.0f, top_controls_rect_.bottom);
+void OverlayWindow::draw_themed_glass(const D2D1_RECT_F& rect, float radius,
+                                      const design_theme::Glass& glass, float alpha) {
+    if (!theme_brush_ || rect.right <= rect.left + 1.f || rect.bottom <= rect.top + 1.f) return;
+    radius = std::min(radius, std::min(rect.right - rect.left, rect.bottom - rect.top) * .5f);
+    const auto shape = D2D1::RoundedRect(rect, radius, radius);
+    theme_brush_->SetColor(D2D1::ColorF(glass.fill, glass.opacity * alpha));
+    d2d_context_->FillRoundedRectangle(shape, theme_brush_.Get());
+    if (theme_sheen_ && glass.shine > 0.f) {
+        theme_sheen_->SetStartPoint({rect.left, rect.top});
+        theme_sheen_->SetEndPoint({rect.right, rect.bottom + (rect.bottom - rect.top)});
+        theme_sheen_->SetOpacity(glass.shine * alpha);
+        d2d_context_->FillRoundedRectangle(shape, theme_sheen_.Get());
     }
+    const D2D1_RECT_F inside{rect.left + .5f, rect.top + .5f, rect.right - .5f, rect.bottom - .5f};
+    theme_brush_->SetColor(D2D1::ColorF(glass.rim, glass.rim_opacity * alpha));
+    d2d_context_->DrawRoundedRectangle(D2D1::RoundedRect(inside, radius - .5f, radius - .5f),
+                                        theme_brush_.Get(), 1.f);
+}
+
+void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
+    using namespace design_theme;
+    const float panel_width = std::min(top_width, std::max(1.f, dip_w - 2.f * top_inset));
+    const float panel_left = (dip_w - panel_width) * .5f;
+    top_bar_rect_ = {panel_left, top_y, panel_left + panel_width, top_y + top_height};
+    const float right = top_bar_rect_.right - top_right_padding;
+    const float buttons_y = top_y + 7.f;
+    const auto button = [&](int from_right) {
+        const float x = right - top_button_width * static_cast<float>(from_right);
+        return D2D1::RectF(x, buttons_y, x + top_button_width, buttons_y + 36.f);
+    };
+    url_btn_rect_ = button(5);
+    settings_btn_rect_ = button(4);
+    for (int i = 0; i < 3; ++i) win_btn_rects_[i] = button(3 - i);
 
     const float bottom = dip_h - kBottomMargin;
     const float top = bottom - kCapsuleHeight;
@@ -55,7 +76,7 @@ void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
         (dip_w - kCapsuleHeight - ctl_w - 2.0f * kCapsuleGap - 100.0f) * 0.5f,
         12.0f, 160.0f
     );
-    float side_pad = std::clamp(dip_w * 0.125f, 12.0f, max_pad);
+    float side_pad = std::clamp((dip_w - hud_width) * .5f, 12.0f, max_pad);
     if (fullscreen_) {
         const float normal_scrub_w = dip_w - 2.0f * side_pad - kCapsuleHeight - ctl_w - 2.0f * kCapsuleGap;
         const float shrunk_scrub_w = std::max(140.0f, normal_scrub_w * 0.70f);
@@ -77,7 +98,7 @@ void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
     x = speed_chip_rect_.right + 4.0f;
 
     auto make_ic = [&](D2D1_RECT_F& r) {
-        r = D2D1::RectF(x, cy - 26.0f, x + 52.0f, cy + 26.0f);
+        r = D2D1::RectF(x, cy - 22.0f, x + 52.0f, cy + 22.0f);
         x += 56.0f;
     };
     make_ic(av_btn_rect_);
@@ -85,95 +106,54 @@ void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
     make_ic(fs_btn_rect_);
 }
 
-void OverlayWindow::draw_top_bar(float dip_w) {
-    if (top_shade_brush_) {
-        d2d_context_->FillRectangle(top_bar_rect_, top_shade_brush_.Get());
-    }
-    if (!home && title_format_ && text_white_brush_ && !state_.media_title.empty()) {
-        const D2D1_RECT_F tr = D2D1::RectF(12.0f, 4.0f, settings_btn_rect_.left - 12.0f, 24.0f);
-        d2d_context_->DrawTextW(state_.media_title.c_str(), static_cast<UINT32>(state_.media_title.size()),
-                                title_format_.Get(), tr, text_white_brush_.Get(),
+void OverlayWindow::draw_top_bar() {
+    draw_themed_glass(top_bar_rect_, design_theme::top_radius, design_theme::top_bar);
+    if (!theme_brush_) return;
+    theme_brush_->SetColor(D2D1::ColorF(0xf1f3ff));
+
+    const float left = top_bar_rect_.left + 18.f;
+    const float y = top_bar_rect_.top;
+    if (!home_logo_) load_home_logo();
+    if (home_logo_) d2d_context_->DrawBitmap(home_logo_.Get(), D2D1::RectF(left, y + 11, left + 28, y + 39));
+    if (brand_format_) {
+        const float title_x = left + (home_logo_ ? 42.f : 0.f);
+        const D2D1_RECT_F label{title_x, y, url_btn_rect_.left, top_bar_rect_.bottom};
+        d2d_context_->DrawTextW(L"NoxPlayer", 9, brand_format_.Get(), label, theme_brush_.Get(),
                                 D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
-
-    // Компактная капсула действий: Настройки / URL / Плейлист
-    draw_glass_surface(top_actions_rect_, 11.0f, false, 1.0f);
-    if (text_white_brush_) {
-        // 1. Настройки (иконка шестерёнки)
-        if (pt_in_rect(settings_btn_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
-            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(settings_btn_rect_, 11.0f, 11.0f), glass_hover_.Get());
-        }
-        {
-            const float cx = (settings_btn_rect_.left + settings_btn_rect_.right) * 0.5f;
-            const float cy = (settings_btn_rect_.top + settings_btn_rect_.bottom) * 0.5f;
-            d2d_context_->DrawEllipse(D2D1::Ellipse({cx, cy}, 3.6f, 3.6f), text_white_brush_.Get(), 1.25f);
-            for (int t = 0; t < 6; ++t) {
-                const float angle = t * (3.14159265f / 3.0f);
-                const float dx = std::cos(angle);
-                const float dy = std::sin(angle);
-                d2d_context_->DrawLine(
-                    {cx + dx * 3.8f, cy + dy * 3.8f},
-                    {cx + dx * 5.6f, cy + dy * 5.6f},
-                    text_white_brush_.Get(), 1.4f
-                );
-            }
-        }
-
-        // 2. URL (иконка ссылки)
-        if (pt_in_rect(url_btn_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
-            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(url_btn_rect_, 11.0f, 11.0f), glass_hover_.Get());
-        }
-        {
-            const float cx = (url_btn_rect_.left + url_btn_rect_.right) * 0.5f;
-            const float cy = (url_btn_rect_.top + url_btn_rect_.bottom) * 0.5f;
-            d2d_context_->DrawRoundedRectangle(
-                D2D1::RoundedRect({cx - 5.5f, cy - 2.6f, cx + 0.5f, cy + 2.6f}, 2.4f, 2.4f),
-                text_white_brush_.Get(), 1.2f
-            );
-            d2d_context_->DrawRoundedRectangle(
-                D2D1::RoundedRect({cx - 0.5f, cy - 2.6f, cx + 5.5f, cy + 2.6f}, 2.4f, 2.4f),
-                text_white_brush_.Get(), 1.2f
-            );
-        }
-
-        // 3. Плейлист (3 минималистичные полоски)
-        if (playlist_open_ && glass_chip_active_) {
-            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(playlist_btn_rect_, 11.0f, 11.0f), glass_chip_active_.Get());
-        } else if (pt_in_rect(playlist_btn_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
-            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(playlist_btn_rect_, 11.0f, 11.0f), glass_hover_.Get());
-        }
-        {
-            const float cx = (playlist_btn_rect_.left + playlist_btn_rect_.right) * 0.5f;
-            const float cy = (playlist_btn_rect_.top + playlist_btn_rect_.bottom) * 0.5f;
-            d2d_context_->DrawLine({cx - 5.0f, cy - 3.6f}, {cx + 5.0f, cy - 3.6f}, text_white_brush_.Get(), 1.3f);
-            d2d_context_->DrawLine({cx - 5.0f, cy},        {cx + 5.0f, cy},        text_white_brush_.Get(), 1.3f);
-            d2d_context_->DrawLine({cx - 5.0f, cy + 3.6f}, {cx + 5.0f, cy + 3.6f}, text_white_brush_.Get(), 1.3f);
-        }
+    const auto center = [](const D2D1_RECT_F& r) {
+        return D2D1::Point2F((r.left + r.right) * .5f, (r.top + r.bottom) * .5f);
+    };
+    const auto hover = [&](const D2D1_RECT_F& r) {
+        if (glass_hover_ && pt_in_rect(r, cursor_dip_.x, cursor_dip_.y))
+            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(r, 8.f, 8.f), glass_hover_.Get());
+    };
+    hover(url_btn_rect_);
+    if (badge_format_) {
+        d2d_context_->DrawTextW(L"URL", 3, badge_format_.Get(), url_btn_rect_, theme_brush_.Get());
     }
-
-    draw_glass_surface(top_controls_rect_, 11.0f, false, 1.0f);
-    for (int i = 0; i < 3; ++i) {
-        const D2D1_RECT_F& r = win_btn_rects_[i];
-        if (pt_in_rect(r, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
-            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(r, 11.0f, 11.0f), glass_hover_.Get());
-        }
-        const float cx = (r.left + r.right) * 0.5f;
-        const float cy = (r.top + r.bottom) * 0.5f;
-        if (!text_white_brush_) continue;
-        if (i == 0) {
-            d2d_context_->DrawLine({cx - 4.5f, cy}, {cx + 4.5f, cy}, text_white_brush_.Get(), 1.0f);
-        } else if (i == 1) {
-            d2d_context_->DrawRectangle({cx - 4.0f, cy - 4.0f, cx + 4.0f, cy + 4.0f}, text_white_brush_.Get(), 1.0f);
-        } else {
-            d2d_context_->DrawLine({cx - 4.0f, cy - 4.0f}, {cx + 4.0f, cy + 4.0f}, text_white_brush_.Get(), 1.1f);
-            d2d_context_->DrawLine({cx + 4.0f, cy - 4.0f}, {cx - 4.0f, cy + 4.0f}, text_white_brush_.Get(), 1.1f);
-        }
+    hover(settings_btn_rect_);
+    const auto gear = center(settings_btn_rect_);
+    d2d_context_->DrawEllipse(D2D1::Ellipse(gear, 3.6f, 3.6f), theme_brush_.Get(), 1.25f);
+    for (int i = 0; i < 6; ++i) {
+        const float angle = static_cast<float>(i) * (3.14159265f / 3.f);
+        const float dx = std::cos(angle), dy = std::sin(angle);
+        d2d_context_->DrawLine({gear.x + dx * 3.8f, gear.y + dy * 3.8f},
+                               {gear.x + dx * 5.6f, gear.y + dy * 5.6f}, theme_brush_.Get(), 1.4f);
     }
-    (void)dip_w;
+    for (const auto& rect : win_btn_rects_) hover(rect);
+    const auto minimize = center(win_btn_rects_[0]);
+    d2d_context_->DrawLine({minimize.x - 9.f, minimize.y}, {minimize.x + 9.f, minimize.y}, theme_brush_.Get());
+    const auto maximize = center(win_btn_rects_[1]);
+    d2d_context_->DrawRectangle({maximize.x - 4.f, maximize.y - 4.f, maximize.x + 4.f, maximize.y + 4.f},
+                                theme_brush_.Get());
+    const auto close = center(win_btn_rects_[2]);
+    d2d_context_->DrawLine({close.x - 4.f, close.y - 4.f}, {close.x + 4.f, close.y + 4.f}, theme_brush_.Get());
+    d2d_context_->DrawLine({close.x + 4.f, close.y - 4.f}, {close.x - 4.f, close.y + 4.f}, theme_brush_.Get());
 }
 
 void OverlayWindow::draw_play_capsule() {
-    draw_glass_surface(play_capsule_rect_, kCapsuleRadius, false, 1.0f);
+    draw_themed_glass(play_capsule_rect_, kCapsuleRadius, design_theme::hud);
     if (pt_in_rect(play_capsule_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
         const D2D1_RECT_F inner{
             play_capsule_rect_.left + 6.0f, play_capsule_rect_.top + 6.0f,
@@ -210,7 +190,7 @@ void OverlayWindow::draw_play_capsule() {
 }
 
 void OverlayWindow::draw_scrubber_capsule() {
-    draw_glass_surface(scrub_capsule_rect_, kCapsuleRadius, false, 1.0f);
+    draw_themed_glass(scrub_capsule_rect_, kCapsuleRadius, design_theme::hud);
 
     const float t = std::clamp(scrub_thumb_expand_, 0.0f, 1.0f);
     const float track_h = 5.0f + 3.0f * t; // 5px -> 8px
@@ -272,7 +252,7 @@ void OverlayWindow::draw_scrubber_capsule() {
 }
 
 void OverlayWindow::draw_controls_capsule() {
-    draw_glass_surface(ctl_capsule_rect_, kCapsuleRadius, false, 1.0f);
+    draw_themed_glass(ctl_capsule_rect_, kCapsuleRadius, design_theme::hud);
 
     const bool sp_on = (active_popup_ == ActivePopupMenu::Speed);
     const bool sp_hov = pt_in_rect(speed_chip_rect_, cursor_dip_.x, cursor_dip_.y);
@@ -399,7 +379,6 @@ void OverlayWindow::draw_button_tooltip(float dip_w, float dip_h) {
     const Tip tips[] = {
         {settings_btn_rect_,       L"Настройки",                                        Area::Top},
         {url_btn_rect_,            L"Открыть URL",                                      Area::Top},
-        {playlist_btn_rect_,       L"Плейлист (P)",                                     Area::Top},
         {win_btn_rects_[0],        L"Свернуть",                                         Area::Top},
         {win_btn_rects_[1],        maximized_ ? L"Восстановить" : L"Развернуть",  Area::Top},
         {win_btn_rects_[2],        L"Закрыть",                                          Area::Top},
@@ -468,10 +447,10 @@ void OverlayWindow::render() {
 
     if (home) {
         draw_home(dip_w, dip_h);
-        draw_top_bar(dip_w);
+        draw_top_bar();
         draw_playlist_drawer(dip_w, dip_h);
     } else if (hud_visible_ && hud_alpha_ > 0.01f) {
-        draw_top_bar(dip_w);
+        draw_top_bar();
         draw_play_capsule();
         draw_scrubber_capsule();
         draw_controls_capsule();

@@ -127,8 +127,11 @@ public static class NoxSmokeWindow {
         if (overlay == IntPtr.Zero || !GetClientRect(overlay, out Rect rect)) return false;
         double scale = GetDpiForWindow(overlay) / 96.0;
         if (scale <= 0) return false;
-        int x = rect.Right - (int)Math.Round(151 * scale);
-        int y = (int)Math.Round(14 * scale);
+        double width = (rect.Right - rect.Left) / scale;
+        double panel = Math.Min(1240, Math.Max(1, width - 40));
+        double panelRight = (width + panel) / 2;
+        int x = (int)Math.Round((panelRight - 11 - 4.5 * 53) * scale);
+        int y = (int)Math.Round(41 * scale);
         return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | (x & 0xFFFF)));
     }
 
@@ -172,16 +175,16 @@ public static class NoxSmokeWindow {
         double scale = GetDpiForWindow(hwnd) / 96.0;
         if (scale <= 0) return false;
         double width = (rect.Right - rect.Left) / scale;
-        double maxPad = Math.Min(160, Math.Max(12, (width - 64 - 258 - 24 - 100) / 2));
-        double pad = Math.Min(maxPad, Math.Max(12, width * 0.125));
-        double left = pad + 64 + 12;
+        double maxPad = Math.Min(160, Math.Max(12, (width - 50 - 258 - 24 - 100) / 2));
+        double pad = Math.Min(maxPad, Math.Max(12, (width - 960) / 2));
+        double left = pad + 50 + 12;
         double right = width - pad - 258 - 12;
         bool showTimes = right - left >= 210;
         left += showTimes ? 72 : 20;
         right -= showTimes ? 78 : 20;
         if (right <= left) return false;
         int x = (int)Math.Round((left + (right - left) * fraction) * scale);
-        int y = rect.Bottom - (int)Math.Round((100 + 32) * scale);
+        int y = rect.Bottom - (int)Math.Round((80 + 25) * scale);
         var position = new IntPtr((y << 16) | (x & 0xFFFF));
         return PostMessage(hwnd, message, new UIntPtr(message == 0x0202 ? 0u : 1u), position);
     }
