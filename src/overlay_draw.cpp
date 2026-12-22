@@ -56,15 +56,18 @@ void OverlayWindow::draw_themed_glass(const D2D1_RECT_F& rect, float radius,
 
 void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
     using namespace design_theme;
-    const float panel_width = std::min(top_width, std::max(1.f, dip_w - 2.f * top_inset));
-    const float panel_left = (dip_w - panel_width) * .5f;
-    top_bar_rect_ = {panel_left, top_y, panel_left + panel_width, top_y + top_height};
-    const float right = top_bar_rect_.right - top_right_padding;
-    const float buttons_y = top_y + 7.f;
+    const bool expanded = fullscreen_ || maximized_;
+    const float inset = expanded ? 0.f : top_inset;
+    const float y = expanded ? 0.f : top_y;
+    const float right_edge = std::max(inset + 1.f, dip_w - inset);
+    top_bar_rect_ = {inset, y, right_edge, y + top_height};
+    const float right = right_edge - top_right_padding;
+    const float buttons_y = y + 7.f;
     const auto button = [&](int from_right) {
         const float x = right - top_button_width * static_cast<float>(from_right);
         return D2D1::RectF(x, buttons_y, x + top_button_width, buttons_y + 36.f);
     };
+    playlist_btn_rect_ = button(6);
     url_btn_rect_ = button(5);
     settings_btn_rect_ = button(4);
     for (int i = 0; i < 3; ++i) win_btn_rects_[i] = button(3 - i);
@@ -107,7 +110,8 @@ void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
 }
 
 void OverlayWindow::draw_top_bar() {
-    draw_themed_glass(top_bar_rect_, design_theme::top_radius, design_theme::top_bar);
+    draw_themed_glass(top_bar_rect_, fullscreen_ || maximized_ ? .5f : design_theme::top_radius,
+                      design_theme::top_bar);
     if (!theme_brush_) return;
     theme_brush_->SetColor(D2D1::ColorF(0xf1f3ff));
 
@@ -117,7 +121,7 @@ void OverlayWindow::draw_top_bar() {
     if (home_logo_) d2d_context_->DrawBitmap(home_logo_.Get(), D2D1::RectF(left, y + 11, left + 28, y + 39));
     if (brand_format_) {
         const float title_x = left + (home_logo_ ? 42.f : 0.f);
-        const D2D1_RECT_F label{title_x, y, url_btn_rect_.left, top_bar_rect_.bottom};
+        const D2D1_RECT_F label{title_x, y, std::max(title_x, playlist_btn_rect_.left), top_bar_rect_.bottom};
         d2d_context_->DrawTextW(L"NoxPlayer", 9, brand_format_.Get(), label, theme_brush_.Get(),
                                 D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
@@ -128,6 +132,15 @@ void OverlayWindow::draw_top_bar() {
         if (glass_hover_ && pt_in_rect(r, cursor_dip_.x, cursor_dip_.y))
             d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(r, 8.f, 8.f), glass_hover_.Get());
     };
+    hover(playlist_btn_rect_);
+    if (playlist_open_ && glass_chip_active_) {
+        d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(playlist_btn_rect_, 8.f, 8.f),
+                                           glass_chip_active_.Get());
+    }
+    const auto list = center(playlist_btn_rect_);
+    for (float dy : {-4.f, 0.f, 4.f})
+        d2d_context_->DrawLine({list.x - 6.f, list.y + dy}, {list.x + 6.f, list.y + dy},
+                               theme_brush_.Get(), 1.3f);
     hover(url_btn_rect_);
     if (badge_format_) {
         d2d_context_->DrawTextW(L"URL", 3, badge_format_.Get(), url_btn_rect_, theme_brush_.Get());
@@ -377,6 +390,7 @@ void OverlayWindow::draw_button_tooltip(float dip_w, float dip_h) {
     };
 
     const Tip tips[] = {
+        {playlist_btn_rect_,       L"Плейлист (P)",                                     Area::Top},
         {settings_btn_rect_,       L"Настройки",                                        Area::Top},
         {url_btn_rect_,            L"Открыть URL",                                      Area::Top},
         {win_btn_rects_[0],        L"Свернуть",                                         Area::Top},

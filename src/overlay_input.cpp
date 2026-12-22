@@ -92,6 +92,11 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                 step_popup_animation();
                 return 0;
             }
+            if (wp == kTimerVideoClick) {
+                KillTimer(hwnd_, kTimerVideoClick);
+                if (!home && IsWindowEnabled(hwnd_) && on_toggle_play) on_toggle_play();
+                return 0;
+            }
             if (wp == kTimerOsdHide) {
                 KillTimer(hwnd_, kTimerOsdHide);
                 osd_visible_ = false;
@@ -110,7 +115,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                 TrackMouseEvent(&tme);
                 tracking_mouse_ = true;
             }
-            if (on_user_activity) on_user_activity();
+            if (on_pointer_move) on_pointer_move();
 
             const bool was_progress_hovered = progress_hovered_;
             const bool next_hovered = !home && over_scrubber(x, y);
@@ -185,6 +190,18 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             }
             break;
         }
+        case WM_LBUTTONDBLCLK: {
+            const float x = static_cast<float>(GET_X_LPARAM(lp)) * 96.0f / dpi_;
+            const float y = static_cast<float>(GET_Y_LPARAM(lp)) * 96.0f / dpi_;
+            cursor_dip_ = {x, y};
+            if (!home && !is_cursor_over_controls() && hit_test_resize_border(x, y) == HTNOWHERE) {
+                KillTimer(hwnd_, kTimerVideoClick);
+                if (on_toggle_fullscreen) on_toggle_fullscreen();
+                if (on_user_activity) on_user_activity();
+                return 0;
+            }
+            [[fallthrough]];
+        }
         case WM_LBUTTONDOWN: {
             const float x = static_cast<float>(GET_X_LPARAM(lp)) * 96.0f / dpi_;
             const float y = static_cast<float>(GET_Y_LPARAM(lp)) * 96.0f / dpi_;
@@ -235,6 +252,10 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             // 3. Верхняя панель: кнопка плейлиста и оконные кнопки
+            if (pt_in_rect(playlist_btn_rect_, x, y)) {
+                toggle_playlist();
+                return 0;
+            }
             if (pt_in_rect(settings_btn_rect_, x, y)) {
                 if (on_open_settings) on_open_settings();
                 return 0;
@@ -307,7 +328,10 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
 
-            if (on_toggle_play) on_toggle_play();
+            // Windows sends the second press as WM_LBUTTONDBLCLK. Wait long
+            // enough to distinguish a pause click from a fullscreen gesture.
+            if (!SetTimer(hwnd_, kTimerVideoClick, GetDoubleClickTime(), nullptr) && on_toggle_play)
+                on_toggle_play();
             return 0;
         }
         case WM_LBUTTONUP: {

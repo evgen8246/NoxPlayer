@@ -1,6 +1,7 @@
 #include "main_window.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <windowsx.h>
@@ -26,6 +27,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
+    wc.style = CS_DBLCLKS;
     wc.lpfnWndProc = &MainWindow::wnd_proc;
     wc.hInstance = hInstance;
     wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(IDI_APP_ICON));
@@ -140,6 +142,15 @@ void MainWindow::ensure_cursor_visible() {
     }
 }
 
+void MainWindow::note_pointer_movement() {
+    POINT position{};
+    if (modal_dialog_open_ || !GetCursorPos(&position)) return;
+    if (std::abs(position.x - last_mouse_pos_.x) < 2 &&
+        std::abs(position.y - last_mouse_pos_.y) < 2) return;
+    last_mouse_pos_ = position;
+    show_hud_temporarily();
+}
+
 void MainWindow::show_hud_temporarily() {
     ensure_cursor_visible();
     if (!overlay_.is_hud_visible()) {
@@ -168,7 +179,7 @@ void MainWindow::hide_hud_and_cursor() {
         return;
     }
 
-    last_mouse_pos_ = {-1, -1};
+    last_mouse_pos_ = cursor_pt;
     overlay_.set_hud_visible(false);
     if (!cursor_hidden_) {
         ShowCursor(FALSE);
@@ -399,8 +410,11 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
         }
 
         case WM_SIZE:
-            if (wp != SIZE_MINIMIZED)
-                set_window_corners(hwnd_, fullscreen_ || IsZoomed(hwnd_) ? 0 : kPlayerCornerRadiusDip);
+            if (wp != SIZE_MINIMIZED) {
+                const bool maximized = IsZoomed(hwnd_) != FALSE;
+                overlay_.update_state(fullscreen_, maximized);
+                set_window_corners(hwnd_, fullscreen_ || maximized ? 0 : kPlayerCornerRadiusDip);
+            }
             [[fallthrough]];
         case WM_MOVE:
             // Initial placement is synchronized once after showing the owner.
@@ -422,14 +436,13 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
 
-        case WM_MOUSEMOVE: {
-            const POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
-            if (pt.x != last_mouse_pos_.x || pt.y != last_mouse_pos_.y) {
-                last_mouse_pos_ = pt;
-                show_hud_temporarily();
-            }
+        case WM_MOUSEMOVE:
+            note_pointer_movement();
             return 0;
-        }
+
+        case WM_LBUTTONDBLCLK:
+            if (!modal_dialog_open_ && !overlay_.is_home()) toggle_fullscreen();
+            return 0;
 
         case WM_MOUSEWHEEL:
             handle_mouse_wheel(wp);

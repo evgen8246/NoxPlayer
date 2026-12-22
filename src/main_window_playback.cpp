@@ -96,6 +96,7 @@ void MainWindow::wire_callbacks() {
     };
 
     overlay_.on_user_activity = [this]() { show_hud_temporarily(); };
+    overlay_.on_pointer_move = [this]() { note_pointer_movement(); };
     overlay_.on_context_menu = [this](POINT pt) { show_context_menu(pt); };
 }
 

@@ -101,6 +101,7 @@ public:
     std::function<void()> on_add_playlist_files;
     std::function<void()> on_clear_playlist;
     std::function<void()> on_user_activity;
+    std::function<void()> on_pointer_move;
     std::function<void(POINT screen_pt)> on_context_menu;
 
 private:
@@ -149,6 +150,7 @@ private:
 
     static constexpr UINT_PTR kTimerPopupAnim   = 41;
     static constexpr UINT_PTR kTimerOsdHide     = 42;
+    static constexpr UINT_PTR kTimerVideoClick = 43;
     static constexpr UINT     kPopupAnimMs      = 16;
 
     static constexpr float kCapsuleHeight       = design_theme::hud_height;
@@ -210,6 +212,7 @@ private:
     D2D1_RECT_F track_rect_{};
     D2D1_RECT_F thumb_rect_{};
     D2D1_RECT_F top_bar_rect_{};
+    D2D1_RECT_F playlist_btn_rect_{};
     D2D1_RECT_F url_btn_rect_{};
     D2D1_RECT_F settings_btn_rect_{};
     D2D1_RECT_F win_btn_rects_[3]{};

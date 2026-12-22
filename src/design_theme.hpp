@@ -19,7 +19,6 @@ inline constexpr Glass playlist{0x192033, .22f, 0xffffff, .30f, 0.f};
 inline constexpr Glass home_link{0xffffff, .17f, 0xffffff, .30f, .50f};
 inline constexpr Glass home_drop{0xffffff, .17f, 0xffffff, .30f, .21f};
 
-inline constexpr float top_width = 1240.f;
 inline constexpr float top_height = 50.f;
 inline constexpr float top_radius = 18.07f;
 inline constexpr float top_inset = 20.f;
