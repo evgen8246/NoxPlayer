@@ -130,6 +130,7 @@ target_link_libraries(NoxPlayer PRIVATE
     dcomp
     dwmapi
     uxtheme
+    windowscodecs
     comctl32
     nox_thumbnails
     nox_core

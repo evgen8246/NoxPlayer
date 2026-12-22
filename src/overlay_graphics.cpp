@@ -1,7 +1,9 @@
 #include "overlay_window.hpp"
 #include "startup_clock.hpp"
+#include "resource.h"
 
 #include <algorithm>
+#include <wincodec.h>
 
 using Microsoft::WRL::ComPtr;
 
@@ -53,6 +55,7 @@ void OverlayWindow::release_device_resources() {
     release_glass_brushes();
     if (d2d_context_) d2d_context_->SetTarget(nullptr);
     target_bitmap_.Reset();
+    home_logo_.Reset();
     dcomp_visual_.Reset();
     dcomp_target_.Reset();
     dcomp_device_.Reset();
@@ -61,6 +64,35 @@ void OverlayWindow::release_device_resources() {
     d2d_device_.Reset();
     dxgi_device_.Reset();
     d3d_device_.Reset();
+}
+
+void OverlayWindow::load_home_logo() {
+    const auto module = GetModuleHandleW(nullptr);
+    const auto resource = FindResourceW(module, MAKEINTRESOURCEW(IDR_APP_LOGO), RT_RCDATA);
+    if (!resource) return;
+    const auto loaded = LoadResource(module, resource);
+    if (!loaded) return;
+    auto* bytes = static_cast<BYTE*>(LockResource(loaded));
+    const DWORD size = SizeofResource(module, resource);
+    if (!bytes || !size) return;
+
+    ComPtr<IWICImagingFactory> factory;
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICFormatConverter> converter;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+            IID_PPV_ARGS(&factory))) ||
+        FAILED(factory->CreateStream(&stream)) ||
+        FAILED(stream->InitializeFromMemory(bytes, size)) ||
+        FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr,
+            WICDecodeMetadataCacheOnLoad, &decoder)) ||
+        FAILED(decoder->GetFrame(0, &frame)) ||
+        FAILED(factory->CreateFormatConverter(&converter)) ||
+        FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA,
+            WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) return;
+
+    d2d_context_->CreateBitmapFromWicBitmap(converter.Get(), nullptr, home_logo_.GetAddressOf());
 }
 
 bool OverlayWindow::ensure_device_resources() {

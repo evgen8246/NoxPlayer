@@ -126,6 +126,7 @@ private:
 
     void layout_hud_geometry(float dip_w, float dip_h);
     void draw_home(float width, float height);
+    void load_home_logo();
     D2D1_RECT_F home_file_{}, home_url_{}, home_drop_{}, cards_[4]{};
     void draw_top_bar(float dip_w);
     void draw_glass_surface(const D2D1_RECT_F& rect, float radius, bool is_menu, float alpha);
@@ -230,6 +231,7 @@ private:
     Microsoft::WRL::ComPtr<ID2D1Device> d2d_device_;
     Microsoft::WRL::ComPtr<ID2D1DeviceContext> d2d_context_;
     Microsoft::WRL::ComPtr<ID2D1Bitmap1> target_bitmap_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> home_logo_;
     Microsoft::WRL::ComPtr<IDCompositionDevice> dcomp_device_;
     Microsoft::WRL::ComPtr<IDCompositionTarget> dcomp_target_;
     Microsoft::WRL::ComPtr<IDCompositionVisual> dcomp_visual_;

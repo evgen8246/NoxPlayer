@@ -1,5 +1,7 @@
 # NoxPlayer
 
+<img src="resources/logo.png" width="96" height="96" alt="Логотип NoxPlayer">
+
 Нативный видеоплеер для Windows x64 с интерфейсом Win32 и DirectX. Воспроизводит локальные файлы, видео по прямым HTTP/HTTPS-ссылкам и HLS/DASH-потоки из браузера (включая Kodik) через libmpv.
 
 ## Скачать и запустить
