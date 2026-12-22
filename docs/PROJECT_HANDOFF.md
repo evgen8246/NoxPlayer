@@ -1,6 +1,6 @@
 # NoxPlayer — описание проекта, история стадий и handoff для разработки
 
-> **Актуальная версия:** `1.3.0` ([релиз v1.3.0](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.3.0))  
+> **Актуальная версия:** `1.3.1` ([релиз v1.3.1](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.3.1))<br>
 > **Репозиторий:** https://github.com/evgen8246/NoxPlayer  
 > **Назначение документа:** полная техническая точка входа для любого разработчика или AI-агента, продолжающего работу над NoxPlayer без контекста прошлых сессий.
 
@@ -34,12 +34,12 @@
 
 ```text
 NoxPlayer/
-├── CMakeLists.txt                # Проект CMake (v1.3.0), переносимые тесты + NoxPlayer WIN32
+├── CMakeLists.txt                # Проект CMake (v1.3.1), переносимые тесты + NoxPlayer WIN32
 ├── build_release.bat             # Сборка Release x64 и упаковка dist/
 ├── installer.iss                 # Inno Setup 6 установщик (out_installer/)
 ├── mpv.conf                      # Базовый конфиг libmpv + HLS/RAM-буфер + reconnect
 ├── README.md                     # Пользовательское руководство
-├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.3.0)
+├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.3.1)
 ├── HANDOFF_FULL.md               # Исторический handoff MiniPlayer v3
 ├── .github/workflows/windows.yml # CI: windows-2022, windows-2025, publish по тегу vX.Y.Z
 ├── browser_extension/            # Расширение Chrome/Edge (Manifest V3)
@@ -52,7 +52,7 @@ NoxPlayer/
 │   ├── refactoring.md            # Разбор рефакторинга после 1.0.0
 │   └── PROJECT_HANDOFF.md        # Этот документ
 ├── resources/
-│   ├── app.ico, app.manifest     # Иконка (16–256 px), PerMonitorV2, longPathAware, version 1.3.0.0
+│   ├── app.ico, app.manifest     # Иконка (16–256 px), PerMonitorV2, longPathAware, version 1.3.1.0
 │   ├── NoxPlayer.rc, resource.h  # VS_VERSION_INFO, IDD_OPEN_URL, IDD_SETTINGS
 ├── scripts/
 │   ├── setup-libmpv.ps1          # Загрузка проверенных по SHA-256 libmpv + FFmpeg, генерация mpv.lib
@@ -119,6 +119,7 @@ NoxPlayer/
 | **Стабилизация и рефакторинг** | `1.1.0` | Поколения кэша миниатюр, безопасная остановка потоков, объединение wake-up libmpv (батч до 128 событий), троттлинг перемотки 50 мс, атомарное сохранение `player.ini`, переработка отката DirectX, разделение `OverlayWindow` и `MainWindow` на модули, E2E-скрипты и проверка обновления. Подробнее — в [refactoring.md](refactoring.md). |
 | **Сетевое видео по URL** | `1.2.0` | Диалог **«Открыть URL»** (`IDD_OPEN_URL`), валидация `http_media_url`, `tls-verify=yes`, опциональный временный дисковый кэш (`cache-on-disk=yes`, `demuxer-cache-unlink-files=whendone`), логирование `demuxer-cache-state`, E2E-тесты на локальных HTTP/HTTPS серверах. |
 | **Kodik/HLS Bridge, настройки и полировка HUD** | **`1.3.0`** | 1. **Мост из браузера:** добавлены `browser_extension/` (MV3) и `src/ipc_bridge.hpp/.cpp` (`--native-host`, `--register-browser <ID>`, Named Pipe `\\.\pipe\MiniPlayerIpc`, `kMsgIpcOpenStream = WM_APP + 6`, `advapi32`).<br>2. **Исправления IPC для Windows:** прямой бинарный ввод/вывод через `GetStdHandle` + `ReadFile`/`WriteFile` (вместо `_setmode`/`std::cin` в `WIN32`-приложении), `chcp 65001 >nul` в `native_host.bat` (поддержка кириллических путей), декодирование `\uXXXX` (в т.ч. суррогатных пар) в JSON, динамический буфер пути `get_exe_path()`.<br>3. **`MpvEngine::load_stream()` и OSD:** передача `referrer`, `user-agent`, `force-media-title`, `http-header-fields` (`Origin`, `Cookie`), сброс в `load_file()`, защита заголовка от перезаписи `media-title`, статус `Буферизация… N%` по `paused-for-cache` / `cache-buffering-state`.<br>4. **Фикс зависания перемотки на HLS (Kodik):** в `mpv.log` обнаружен `[ffmpeg] NULL: non-existing PPS 0 referenced`. Перемотка для `remote_media_` переведена с `absolute+exact` на `absolute+keyframes`; в `mpv.conf` заменён `reconnect_streamed=1` на `reconnect_on_network_error=1`, добавлены `demuxer-seekable-cache=yes` и `hr-seek=no`, снижен `cache-pause-wait=1`, `cache-pause-initial=no`.<br>5. **Окно «Настройки» (`IDD_SETTINGS`):** выбор лимита ОЗУ-буфера (`64 / 256 / 512 / 1024 МБ`, живое применение в `libmpv`), громкость, скорость, дисковый кэш по умолчанию, запуск развёрнутым, «Поверх всех окон», «Автопереключение серии», путь к настройкам и кнопка открытия `mpv.log`.<br>6. **Автопереключение серий:** наблюдение `eof-reached` в `MpvEngine` (корректно работает при `keep-open=yes`), отложенный вызов `on_eof_reached()` после цикла событий.<br>7. **Управление окном:** ресайз за 8 краёв/углов из `OverlayWindow`, режим «Поверх всех окон» (`T`, ПКМ, Настройки), удаление белой шапки и рамки (`WM_NCCALCSIZE`, `WM_NCPAINT`, `WM_NCACTIVATE`, `DWMWA_COLOR_NONE`), фикс кнопки `□` в полноэкранном режиме.<br>8. **Фикс курсора:** `modal_dialog_open_` + `ensure_cursor_visible()` + проверка фокуса (`WM_ACTIVATE`) и положения курсора внутри окна.<br>9. **HUD:** лаконичная верхняя панель (две симметричные капсулы `90×22 DIP` с векторными иконками), стеклянные тултипы на все 13 кнопок, нижняя панель поднята (`kBottomMargin = 100`, `kMenuBottomOffset = 176`), в fullscreen панель таймлайна сужена до 70%.<br>10. **CI/тесты:** обновлены координаты в `scripts/test-windows.ps1` (`ClickUrlButton`: `151`, `SendTimelineMouse`: `100 + 32`); релиз [v1.3.0](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.3.0) прошёл `windows-2022`, `windows-2025` и `publish`. |
+| **Запуск и отзывчивость интерфейса** | `1.3.1` | Загрузка libmpv и создание устройства D3D11 в фоновых потоках, отложенная подготовка миниатюр и системных медиакнопок, отрисовка видимых строк плейлиста. Добавлены метки `[startup]` в журнал и измерения времени запуска в Windows CI. |
 
 ---
 
