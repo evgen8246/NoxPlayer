@@ -2,7 +2,7 @@
 #include "../resources/resource.h"
 
 #include <commctrl.h>
-#include <dwmapi.h>
+#include <windowsx.h>
 #include <uxtheme.h>
 
 void set_window_corners(HWND window, int radius_dip) {
@@ -124,12 +124,25 @@ BOOL CALLBACK theme_control(HWND control, LPARAM) {
 INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
     switch (message) {
         case WM_INITDIALOG: {
-            const BOOL dark = TRUE;
-            DwmSetWindowAttribute(dialog, 20, &dark, sizeof(dark));
-            DwmSetWindowAttribute(dialog, 35, &background, sizeof(background));
-            DwmSetWindowAttribute(dialog, 36, &text, sizeof(text));
             set_window_corners(dialog, 14);
             EnumChildWindows(dialog, theme_control, 0);
+            break;
+        }
+        case WM_COMMAND:
+            if (LOWORD(wp) == IDC_PLAYER_DIALOG_CLOSE) {
+                EndDialog(dialog, IDCANCEL);
+                return TRUE;
+            }
+            break;
+        case WM_LBUTTONDOWN: {
+            RECT header{0, 0, 0, 28};
+            MapDialogRect(dialog, &header);
+            if (GET_Y_LPARAM(lp) >= 0 && GET_Y_LPARAM(lp) < header.bottom) {
+                POINT cursor{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+                ClientToScreen(dialog, &cursor);
+                SendMessageW(dialog, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(cursor.x, cursor.y));
+                return TRUE;
+            }
             break;
         }
         case WM_SIZE:
