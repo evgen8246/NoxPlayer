@@ -68,7 +68,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     mpv_.begin_init(hwnd_, kMsgEngineReady, paint);
     startup_.workers = startup_ms();
     ShowWindow(hwnd_, config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
-    set_window_corners(hwnd_, IsZoomed(hwnd_) ? 0 : 26);
+    set_window_corners(hwnd_, IsZoomed(hwnd_) ? 0 : kPlayerCornerRadiusDip);
     startup_.shown = startup_ms();
     UpdateWindow(hwnd_);
     startup_.window = startup_ms();
@@ -223,7 +223,7 @@ void MainWindow::toggle_fullscreen() {
                          SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
         }
     }
-    set_window_corners(hwnd_, fullscreen_ || IsZoomed(hwnd_) ? 0 : 26);
+    set_window_corners(hwnd_, fullscreen_ || IsZoomed(hwnd_) ? 0 : kPlayerCornerRadiusDip);
     sync_overlay_state();
     overlay_.sync_bounds_to_owner();
 }
@@ -354,7 +354,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_SIZE:
             if (wp != SIZE_MINIMIZED)
-                set_window_corners(hwnd_, fullscreen_ || IsZoomed(hwnd_) ? 0 : 26);
+                set_window_corners(hwnd_, fullscreen_ || IsZoomed(hwnd_) ? 0 : kPlayerCornerRadiusDip);
             [[fallthrough]];
         case WM_MOVE:
             // Initial placement is synchronized once after showing the owner.
@@ -370,7 +370,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                              suggested->bottom - suggested->top,
                              SWP_NOZORDER | SWP_NOACTIVATE);
             }
-            set_window_corners(hwnd_, fullscreen_ || IsZoomed(hwnd_) ? 0 : 26);
+            set_window_corners(hwnd_, fullscreen_ || IsZoomed(hwnd_) ? 0 : kPlayerCornerRadiusDip);
             overlay_.set_dpi(new_dpi);
             overlay_.sync_bounds_to_owner();
             return 0;
