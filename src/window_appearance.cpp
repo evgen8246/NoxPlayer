@@ -235,6 +235,10 @@ INT_PTR style_player_dialog(HWND dialog, UINT message, WPARAM wp, LPARAM lp, con
             DwmSetWindowAttribute(dialog, DWMWA_NCRENDERING_POLICY, &rendering, sizeof(rendering));
             position_player_dialog(dialog, anchor);
             set_window_corners(dialog, dialog_corner_radius);
+            const auto ex = GetWindowLongPtrW(dialog, GWL_EXSTYLE);
+            SetWindowLongPtrW(dialog, GWL_EXSTYLE, ex | WS_EX_LAYERED);
+            const BYTE alpha = GetDlgItem(dialog, IDC_URL_INPUT) ? 56 : 138; // url: 22%, settings: 54%
+            SetLayeredWindowAttributes(dialog, 0, alpha, LWA_ALPHA);
             EnumChildWindows(dialog, theme_control, 0);
             break;
         }

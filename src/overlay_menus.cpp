@@ -160,7 +160,10 @@ void OverlayWindow::draw_playlist_drawer(float dip_w, float dip_h) {
     const float slide_offset = (1.0f - t) * (pw + 24.0f);
     const float left = dip_w - pw - 12.0f + slide_offset;
     const float top = 76.0f;
-    const float bottom = std::min(top + design_theme::playlist_height, dip_h - 16.f);
+    const float max_bottom = (!home && hud_visible_ && ctl_capsule_rect_.top > 120.0f)
+        ? (ctl_capsule_rect_.top - 12.0f)
+        : (dip_h - 16.f);
+    const float bottom = std::min(top + design_theme::playlist_height, max_bottom);
 
     playlist_panel_rect_ = D2D1::RectF(left, top, left + pw, bottom);
     draw_themed_glass(playlist_panel_rect_, kMenuRadius, design_theme::playlist, t);

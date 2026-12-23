@@ -233,7 +233,7 @@ void OverlayWindow::ensure_glass_brushes() {
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.72f), &text_muted_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::White), &theme_brush_);
     const D2D1_GRADIENT_STOP sheen[] = {
-        {0.f, D2D1::ColorF(0xe1ebff, .18f)}, {1.f, D2D1::ColorF(0xe1ebff, 0.f)}
+        {0.f, D2D1::ColorF(0xe1ebff, .06f)}, {1.f, D2D1::ColorF(0xe1ebff, 0.f)}
     };
     ComPtr<ID2D1GradientStopCollection> sheen_stops;
     if (SUCCEEDED(d2d_context_->CreateGradientStopCollection(sheen, ARRAYSIZE(sheen), &sheen_stops))) {
