@@ -13,14 +13,14 @@ struct Glass {
     float shine;
 };
 
-inline constexpr Glass top_bar{0x192033, .17f, 0xa8b8e4, .50f, .58f};
-inline constexpr Glass hud{0x14141c, .17f, 0xffffff, .28f, .58f};
+inline constexpr Glass top_bar{0x192033, .17f, 0xa8b8e4, .25f, .58f};
+inline constexpr Glass hud{0x14141c, .17f, 0xffffff, .20f, .58f};
 inline constexpr Glass playlist{0x192033, .22f, 0xffffff, .30f, 0.f};
 inline constexpr Glass home_link{0xffffff, .17f, 0xffffff, .30f, .50f};
-inline constexpr Glass home_drop{0xffffff, .17f, 0xffffff, .30f, .21f};
+inline constexpr Glass home_drop{0xffffff, .03f, 0xffffff, .30f, .386f};
 
 inline constexpr float top_height = 50.f;
-inline constexpr float top_radius = 18.07f;
+inline constexpr float top_radius = 18.f;
 inline constexpr float top_inset = 20.f;
 inline constexpr float top_y = 16.f;
 inline constexpr float top_button_width = 53.f;

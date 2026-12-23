@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NoxPlayer · Редактор дизайна</title>
-<link rel="stylesheet" href="style.css?v=150">
-<script defer src="theme.js?v=150"></script>
-<script defer src="app.js?v=150"></script>
+<link rel="stylesheet" href="style.css?v=157">
+<script defer src="theme.js?v=157"></script>
+<script defer src="app.js?v=157"></script>
 </head>
 <body>
 <header class="top">
   <div class="brand"><img src="assets/nox.png" alt=""><div><strong>NoxPlayer</strong><small>Конструктор · релиз 1.5.2</small></div></div>
-  <div class="actions"><button id="reset">Сбросить</button><button id="export" class="primary">Скачать тему</button></div>
+  <div class="actions"><button id="drag-toggle" aria-pressed="false" title="Включить перетаскивание элементов мышью">Перетаскивание</button><button id="import">Загрузить JSON</button><input id="import-file" type="file" accept="application/json,.json" hidden><button id="reset">Сбросить</button><button id="export" class="primary">Скачать тему</button></div>
 </header>
 <main>
   <section class="workspace" aria-label="Предпросмотр">
@@ -88,9 +88,9 @@
   </section>
   <aside aria-label="Настройки дизайна">
     <div class="inspector-title"><h2>Инспектор</h2><span aria-hidden="true">◈</span></div>
-    <label class="target">Элемент<select id="target"><option value="player">Окно плеера</option><option value="bar">Верхняя панель</option><option value="card">Карточка 1</option><option value="card2">Карточка 2</option><option value="card3">Карточка 3</option><option value="card4">Карточка 4</option><option value="homeButton">Кнопки стартовой</option><option value="drop">Зона перетаскивания</option><option value="hud">Панель воспроизведения</option><option value="playlist">Плейлист</option><option value="settings">Настройки</option><option value="url">Открытие URL</option></select></label>
+    <label class="target">Элемент<select id="target"><option value="player">Окно плеера</option><option value="bar">Верхняя панель</option><option value="card">Карточка 1</option><option value="card2">Карточка 2</option><option value="card3">Карточка 3</option><option value="card4">Карточка 4</option><option value="homeButton">Кнопки стартовой</option><option value="drop">Зона перетаскивания</option><option value="hud">Панель воспроизведения (вся)</option><option value="hudPlay">Кнопка Play/Pause</option><option value="hudTrack">Шкала / таймлайн</option><option value="hudControls">Капсула управления (справа)</option><option value="playlist">Плейлист</option><option value="settings">Настройки</option><option value="url">Открытие URL</option></select></label>
     <nav class="segments inspector-tabs" aria-label="Свойства">
-      <button data-tab="size" aria-pressed="false">Размеры</button><button data-tab="color" aria-pressed="false">Цвета</button><button data-tab="glass" aria-pressed="true">Стекло</button>
+      <button data-tab="size" aria-pressed="false">Размеры</button><button data-tab="pos" aria-pressed="false">Позиция</button><button data-tab="color" aria-pressed="false">Цвета</button><button data-tab="glass" aria-pressed="true">Стекло</button>
     </nav>
     <div id="controls"></div>
     <output id="status" role="status"></output>
