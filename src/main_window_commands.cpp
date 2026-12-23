@@ -134,28 +134,27 @@ void MainWindow::show_context_menu(POINT screen_pt) {
     });
     DestroyMenu(menu);
 
-    if (cmd == kCmdOpenFile) {
-        open_file_dialog(false);
-    } else if (cmd == kCmdOpenUrl) {
-        open_url_dialog();
-    } else if (cmd == kCmdAppendFiles) {
-        open_file_dialog(true);
-    } else if (cmd == kCmdTogglePlaylist) {
-        overlay_.toggle_playlist();
-    } else if (cmd == kCmdPictureInPicture) {
-        set_picture_in_picture(!picture_in_picture_);
-    } else if (cmd == kCmdAlwaysOnTop) {
-        toggle_always_on_top();
-    } else if (cmd >= kCmdZoomBase && cmd < kCmdZoomBase + ARRAYSIZE(kZoomPresets)) {
-        const double z = kZoomPresets[cmd - kCmdZoomBase];
-        mpv_.set_zoom(z);
-        overlay_.show_osd(std::wstring(L"Масштаб: ") + kZoomLabels[cmd - kCmdZoomBase]);
-    } else if (cmd == kCmdSettings) {
-        open_settings_dialog();
-    } else if (cmd == kCmdOpenMpvLog) {
-        open_mpv_log();
-    } else if (cmd == kCmdExit) {
-        PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+    run_menu_command(cmd);
+}
+
+void MainWindow::run_menu_command(UINT cmd) {
+    if (cmd >= kCmdZoomBase && cmd < kCmdZoomBase + ARRAYSIZE(kZoomPresets)) {
+        const UINT preset = cmd - kCmdZoomBase;
+        mpv_.set_zoom(kZoomPresets[preset]);
+        overlay_.show_osd(std::wstring(L"Масштаб: ") + kZoomLabels[preset]);
+        return;
+    }
+    switch (cmd) {
+        case kCmdOpenFile:         open_file_dialog(false); break;
+        case kCmdAppendFiles:      open_file_dialog(true); break;
+        case kCmdOpenUrl:          open_url_dialog(); break;
+        case kCmdTogglePlaylist:   overlay_.toggle_playlist(); break;
+        case kCmdPictureInPicture: set_picture_in_picture(!picture_in_picture_); break;
+        case kCmdAlwaysOnTop:      toggle_always_on_top(); break;
+        case kCmdSettings:         open_settings_dialog(); break;
+        case kCmdOpenMpvLog:       open_mpv_log(); break;
+        case kCmdExit:             PostMessageW(hwnd_, WM_CLOSE, 0, 0); break;
+        default:                   break;  // Menu dismissed.
     }
 }
 

@@ -75,20 +75,7 @@ void MainWindow::wire_callbacks() {
     };
     overlay_.on_toggle_fullscreen = [this]() { toggle_fullscreen(); };
     overlay_.on_exit_pip = [this]() { exit_pip(true); };
-    overlay_.on_close_pip = [this]() {
-        if (!picture_in_picture_) return;
-        const bool was_maximized = (pip_restore_.showCmd == SW_SHOWMAXIMIZED);
-        auto_pip_active_ = false;
-        auto_pip_restore_fullscreen_ = false;
-        picture_in_picture_ = false;
-        // Minimize first via placement so the restored full window never flashes on screen.
-        WINDOWPLACEMENT minimized = pip_restore_;
-        minimized.showCmd = SW_SHOWMINNOACTIVE;
-        if (was_maximized) minimized.flags |= WPF_RESTORETOMAXIMIZED;
-        SetWindowPlacement(hwnd_, &minimized);
-        apply_window_topmost(true);
-        sync_overlay_state();
-    };
+    overlay_.on_close_pip = [this]() { minimize_from_pip(); };
     overlay_.on_minimize = [this]() {
         if (!mpv_.state().paused && enter_auto_pip()) return;
         ShowWindow(hwnd_, SW_MINIMIZE);

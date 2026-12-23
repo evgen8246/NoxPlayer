@@ -9,7 +9,36 @@ namespace {
 inline float to_dip(int px, float dpi) {
     return dpi > 0.0f ? static_cast<float>(px) * 96.0f / dpi : static_cast<float>(px);
 }
+LPCWSTR resize_cursor(int hit) {
+    switch (hit) {
+        case HTLEFT:
+        case HTRIGHT:       return IDC_SIZEWE;
+        case HTTOP:
+        case HTBOTTOM:      return IDC_SIZENS;
+        case HTTOPLEFT:
+        case HTBOTTOMRIGHT: return IDC_SIZENWSE;
+        case HTTOPRIGHT:
+        case HTBOTTOMLEFT:  return IDC_SIZENESW;
+        default:            return IDC_ARROW;
+    }
+}
 } // namespace
+
+D2D1_POINT_2F OverlayWindow::client_dip(LPARAM lp) const {
+    return {to_dip(GET_X_LPARAM(lp), dpi_), to_dip(GET_Y_LPARAM(lp), dpi_)};
+}
+
+void OverlayWindow::request_thumbnail_at(double fraction) {
+    if (on_request_thumbnail && state_.duration > 0.0) {
+        on_request_thumbnail(fraction * state_.duration);
+    }
+}
+
+// Hand the gesture to the owner as a caption drag or a border resize.
+void OverlayWindow::drag_owner(int hit) {
+    ReleaseCapture();
+    SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, static_cast<WPARAM>(hit), 0);
+}
 
 bool OverlayWindow::over_scrubber(float x, float y) const {
     return pt_in_rect({track_rect_.left - 8.0f, hud_.scrub_capsule.top + 6.0f,
@@ -56,7 +85,7 @@ double OverlayWindow::volume_from_y(float dip_y) const {
 }
 
 bool OverlayWindow::over_volume_area(float dip_x, float dip_y) const {
-    if (home || active_popup_ != ActivePopupMenu::None) return false;
+    if (home_ || active_popup_ != ActivePopupMenu::None) return false;
     if (pt_in_rect(hud_.vol_btn, dip_x, dip_y)) return true;
     if (vol_hovered_ || vol_dragging_) {
         const D2D1_RECT_F bridge{
@@ -99,7 +128,7 @@ int OverlayWindow::hover_target_id(float x, float y) const {
     for (int i = 0; i < 3; ++i) {
         if (pt_in_rect(hud_.win_buttons[i], x, y)) return 4 + i;
     }
-    if (home) {
+    if (home_) {
         if (pt_in_rect(home_url_, x, y)) return 20;
         if (pt_in_rect(home_file_, x, y) || pt_in_rect(home_drop_, x, y)) return 21;
         for (size_t i = 0; i < recent.items().size(); ++i) {
@@ -144,364 +173,328 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             if (window_shown_ && !IsIconic(owner_hwnd_)) render();
             return 0;
         }
-        case WM_TIMER: {
-            if (wp == kTimerPopupAnim) {
-                step_popup_animation();
-                return 0;
-            }
-            if (wp == kTimerVideoClick) {
-                KillTimer(hwnd_, kTimerVideoClick);
-                if (!home && IsWindowEnabled(hwnd_) && on_toggle_play) on_toggle_play();
-                return 0;
-            }
-            if (wp == kTimerOsdHide) {
-                KillTimer(hwnd_, kTimerOsdHide);
-                osd_visible_ = false;
-                if (window_shown_) render();
-                return 0;
-            }
+        case WM_TIMER:
+            if (on_timer(wp)) return 0;
             break;
-        }
-        case WM_MOUSEMOVE: {
-            const float x = to_dip(GET_X_LPARAM(lp), dpi_);
-            const float y = to_dip(GET_Y_LPARAM(lp), dpi_);
-            const int prev_hover = hover_target_id(cursor_dip_.x, cursor_dip_.y);
-            const int next_hover = hover_target_id(x, y);
-            cursor_dip_ = {x, y};
-
-            if (!tracking_mouse_) {
-                TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd_, 0};
-                TrackMouseEvent(&tme);
-                tracking_mouse_ = true;
-            }
-            if (on_pointer_move) on_pointer_move();
-
-            const bool was_progress_hovered = progress_hovered_;
-            const bool next_hovered = !home && over_scrubber(x, y);
-            progress_hovered_ = next_hovered;
-
-            const bool was_vol_hovered = vol_hovered_;
-            const bool next_vol_hovered = over_volume_area(x, y);
-            vol_hovered_ = next_vol_hovered;
-
-            bool needs_render = (prev_hover != next_hover) ||
-                                (was_progress_hovered != next_hovered) ||
-                                (was_vol_hovered != next_vol_hovered);
-
-            if (vol_dragging_) {
-                needs_render = true;
-                if (on_set_volume) on_set_volume(volume_from_y(y));
-            } else if (scrubbing_) {
-                scrub_fraction_ = fraction_from_x(x);
-                hover_x_dip_ = x;
-                needs_render = true;
-                if (on_seek_fraction) on_seek_fraction(scrub_fraction_, ScrubPhase::Drag);
-                if (on_request_thumbnail && state_.duration > 0.0) {
-                    on_request_thumbnail(scrub_fraction_ * state_.duration);
-                }
-            } else if (next_hovered) {
-                hover_fraction_ = fraction_from_x(x);
-                hover_x_dip_ = x;
-                needs_render = true;
-                if (on_request_thumbnail && state_.duration > 0.0) {
-                    on_request_thumbnail(hover_fraction_ * state_.duration);
-                }
-            } else if (was_progress_hovered) {
-                clear_preview_thumbnail();
-            }
-
-            if (active_popup_ != ActivePopupMenu::None) {
-                int new_hov = -1;
-                for (int i = 0; i < static_cast<int>(popup_rows_.size()); ++i) {
-                    if (pt_in_rect(popup_rows_[i].rect, x, y)) {
-                        new_hov = i;
-                        break;
-                    }
-                }
-                if (hovered_popup_row_ != new_hov) {
-                    hovered_popup_row_ = new_hov;
-                    needs_render = true;
-                }
-            }
-
-            if (needs_render && window_shown_) render();
+        case WM_MOUSEMOVE:
+            on_mouse_move(client_dip(lp));
             return 0;
-        }
-        case WM_MOUSELEAVE: {
-            tracking_mouse_ = false;
-            const bool needs_render =
-                hover_target_id(cursor_dip_.x, cursor_dip_.y) != 0 ||
-                progress_hovered_ ||
-                vol_hovered_ ||
-                hovered_popup_row_ != -1;
-            cursor_dip_ = {-1000.0f, -1000.0f};
-            progress_hovered_ = false;
-            if (!vol_dragging_) vol_hovered_ = false;
-            hovered_popup_row_ = -1;
-            if (!scrubbing_) {
-                clear_preview_thumbnail();
-            }
-            if (needs_render && window_shown_) render();
+        case WM_MOUSELEAVE:
+            on_mouse_leave();
             return 0;
-        }
-        case WM_SETCURSOR: {
-            if (LOWORD(lp) == HTCLIENT && owner_hwnd_ && dpi_ > 0.0f) {
-                POINT pt{};
-                if (GetCursorPos(&pt) && ScreenToClient(hwnd_, &pt)) {
-                    const float x = to_dip(pt.x, dpi_);
-                    const float y = to_dip(pt.y, dpi_);
-                    const int hit = hit_test_resize_border(x, y);
-                    if (hit != HTNOWHERE) {
-                        LPCWSTR cursor_id = IDC_ARROW;
-                        switch (hit) {
-                            case HTLEFT:
-                            case HTRIGHT:       cursor_id = IDC_SIZEWE; break;
-                            case HTTOP:
-                            case HTBOTTOM:      cursor_id = IDC_SIZENS; break;
-                            case HTTOPLEFT:
-                            case HTBOTTOMRIGHT: cursor_id = IDC_SIZENWSE; break;
-                            case HTTOPRIGHT:
-                            case HTBOTTOMLEFT:  cursor_id = IDC_SIZENESW; break;
-                            default: break;
-                        }
-                        SetCursor(LoadCursorW(nullptr, cursor_id));
-                        return TRUE;
-                    }
-                }
-            }
+        case WM_SETCURSOR:
+            if (LOWORD(lp) == HTCLIENT && set_resize_cursor()) return TRUE;
             break;
-        }
-        case WM_LBUTTONDBLCLK: {
-            const float x = to_dip(GET_X_LPARAM(lp), dpi_);
-            const float y = to_dip(GET_Y_LPARAM(lp), dpi_);
-            cursor_dip_ = {x, y};
-            if (!home && !is_cursor_over_controls() && hit_test_resize_border(x, y) == HTNOWHERE) {
-                KillTimer(hwnd_, kTimerVideoClick);
-                if (pip_) {
-                    if (on_exit_pip) on_exit_pip();
-                } else {
-                    if (on_toggle_fullscreen) on_toggle_fullscreen();
-                }
-                if (on_user_activity) on_user_activity();
-                return 0;
-            }
+        case WM_LBUTTONDBLCLK:
+            if (on_double_click(client_dip(lp))) return 0;
             [[fallthrough]];
-        }
-        case WM_LBUTTONDOWN: {
-            const float x = to_dip(GET_X_LPARAM(lp), dpi_);
-            const float y = to_dip(GET_Y_LPARAM(lp), dpi_);
-            cursor_dip_ = {x, y};
-            if (on_user_activity) on_user_activity();
-
-            // 0. Изменение размера окна за края/углы
-            if (owner_hwnd_) {
-                const int resize_hit = hit_test_resize_border(x, y);
-                if (resize_hit != HTNOWHERE) {
-                    ReleaseCapture();
-                    SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, static_cast<WPARAM>(resize_hit), 0);
-                    return 0;
-                }
-            }
-
-            // 1. Клик по боковой панели плейлиста
-            if (playlist_open_ && pt_in_rect(playlist_panel_rect_, x, y)) {
-                if (pt_in_rect(playlist_add_btn_rect_, x, y)) {
-                    if (on_add_playlist_files) on_add_playlist_files();
-                    return 0;
-                }
-                if (pt_in_rect(playlist_clear_btn_rect_, x, y)) {
-                    if (on_clear_playlist) on_clear_playlist();
-                    return 0;
-                }
-                if (const auto row = playlist_row_at(x, y); row && on_select_playlist_item) {
-                    on_select_playlist_item(*row);
-                }
-                return 0;
-            }
-
-            // 2. Клик по открытому попап-меню
-            if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, x, y)) {
-                for (const auto& row : popup_rows_) {
-                    if (!pt_in_rect(row.rect, x, y)) continue;
-                    activate_popup_row(row);
-                    return 0;
-                }
-                return 0;
-            }
-
-            // 2.5. Клик по ползунку громкости
-            if ((vol_hovered_ || vol_dragging_) && pt_in_rect(hud_.vol_popover, x, y)) {
-                vol_dragging_ = true;
-                SetCapture(hwnd_);
-                if (on_set_volume) on_set_volume(volume_from_y(y));
-                render();
-                return 0;
-            }
-
-            // Клик вне меню — закрываем попап
-            if (active_popup_ != ActivePopupMenu::None &&
-                !pt_in_rect(hud_.speed_chip, x, y) &&
-                !pt_in_rect(hud_.av_btn, x, y)) {
-                set_popup_menu(ActivePopupMenu::None);
-            }
-
-            // 3. Верхняя панель: кнопка плейлиста и оконные кнопки
-            if (pt_in_rect(hud_.playlist_btn, x, y)) {
-                toggle_playlist();
-                return 0;
-            }
-            if (pt_in_rect(hud_.settings_btn, x, y)) {
-                if (on_open_settings) on_open_settings();
-                return 0;
-            }
-            if (pt_in_rect(hud_.url_btn, x, y)) {
-                if (on_open_url) on_open_url(false);
-                return 0;
-            }
-            if (pt_in_rect(hud_.win_buttons[0], x, y)) { if (on_minimize) on_minimize(); return 0; }
-            if (pt_in_rect(hud_.win_buttons[1], x, y)) { if (on_maximize_restore) on_maximize_restore(); return 0; }
-            if (pt_in_rect(hud_.win_buttons[2], x, y)) { if (on_close) on_close(); return 0; }
-            if (home) {
-                if (pt_in_rect(home_url_, x, y)) {
-                    if (on_open_url) on_open_url(true);
-                } else if (pt_in_rect(home_file_, x, y) || pt_in_rect(home_drop_, x, y)) {
-                    if (on_open_file) on_open_file();
-                } else {
-                    for (size_t i = 0; i < recent.items().size(); ++i) {
-                        if (pt_in_rect(cards_[i], x, y)) {
-                            if (on_recent) on_recent(recent.items()[i].path);
-                            return 0;
-                        }
-                    }
-                    if (owner_hwnd_) {
-                        ReleaseCapture();
-                        SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
-                    }
-                }
-                return 0;
-            }
-
-            // 4. Капсулы внизу
-            if (pip_ && pt_in_rect(hud_.pip_close_btn, x, y)) {
-                if (on_close_pip) on_close_pip();
-                return 0;
-            }
-            if (pt_in_rect(hud_.play_capsule, x, y)) {
-                if (on_toggle_play) on_toggle_play();
-                return 0;
-            }
-            if (pt_in_rect(hud_.speed_chip, x, y)) {
-                set_popup_menu(ActivePopupMenu::Speed);
-                return 0;
-            }
-            if (pt_in_rect(hud_.av_btn, x, y)) {
-                set_popup_menu(ActivePopupMenu::AudioSubtitles);
-                return 0;
-            }
-            if (pt_in_rect(hud_.vol_btn, x, y)) {
-                if (on_toggle_mute) on_toggle_mute();
-                return 0;
-            }
-            if (pt_in_rect(hud_.fs_btn, x, y)) {
-                if (pip_) {
-                    if (on_exit_pip) on_exit_pip();
-                } else if (on_toggle_fullscreen) {
-                    on_toggle_fullscreen();
-                }
-                return 0;
-            }
-
-            // 5. Начало скраббинга
-            if (over_scrubber(x, y)) {
-                scrubbing_ = true;
-                SetCapture(hwnd_);
-                scrub_fraction_ = fraction_from_x(x);
-                if (!popup_timer_active_) {
-                    SetTimer(hwnd_, kTimerPopupAnim, kPopupAnimMs, nullptr);
-                    popup_timer_active_ = true;
-                }
-                if (on_seek_fraction) on_seek_fraction(scrub_fraction_, ScrubPhase::Begin);
-                if (on_request_thumbnail && state_.duration > 0.0) {
-                    on_request_thumbnail(scrub_fraction_ * state_.duration);
-                }
-                render();
-                return 0;
-            }
-
-            // 6. Перетаскивание окна за верхнюю панель
-            if (pt_in_rect(hud_.top_bar, x, y) && owner_hwnd_) {
-                ReleaseCapture();
-                SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
-                return 0;
-            }
-
-            // Windows sends the second press as WM_LBUTTONDBLCLK. Wait long
-            // enough to distinguish a pause click from a fullscreen gesture.
-            if (!SetTimer(hwnd_, kTimerVideoClick, GetDoubleClickTime(), nullptr) && on_toggle_play)
-                on_toggle_play();
+        case WM_LBUTTONDOWN:
+            on_button_down(client_dip(lp));
             return 0;
-        }
-        case WM_LBUTTONUP: {
-            if (vol_dragging_) {
-                const float y = to_dip(GET_Y_LPARAM(lp), dpi_);
-                vol_dragging_ = false;
-                if (GetCapture() == hwnd_) ReleaseCapture();
-                if (on_set_volume) on_set_volume(volume_from_y(y));
-                render();
-                return 0;
-            }
-            if (scrubbing_) {
-                const float x = to_dip(GET_X_LPARAM(lp), dpi_);
-                const double frac = fraction_from_x(x);
-                finish_scrubbing(true);
-                if (on_seek_fraction) on_seek_fraction(frac, ScrubPhase::Commit);
-                render();
-            }
+        case WM_LBUTTONUP:
+            on_button_up(client_dip(lp));
             return 0;
-        }
-        case WM_CAPTURECHANGED: {
-            if (vol_dragging_) {
-                vol_dragging_ = false;
-                if (window_shown_) render();
-            }
-            if (scrubbing_) {
-                finish_scrubbing(false);
-                if (window_shown_) render();
-            }
+        case WM_CAPTURECHANGED:
+            on_capture_lost();
             return 0;
-        }
         case WM_RBUTTONUP: {
             POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
             ClientToScreen(hwnd_, &pt);
             if (on_context_menu) on_context_menu(pt);
             return 0;
         }
-        case WM_MOUSEWHEEL: {
-            const float wheel_step = GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 48.0f : -48.0f;
-            if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, cursor_dip_.x, cursor_dip_.y)) {
-                popup_scroll_y_ = std::max(0.0f, popup_scroll_y_ - wheel_step);
-                if (window_shown_) render();
-                return 0;
-            }
-            if (playlist_open_ && pt_in_rect(playlist_panel_rect_, cursor_dip_.x, cursor_dip_.y)) {
-                playlist_scroll_y_ = std::max(0.0f, playlist_scroll_y_ - wheel_step);
-                if (window_shown_) render();
-                return 0;
-            }
-            if (owner_hwnd_) {
-                return SendMessageW(owner_hwnd_, msg, wp, lp);
-            }
+        case WM_MOUSEWHEEL:
+            if (scroll_under_cursor(wp)) return 0;
+            if (owner_hwnd_) return SendMessageW(owner_hwnd_, msg, wp, lp);
             break;
-        }
         case WM_DROPFILES:
-        case WM_KEYDOWN: {
-            if (owner_hwnd_) {
-                return SendMessageW(owner_hwnd_, msg, wp, lp);
-            }
+        case WM_KEYDOWN:
+            if (owner_hwnd_) return SendMessageW(owner_hwnd_, msg, wp, lp);
             break;
-        }
         default:
             break;
     }
     return DefWindowProcW(hwnd_, msg, wp, lp);
+}
+
+bool OverlayWindow::on_timer(UINT_PTR timer) {
+    switch (timer) {
+        case kTimerPopupAnim:
+            step_animation();
+            return true;
+        case kTimerVideoClick:
+            KillTimer(hwnd_, kTimerVideoClick);
+            if (!home_ && IsWindowEnabled(hwnd_) && on_toggle_play) on_toggle_play();
+            return true;
+        case kTimerOsdHide:
+            KillTimer(hwnd_, kTimerOsdHide);
+            osd_visible_ = false;
+            if (window_shown_) render();
+            return true;
+        default:
+            return false;
+    }
+}
+
+int OverlayWindow::popup_row_at(float x, float y) const {
+    for (int i = 0; i < static_cast<int>(popup_rows_.size()); ++i) {
+        if (pt_in_rect(popup_rows_[i].rect, x, y)) return i;
+    }
+    return -1;
+}
+
+void OverlayWindow::on_mouse_move(D2D1_POINT_2F point) {
+    const auto [x, y] = point;
+    bool needs_render = hover_target_id(cursor_dip_.x, cursor_dip_.y) != hover_target_id(x, y);
+    cursor_dip_ = point;
+
+    if (!tracking_mouse_) {
+        TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd_, 0};
+        TrackMouseEvent(&tme);
+        tracking_mouse_ = true;
+    }
+    if (on_pointer_move) on_pointer_move();
+
+    const bool was_progress_hovered = progress_hovered_;
+    const bool was_vol_hovered = vol_hovered_;
+    progress_hovered_ = !home_ && over_scrubber(x, y);
+    vol_hovered_ = over_volume_area(x, y);
+    needs_render |= was_progress_hovered != progress_hovered_ || was_vol_hovered != vol_hovered_;
+
+    if (vol_dragging_) {
+        needs_render = true;
+        if (on_set_volume) on_set_volume(volume_from_y(y));
+    } else if (scrubbing_) {
+        scrub_fraction_ = fraction_from_x(x);
+        hover_x_dip_ = x;
+        needs_render = true;
+        if (on_seek_fraction) on_seek_fraction(scrub_fraction_, ScrubPhase::Drag);
+        request_thumbnail_at(scrub_fraction_);
+    } else if (progress_hovered_) {
+        hover_fraction_ = fraction_from_x(x);
+        hover_x_dip_ = x;
+        needs_render = true;
+        request_thumbnail_at(hover_fraction_);
+    } else if (was_progress_hovered) {
+        clear_preview_thumbnail();
+    }
+
+    if (active_popup_ != ActivePopupMenu::None) {
+        const int hovered = popup_row_at(x, y);
+        needs_render |= hovered_popup_row_ != hovered;
+        hovered_popup_row_ = hovered;
+    }
+
+    if (needs_render && window_shown_) render();
+}
+
+void OverlayWindow::on_mouse_leave() {
+    tracking_mouse_ = false;
+    const bool needs_render =
+        hover_target_id(cursor_dip_.x, cursor_dip_.y) != 0 ||
+        progress_hovered_ || vol_hovered_ || hovered_popup_row_ != -1;
+    cursor_dip_ = {-1000.0f, -1000.0f};
+    progress_hovered_ = false;
+    if (!vol_dragging_) vol_hovered_ = false;
+    hovered_popup_row_ = -1;
+    if (!scrubbing_) clear_preview_thumbnail();
+    if (needs_render && window_shown_) render();
+}
+
+bool OverlayWindow::set_resize_cursor() const {
+    POINT pt{};
+    if (!owner_hwnd_ || dpi_ <= 0.0f || !GetCursorPos(&pt) || !ScreenToClient(hwnd_, &pt)) return false;
+    const int hit = hit_test_resize_border(to_dip(pt.x, dpi_), to_dip(pt.y, dpi_));
+    if (hit == HTNOWHERE) return false;
+    SetCursor(LoadCursorW(nullptr, resize_cursor(hit)));
+    return true;
+}
+
+// Returns false when the second click should behave like an ordinary press.
+bool OverlayWindow::on_double_click(D2D1_POINT_2F point) {
+    cursor_dip_ = point;
+    if (home_ || is_cursor_over_controls() || hit_test_resize_border(point.x, point.y) != HTNOWHERE) {
+        return false;
+    }
+    KillTimer(hwnd_, kTimerVideoClick);
+    const auto& toggle = pip_ ? on_exit_pip : on_toggle_fullscreen;
+    if (toggle) toggle();
+    if (on_user_activity) on_user_activity();
+    return true;
+}
+
+// Order matters: whatever is drawn on top gets the click first.
+void OverlayWindow::on_button_down(D2D1_POINT_2F point) {
+    const auto [x, y] = point;
+    cursor_dip_ = point;
+    if (on_user_activity) on_user_activity();
+
+    if (owner_hwnd_) {
+        const int resize_hit = hit_test_resize_border(x, y);
+        if (resize_hit != HTNOWHERE) {
+            drag_owner(resize_hit);
+            return;
+        }
+    }
+    if (click_playlist(x, y) || click_popup(x, y) || click_volume_popover(x, y)) return;
+
+    // A click outside an open menu closes it and still reaches what is below.
+    if (active_popup_ != ActivePopupMenu::None &&
+        !pt_in_rect(hud_.speed_chip, x, y) && !pt_in_rect(hud_.av_btn, x, y)) {
+        set_popup_menu(ActivePopupMenu::None);
+    }
+
+    if (click_top_bar_button(x, y)) return;
+    if (home_) {
+        click_home(x, y);
+        return;
+    }
+    if (click_controls(x, y)) return;
+
+    if (over_scrubber(x, y)) {
+        begin_scrubbing(x);
+        return;
+    }
+    if (pt_in_rect(hud_.top_bar, x, y) && owner_hwnd_) {
+        drag_owner(HTCAPTION);
+        return;
+    }
+    // Windows sends the second press as WM_LBUTTONDBLCLK. Wait long
+    // enough to distinguish a pause click from a fullscreen gesture.
+    if (!SetTimer(hwnd_, kTimerVideoClick, GetDoubleClickTime(), nullptr) && on_toggle_play)
+        on_toggle_play();
+}
+
+bool OverlayWindow::click_playlist(float x, float y) {
+    if (!playlist_open_ || !pt_in_rect(playlist_panel_rect_, x, y)) return false;
+    if (pt_in_rect(playlist_add_btn_rect_, x, y)) {
+        if (on_add_playlist_files) on_add_playlist_files();
+    } else if (pt_in_rect(playlist_clear_btn_rect_, x, y)) {
+        if (on_clear_playlist) on_clear_playlist();
+    } else if (const auto row = playlist_row_at(x, y); row && on_select_playlist_item) {
+        on_select_playlist_item(*row);
+    }
+    return true;
+}
+
+bool OverlayWindow::click_popup(float x, float y) {
+    if (active_popup_ == ActivePopupMenu::None || !pt_in_rect(popup_rect_, x, y)) return false;
+    if (const int row = popup_row_at(x, y); row >= 0) activate_popup_row(popup_rows_[row]);
+    return true;
+}
+
+bool OverlayWindow::click_volume_popover(float x, float y) {
+    if ((!vol_hovered_ && !vol_dragging_) || !pt_in_rect(hud_.vol_popover, x, y)) return false;
+    vol_dragging_ = true;
+    SetCapture(hwnd_);
+    if (on_set_volume) on_set_volume(volume_from_y(y));
+    render();
+    return true;
+}
+
+bool OverlayWindow::click_top_bar_button(float x, float y) {
+    if (pt_in_rect(hud_.playlist_btn, x, y)) {
+        toggle_playlist();
+    } else if (pt_in_rect(hud_.settings_btn, x, y)) {
+        if (on_open_settings) on_open_settings();
+    } else if (pt_in_rect(hud_.url_btn, x, y)) {
+        if (on_open_url) on_open_url(false);
+    } else if (pt_in_rect(hud_.win_buttons[0], x, y)) {
+        if (on_minimize) on_minimize();
+    } else if (pt_in_rect(hud_.win_buttons[1], x, y)) {
+        if (on_maximize_restore) on_maximize_restore();
+    } else if (pt_in_rect(hud_.win_buttons[2], x, y)) {
+        if (on_close) on_close();
+    } else {
+        return false;
+    }
+    return true;
+}
+
+void OverlayWindow::click_home(float x, float y) {
+    if (pt_in_rect(home_url_, x, y)) {
+        if (on_open_url) on_open_url(true);
+        return;
+    }
+    if (pt_in_rect(home_file_, x, y) || pt_in_rect(home_drop_, x, y)) {
+        if (on_open_file) on_open_file();
+        return;
+    }
+    for (size_t i = 0; i < recent.items().size(); ++i) {
+        if (pt_in_rect(cards_[i], x, y)) {
+            if (on_recent) on_recent(recent.items()[i].path);
+            return;
+        }
+    }
+    if (owner_hwnd_) drag_owner(HTCAPTION);
+}
+
+bool OverlayWindow::click_controls(float x, float y) {
+    if (pip_ && pt_in_rect(hud_.pip_close_btn, x, y)) {
+        if (on_close_pip) on_close_pip();
+    } else if (pt_in_rect(hud_.play_capsule, x, y)) {
+        if (on_toggle_play) on_toggle_play();
+    } else if (pt_in_rect(hud_.speed_chip, x, y)) {
+        set_popup_menu(ActivePopupMenu::Speed);
+    } else if (pt_in_rect(hud_.av_btn, x, y)) {
+        set_popup_menu(ActivePopupMenu::AudioSubtitles);
+    } else if (pt_in_rect(hud_.vol_btn, x, y)) {
+        if (on_toggle_mute) on_toggle_mute();
+    } else if (pt_in_rect(hud_.fs_btn, x, y)) {
+        const auto& toggle = pip_ ? on_exit_pip : on_toggle_fullscreen;
+        if (toggle) toggle();
+    } else {
+        return false;
+    }
+    return true;
+}
+
+void OverlayWindow::begin_scrubbing(float x) {
+    scrubbing_ = true;
+    SetCapture(hwnd_);
+    scrub_fraction_ = fraction_from_x(x);
+    start_animation_timer();
+    if (on_seek_fraction) on_seek_fraction(scrub_fraction_, ScrubPhase::Begin);
+    request_thumbnail_at(scrub_fraction_);
+    render();
+}
+
+void OverlayWindow::on_button_up(D2D1_POINT_2F point) {
+    if (vol_dragging_) {
+        vol_dragging_ = false;
+        if (GetCapture() == hwnd_) ReleaseCapture();
+        if (on_set_volume) on_set_volume(volume_from_y(point.y));
+        render();
+    } else if (scrubbing_) {
+        const double fraction = fraction_from_x(point.x);
+        finish_scrubbing(true);
+        if (on_seek_fraction) on_seek_fraction(fraction, ScrubPhase::Commit);
+        render();
+    }
+}
+
+void OverlayWindow::on_capture_lost() {
+    if (vol_dragging_) {
+        vol_dragging_ = false;
+        if (window_shown_) render();
+    }
+    if (scrubbing_) {
+        finish_scrubbing(false);
+        if (window_shown_) render();
+    }
+}
+
+bool OverlayWindow::scroll_under_cursor(WPARAM wp) {
+    const float step = GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 48.0f : -48.0f;
+    float* offset = nullptr;
+    if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, cursor_dip_.x, cursor_dip_.y)) {
+        offset = &popup_scroll_y_;
+    } else if (playlist_open_ && pt_in_rect(playlist_panel_rect_, cursor_dip_.x, cursor_dip_.y)) {
+        offset = &playlist_scroll_y_;
+    } else {
+        return false;
+    }
+    *offset = std::max(0.0f, *offset - step);
+    if (window_shown_) render();
+    return true;
 }

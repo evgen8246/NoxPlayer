@@ -210,6 +210,21 @@ void MainWindow::capture_normal_window_rect() {
     config_.speed = clamp_playback_speed(mpv_.state().speed);
 }
 
+void MainWindow::handle_drop(HDROP drop) {
+    const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+    std::vector<std::wstring> dropped;
+    for (UINT i = 0; i < count; ++i) {
+        const UINT len = DragQueryFileW(drop, i, nullptr, 0);
+        if (!len) continue;
+        std::wstring path(len + 1, L'\0');
+        if (DragQueryFileW(drop, i, path.data(), len + 1) != len) continue;
+        path.resize(len);
+        dropped.push_back(std::move(path));
+    }
+    DragFinish(drop);
+    if (!dropped.empty()) open_files(dropped, (GetKeyState(VK_CONTROL) & 0x8000) != 0);
+}
+
 LRESULT CALLBACK MainWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     MainWindow* self = nullptr;
     if (msg == WM_NCCREATE) {
@@ -395,22 +410,9 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             if (handle_key_down(wp, lp)) return 0;
             break;
 
-        case WM_DROPFILES: {
-            HDROP drop = reinterpret_cast<HDROP>(wp);
-            const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
-            std::vector<std::wstring> dropped;
-            for (UINT i = 0; i < count; ++i) {
-                const UINT len = DragQueryFileW(drop, i, nullptr, 0);
-                if (!len) continue;
-                std::wstring path(len + 1, L'\0');
-                if (DragQueryFileW(drop, i, path.data(), len + 1) != len) continue;
-                path.resize(len);
-                dropped.push_back(std::move(path));
-            }
-            DragFinish(drop);
-            if (!dropped.empty()) open_files(dropped, (GetKeyState(VK_CONTROL) & 0x8000) != 0);
+        case WM_DROPFILES:
+            handle_drop(reinterpret_cast<HDROP>(wp));
             return 0;
-        }
 
         case WM_DESTROY:
             shutdown();

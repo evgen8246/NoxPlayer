@@ -77,10 +77,25 @@ double window_occluded_fraction(HWND target, HWND overlay) {
     DeleteObject(remaining);
     return std::clamp(1.0 - (visible_area / total_area), 0.0, 1.0);
 }
+// Marks a programmatic mini-window switch so activation and timer messages
+// raised by it do not start another one.
+class TransitionGuard {
+public:
+    explicit TransitionGuard(bool& flag) : flag_(flag), previous_(flag) { flag_ = true; }
+    ~TransitionGuard() { flag_ = previous_; }
+    TransitionGuard(const TransitionGuard&) = delete;
+    TransitionGuard& operator=(const TransitionGuard&) = delete;
+
+private:
+    bool& flag_;
+    bool previous_;
+};
 } // namespace
 
-bool MainWindow::should_be_topmost() const {
-    return picture_in_picture_;
+bool MainWindow::can_enter_auto_pip() const {
+    return !pip_transition_ && initialized_ && hwnd_ &&
+        config_.always_on_top && mpv_.state().has_media &&
+        !picture_in_picture_ && !modal_dialog_open_ && !IsIconic(hwnd_);
 }
 
 void MainWindow::apply_window_topmost(bool force) {
@@ -93,7 +108,7 @@ void MainWindow::apply_window_topmost(bool force) {
     } else if (!config_.always_on_top || !mpv_.state().has_media || picture_in_picture_) {
         KillTimer(hwnd_, kTimerAutoPipCheck);
     }
-    const bool topmost = should_be_topmost();
+    const bool topmost = picture_in_picture_;
     if (!force && topmost == window_topmost_) return;
     window_topmost_ = topmost;
     SetWindowPos(hwnd_, topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
@@ -101,34 +116,43 @@ void MainWindow::apply_window_topmost(bool force) {
 }
 
 bool MainWindow::enter_auto_pip() {
-    if (pip_transition_ || !initialized_ || !hwnd_ ||
-        !config_.always_on_top || !mpv_.state().has_media ||
-        picture_in_picture_ || modal_dialog_open_ || IsIconic(hwnd_)) {
-        return false;
-    }
+    if (!can_enter_auto_pip()) return false;
     KillTimer(hwnd_, kTimerAutoPipCheck);
-    pip_transition_ = true;
+    const TransitionGuard guard(pip_transition_);
     auto_pip_restore_fullscreen_ = fullscreen_;
     auto_pip_active_ = true;
     set_picture_in_picture(true, false);
-    const bool entered = picture_in_picture_;
-    if (!entered) {
+    if (!picture_in_picture_) {
         auto_pip_active_ = false;
         auto_pip_restore_fullscreen_ = false;
     }
-    pip_transition_ = false;
-    return entered;
+    return picture_in_picture_;
 }
 
 void MainWindow::exit_pip(bool restore_fullscreen) {
     if (!picture_in_picture_) return;
-    pip_transition_ = true;
+    const TransitionGuard guard(pip_transition_);
     const bool should_restore_fs = restore_fullscreen && auto_pip_restore_fullscreen_;
     auto_pip_active_ = false;
     auto_pip_restore_fullscreen_ = false;
     set_picture_in_picture(false, false);
     if (should_restore_fs && !fullscreen_) toggle_fullscreen();
-    pip_transition_ = false;
+}
+
+// Close button of the mini window: go to the taskbar, restoring to the full window.
+void MainWindow::minimize_from_pip() {
+    if (!picture_in_picture_) return;
+    const bool was_maximized = (pip_restore_.showCmd == SW_SHOWMAXIMIZED);
+    auto_pip_active_ = false;
+    auto_pip_restore_fullscreen_ = false;
+    picture_in_picture_ = false;
+    // Minimize first via placement so the restored full window never flashes on screen.
+    WINDOWPLACEMENT minimized = pip_restore_;
+    minimized.showCmd = SW_SHOWMINNOACTIVE;
+    if (was_maximized) minimized.flags |= WPF_RESTORETOMAXIMIZED;
+    SetWindowPlacement(hwnd_, &minimized);
+    apply_window_topmost(true);
+    sync_overlay_state();
 }
 
 void MainWindow::set_always_on_top(bool enabled, bool show_osd) {
@@ -146,11 +170,7 @@ void MainWindow::set_always_on_top(bool enabled, bool show_osd) {
 }
 
 void MainWindow::try_enter_auto_pip() {
-    if (pip_transition_ || !initialized_ || !hwnd_ ||
-        !config_.always_on_top || !mpv_.state().has_media ||
-        picture_in_picture_ || modal_dialog_open_ || IsIconic(hwnd_)) {
-        return;
-    }
+    if (!can_enter_auto_pip()) return;
     const HWND fg = GetForegroundWindow();
     if (fg == hwnd_ || fg == overlay_.hwnd()) return;
     if (window_occluded_fraction(hwnd_, overlay_.hwnd()) < kAutoPipOcclusionThreshold) return;
@@ -161,10 +181,7 @@ void MainWindow::update_auto_pip_on_activate(bool active, HWND other_hwnd) {
     if (pip_transition_ || !initialized_ || !hwnd_) return;
 
     if (!active) {
-        if (!config_.always_on_top || !mpv_.state().has_media ||
-            picture_in_picture_ || modal_dialog_open_ || IsIconic(hwnd_)) {
-            return;
-        }
+        if (!can_enter_auto_pip()) return;
         DWORD other_pid = 0;
         if (other_hwnd) GetWindowThreadProcessId(other_hwnd, &other_pid);
         if (other_hwnd == overlay_.hwnd() || other_pid == GetCurrentProcessId()) return;
@@ -246,7 +263,7 @@ void MainWindow::toggle_fullscreen() {
     } else {
         fullscreen_ = false;
         SetWindowLongW(hwnd_, GWL_STYLE, style | WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU);
-        const bool topmost = should_be_topmost();
+        const bool topmost = picture_in_picture_;
         window_topmost_ = topmost;
         const HWND z_order = topmost ? HWND_TOPMOST : HWND_NOTOPMOST;
         if (fs_restore_maximized_) {

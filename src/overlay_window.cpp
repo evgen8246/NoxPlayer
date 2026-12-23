@@ -154,7 +154,6 @@ void OverlayWindow::update_state(bool fullscreen, bool maximized, bool pip) {
 
 void OverlayWindow::set_hud_visible(bool visible) {
     hud_visible_ = visible;
-    hud_alpha_ = visible ? 1.0f : 0.0f;
     if (!visible) {
         vol_hovered_ = false;
         vol_dragging_ = false;
@@ -166,8 +165,8 @@ void OverlayWindow::set_hud_visible(bool visible) {
 
 void OverlayWindow::set_home(bool visible) {
     if (hwnd_) KillTimer(hwnd_, kTimerVideoClick);
-    home = visible;
-    if (!home) return;
+    home_ = visible;
+    if (!home_) return;
     active_popup_ = ActivePopupMenu::None;
     target_popup_ = ActivePopupMenu::None;
     popup_anim_progress_ = 0.0f;
@@ -181,12 +180,8 @@ void OverlayWindow::set_playlist_open(bool open) {
     playlist_open_ = open;
     if (playlist_open_) {
         hud_visible_ = true;
-        hud_alpha_ = 1.0f;
     }
-    if (!popup_timer_active_ && hwnd_) {
-        SetTimer(hwnd_, kTimerPopupAnim, kPopupAnimMs, nullptr);
-        popup_timer_active_ = true;
-    }
+    start_animation_timer();
     if (window_shown_) render();
 }
 
@@ -252,10 +247,7 @@ void OverlayWindow::finish_scrubbing(bool release_capture) {
         ReleaseCapture();
     }
     clear_preview_thumbnail();
-    if (!popup_timer_active_ && hwnd_) {
-        SetTimer(hwnd_, kTimerPopupAnim, kPopupAnimMs, nullptr);
-        popup_timer_active_ = true;
-    }
+    start_animation_timer();
 }
 
 void OverlayWindow::cancel_drag() {
@@ -265,8 +257,7 @@ void OverlayWindow::cancel_drag() {
 void OverlayWindow::refresh_preview_thumbnail() {
     if (!hud_visible_ || (!scrubbing_ && !progress_hovered_) ||
         state_.duration <= 0.0 || !on_request_thumbnail) return;
-    const double fraction = scrubbing_ ? scrub_fraction_ : hover_fraction_;
-    on_request_thumbnail(fraction * state_.duration);
+    request_thumbnail_at(scrubbing_ ? scrub_fraction_ : hover_fraction_);
     if (window_shown_) render();
 }
 
@@ -300,10 +291,7 @@ void OverlayWindow::set_popup_menu(ActivePopupMenu menu) {
         hovered_popup_row_ = -1;
     }
 
-    if (!popup_timer_active_ && hwnd_) {
-        SetTimer(hwnd_, kTimerPopupAnim, kPopupAnimMs, nullptr);
-        popup_timer_active_ = true;
-    }
+    start_animation_timer();
     if (window_shown_) render();
 }
 
@@ -314,52 +302,41 @@ void OverlayWindow::stop_popup_timer() {
     popup_timer_active_ = false;
 }
 
-void OverlayWindow::step_popup_animation() {
-    constexpr float kStep = 0.22f;
+void OverlayWindow::start_animation_timer() {
+    if (popup_timer_active_ || !hwnd_) return;
+    SetTimer(hwnd_, kTimerPopupAnim, kPopupAnimMs, nullptr);
+    popup_timer_active_ = true;
+}
+
+void OverlayWindow::step_animation() {
+    struct Transition {
+        float& value;
+        float target;
+        float step;
+    };
+    const Transition transitions[] = {
+        {popup_anim_progress_, target_popup_ != ActivePopupMenu::None ? 1.0f : 0.0f, 0.22f},
+        {scrub_thumb_expand_, scrubbing_ ? 1.0f : 0.0f, 0.28f},
+        {playlist_anim_progress_, playlist_open_ ? 1.0f : 0.0f, 0.20f},
+    };
+    constexpr float kEpsilon = 0.001f;
     bool changed = false;
-
-    const float target_popup = (target_popup_ != ActivePopupMenu::None) ? 1.0f : 0.0f;
-    if (std::abs(popup_anim_progress_ - target_popup) > 0.001f) {
-        popup_anim_progress_ += (popup_anim_progress_ < target_popup)
-            ? std::min(kStep, target_popup - popup_anim_progress_)
-            : -std::min(kStep, popup_anim_progress_ - target_popup);
+    bool still_animating = false;
+    for (const auto& [value, target, step] : transitions) {
+        if (std::abs(value - target) <= kEpsilon) continue;
+        value += std::clamp(target - value, -step, step);
         changed = true;
+        still_animating |= std::abs(value - target) > kEpsilon;
     }
 
-    const float target_thumb = scrubbing_ ? 1.0f : 0.0f;
-    if (std::abs(scrub_thumb_expand_ - target_thumb) > 0.001f) {
-        scrub_thumb_expand_ += (scrub_thumb_expand_ < target_thumb)
-            ? std::min(0.28f, target_thumb - scrub_thumb_expand_)
-            : -std::min(0.28f, scrub_thumb_expand_ - target_thumb);
-        changed = true;
-    }
-
-    const float target_pl = playlist_open_ ? 1.0f : 0.0f;
-    if (std::abs(playlist_anim_progress_ - target_pl) > 0.001f) {
-        playlist_anim_progress_ += (playlist_anim_progress_ < target_pl)
-            ? std::min(0.20f, target_pl - playlist_anim_progress_)
-            : -std::min(0.20f, playlist_anim_progress_ - target_pl);
-        changed = true;
-    }
-
-    if (popup_anim_progress_ <= 0.001f && target_popup_ == ActivePopupMenu::None) {
+    if (popup_anim_progress_ <= kEpsilon && target_popup_ == ActivePopupMenu::None) {
         active_popup_ = ActivePopupMenu::None;
         popup_rows_.clear();
         hovered_popup_row_ = -1;
     }
 
-    const bool still_animating =
-        std::abs(popup_anim_progress_ - target_popup) > 0.001f ||
-        std::abs(scrub_thumb_expand_ - target_thumb) > 0.001f ||
-        std::abs(playlist_anim_progress_ - target_pl) > 0.001f;
-
-    if (!still_animating) {
-        stop_popup_timer();
-    }
-
-    if (changed && window_shown_) {
-        render();
-    }
+    if (!still_animating) stop_popup_timer();
+    if (changed && window_shown_) render();
 }
 
 

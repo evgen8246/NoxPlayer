@@ -1,6 +1,7 @@
 #pragma once
 
 #include <windows.h>
+#include <shellapi.h>
 
 #include <string>
 #include <string_view>
@@ -117,13 +118,16 @@ private:
     void set_always_on_top(bool enabled, bool show_osd = true);
     void toggle_always_on_top();
     void update_auto_pip_on_activate(bool active, HWND other_hwnd);
+    bool can_enter_auto_pip() const;
     bool enter_auto_pip();
+    void minimize_from_pip();
     void exit_pip(bool restore_fullscreen);
     void try_enter_auto_pip();
-    bool should_be_topmost() const;
     void apply_window_topmost(bool force = false);
     void handle_mouse_wheel(WPARAM wp);
+    void handle_drop(HDROP drop);
     void show_context_menu(POINT screen_pt);
+    void run_menu_command(UINT cmd);
     void open_file_dialog(bool append_to_playlist);
     void open_subtitle_dialog();
     void open_url_dialog(bool home_button = false);

@@ -158,7 +158,7 @@ void OverlayWindow::draw_playlist_drawer(float dip_w, float dip_h) {
     const float slide_offset = (1.0f - t) * (pw + 24.0f);
     const float left = dip_w - pw - 12.0f + slide_offset;
     const float top = 76.0f;
-    const float max_bottom = (!home && hud_visible_ && hud_.ctl_capsule.top > 120.0f)
+    const float max_bottom = (!home_ && hud_visible_ && hud_.ctl_capsule.top > 120.0f)
         ? (hud_.ctl_capsule.top - 12.0f)
         : (dip_h - 16.f);
     const float bottom = std::min(top + design_theme::playlist_height, max_bottom);

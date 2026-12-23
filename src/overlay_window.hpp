@@ -61,7 +61,7 @@ public:
     void update_state(bool fullscreen, bool maximized, bool pip = false);
     void set_hud_visible(bool visible);
     void set_home(bool visible);
-    bool is_home() const { return home; }
+    bool is_home() const { return home_; }
     bool is_hud_visible() const { return hud_visible_; }
     bool is_cursor_over_controls() const;
     bool has_open_popup() const { return active_popup_ != ActivePopupMenu::None || playlist_open_; }
@@ -110,13 +110,37 @@ public:
     std::function<void(POINT screen_pt)> on_context_menu;
 
 private:
-    bool home = true;
     static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     static bool pt_in_rect(const D2D1_RECT_F& r, float x, float y) {
         return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     }
 
     LRESULT handle_message(UINT msg, WPARAM wp, LPARAM lp);
+
+    // Input, one handler per message (overlay_input.cpp).
+    bool on_timer(UINT_PTR timer);
+    void on_mouse_move(D2D1_POINT_2F point);
+    void on_mouse_leave();
+    bool on_double_click(D2D1_POINT_2F point);
+    void on_button_down(D2D1_POINT_2F point);
+    void on_button_up(D2D1_POINT_2F point);
+    void on_capture_lost();
+    bool scroll_under_cursor(WPARAM wp);
+    bool set_resize_cursor() const;
+
+    // Each returns true when it consumed the click.
+    bool click_playlist(float x, float y);
+    bool click_popup(float x, float y);
+    bool click_volume_popover(float x, float y);
+    bool click_top_bar_button(float x, float y);
+    bool click_controls(float x, float y);
+    void click_home(float x, float y);
+
+    D2D1_POINT_2F client_dip(LPARAM lp) const;
+    int popup_row_at(float x, float y) const;
+    void request_thumbnail_at(double fraction);
+    void begin_scrubbing(float x);
+    void drag_owner(int hit);
 
     bool ensure_device_resources();
     bool create_device_resources();
@@ -129,7 +153,8 @@ private:
     void set_popup_menu(ActivePopupMenu menu);
     void activate_popup_row(PopupRowHit row);
     bool over_scrubber(float x, float y) const;
-    void step_popup_animation();
+    void start_animation_timer();
+    void step_animation();
     void stop_popup_timer();
 
     void layout_hud(float dip_w, float dip_h);
@@ -191,8 +216,8 @@ private:
     std::vector<HomeFontEntry> home_fonts_;
     float home_font_scale_ = -1.0f;
     bool window_shown_ = false;
+    bool home_ = true;
     bool hud_visible_ = true;
-    float hud_alpha_ = 1.0f;
 
     const PlaybackState& state_;
     const PlaylistModel& playlist_;

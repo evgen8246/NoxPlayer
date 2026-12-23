@@ -496,11 +496,11 @@ void OverlayWindow::render() {
     d2d_context_->BeginDraw();
     d2d_context_->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
 
-    if (home) {
+    if (home_) {
         draw_home(dip_w, dip_h);
         draw_top_bar();
         draw_playlist_drawer(dip_w, dip_h);
-    } else if (hud_visible_ && hud_alpha_ > 0.01f) {
+    } else if (hud_visible_) {
         if (!pip_) {
             draw_top_bar();
         } else {
