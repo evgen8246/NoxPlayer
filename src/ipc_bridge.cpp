@@ -1,4 +1,5 @@
 #include "ipc_bridge.hpp"
+#include "win_util.hpp"
 
 #include <shlobj.h>
 
@@ -10,24 +11,6 @@
 namespace fs = std::filesystem;
 
 namespace {
-
-std::wstring utf8_to_wide(std::string_view s) {
-    if (s.empty()) return {};
-    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
-    if (n <= 0) return {};
-    std::wstring out(static_cast<size_t>(n), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), n);
-    return out;
-}
-
-std::string wide_to_utf8(std::wstring_view w) {
-    if (w.empty()) return {};
-    const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-    if (n <= 0) return {};
-    std::string out(static_cast<size_t>(n), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), n, nullptr, nullptr);
-    return out;
-}
 
 std::string json_escape(std::string_view s) {
     std::string out;
@@ -262,11 +245,13 @@ bool IpcBridge::send_json_to_pipe(const std::string& utf8_json, bool launch_if_m
     if (pipe == INVALID_HANDLE_VALUE && launch_if_missing) {
         // Запускаем основной экземпляр NoxPlayer.exe и ждём поднятия пайпа до 3 сек
         const std::wstring exe = get_exe_path();
-        STARTUPINFOW si{sizeof(si)};
-        PROCESS_INFORMATION pi{};
-        if (CreateProcessW(exe.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
-            CloseHandle(pi.hThread);
-            CloseHandle(pi.hProcess);
+        if (!exe.empty()) {
+            STARTUPINFOW si{sizeof(si)};
+            PROCESS_INFORMATION pi{};
+            if (CreateProcessW(exe.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
         }
 
         for (int attempt = 0; attempt < 30; ++attempt) {
@@ -281,16 +266,18 @@ bool IpcBridge::send_json_to_pipe(const std::string& utf8_json, bool launch_if_m
     if (pipe == INVALID_HANDLE_VALUE) return false;
 
     const uint32_t len = static_cast<uint32_t>(utf8_json.size());
-    DWORD written = 0;
-    const BOOL ok1 = WriteFile(pipe, &len, sizeof(len), &written, nullptr);
-    const BOOL ok2 = ok1 && WriteFile(pipe, utf8_json.data(), len, &written, nullptr);
+    const bool ok = write_exact(pipe, &len, sizeof(len)) &&
+                    write_exact(pipe, utf8_json.data(), utf8_json.size());
     FlushFileBuffers(pipe);
     CloseHandle(pipe);
-    return ok1 && ok2;
+    return ok;
 }
 
 bool IpcBridge::register_native_messaging_host(std::wstring_view extension_id) {
     if (extension_id.empty()) return false;
+
+    const std::wstring exe = get_exe_path();
+    if (exe.empty()) return false;
 
     const fs::path app_dir(get_appdata_dir());
     const fs::path manifest_path = app_dir / L"native_host.json";
@@ -302,19 +289,19 @@ bool IpcBridge::register_native_messaging_host(std::wstring_view extension_id) {
         if (!bat.is_open()) return false;
         bat << "@echo off\r\n"
             << "chcp 65001 >nul\r\n"
-            << "\"" << wide_to_utf8(get_exe_path()) << "\" --native-host\r\n";
+            << "\"" << utf16_to_utf8(exe) << "\" --native-host\r\n";
     }
 
     {
         std::ofstream mf(manifest_path, std::ios::binary | std::ios::trunc);
         if (!mf.is_open()) return false;
         mf << "{\n"
-           << "  \"name\": \"" << wide_to_utf8(kNativeHostName) << "\",\n"
+           << "  \"name\": \"" << utf16_to_utf8(kNativeHostName) << "\",\n"
            << "  \"description\": \"NoxPlayer Native Messaging Bridge\",\n"
-           << "  \"path\": \"" << json_escape(wide_to_utf8(bat_path.wstring())) << "\",\n"
+           << "  \"path\": \"" << json_escape(utf16_to_utf8(bat_path.wstring())) << "\",\n"
            << "  \"type\": \"stdio\",\n"
            << "  \"allowed_origins\": [\n"
-           << "    \"chrome-extension://" << json_escape(wide_to_utf8(extension_id)) << "/\"\n"
+           << "    \"chrome-extension://" << json_escape(utf16_to_utf8(extension_id)) << "/\"\n"
            << "  ]\n"
            << "}\n";
     }
@@ -332,12 +319,12 @@ std::optional<MediaOpenRequest> IpcBridge::parse_request_json(const std::string&
     if (url.empty()) return std::nullopt;
 
     MediaOpenRequest req;
-    req.url        = utf8_to_wide(url);
-    req.title      = utf8_to_wide(extract_json_string(utf8_json, "title"));
-    req.referer    = utf8_to_wide(extract_json_string(utf8_json, "referer"));
-    req.origin     = utf8_to_wide(extract_json_string(utf8_json, "origin"));
-    req.user_agent = utf8_to_wide(extract_json_string(utf8_json, "user_agent"));
-    req.cookie     = utf8_to_wide(extract_json_string(utf8_json, "cookie"));
+    req.url        = utf8_to_utf16(url);
+    req.title      = utf8_to_utf16(extract_json_string(utf8_json, "title"));
+    req.referer    = utf8_to_utf16(extract_json_string(utf8_json, "referer"));
+    req.origin     = utf8_to_utf16(extract_json_string(utf8_json, "origin"));
+    req.user_agent = utf8_to_utf16(extract_json_string(utf8_json, "user_agent"));
+    req.cookie     = utf8_to_utf16(extract_json_string(utf8_json, "cookie"));
     return req;
 }
 
@@ -394,19 +381,9 @@ void IpcBridge::server_loop() {
         const BOOL connected = ConnectNamedPipe(pipe, nullptr) || (GetLastError() == ERROR_PIPE_CONNECTED);
         if (connected && !stop_.load(std::memory_order_acquire)) {
             uint32_t len = 0;
-            DWORD bytes_read = 0;
-            if (ReadFile(pipe, &len, sizeof(len), &bytes_read, nullptr) &&
-                bytes_read == sizeof(len) && len > 0 && len <= 1024 * 1024) {
+            if (read_exact(pipe, &len, sizeof(len)) && len > 0 && len <= 1024 * 1024) {
                 std::string json(len, '\0');
-                size_t total = 0;
-                while (total < len) {
-                    DWORD chunk = 0;
-                    if (!ReadFile(pipe, json.data() + total, static_cast<DWORD>(len - total), &chunk, nullptr) || chunk == 0) {
-                        break;
-                    }
-                    total += chunk;
-                }
-                if (total == len) {
+                if (read_exact(pipe, json.data(), len)) {
                     if (auto req = parse_request_json(json)) {
                         {
                             std::lock_guard lock(queue_mtx_);

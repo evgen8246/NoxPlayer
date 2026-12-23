@@ -128,29 +128,8 @@ void MainWindow::apply_import(const media::ImportResult& result) {
         return;
     }
 
-    size_t selected_index = 0;
-    if (files.size() == 1 && !media::parse_http_media_url(files.front())) {
-        const std::filesystem::path target(files.front());
-        const auto parent = target.parent_path();
-        if (!parent.empty()) {
-            const auto siblings = media::expand({parent}, {});
-            if (siblings.size() > 1) {
-                std::vector<std::wstring> folder_files;
-                folder_files.reserve(siblings.size());
-                for (size_t i = 0; i < siblings.size(); ++i) {
-                    const auto w = siblings[i].wstring();
-                    if (lstrcmpiW(w.c_str(), files.front().c_str()) == 0) {
-                        selected_index = i;
-                    }
-                    folder_files.push_back(w);
-                }
-                files = std::move(folder_files);
-            }
-        }
-    }
-
     playlist_.set_files(std::move(files));
-    if (selected_index > 0) playlist_.select(selected_index);
+    if (result.selected_index > 0) playlist_.select(result.selected_index);
     load_current_playlist_item();
 }
 
@@ -170,24 +149,24 @@ void MainWindow::load_current_playlist_item() {
 
 void MainWindow::open_pending_streams() {
     if (!initialized_) return;
+    std::optional<MediaOpenRequest> latest;
     while (auto req = ipc_bridge_.pop_pending_request()) {
-        if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
-        SetForegroundWindow(hwnd_);
-        import_worker_.cancel();
-        playlist_.clear();
-        prepare_media(req->url);
-        mpv_.load_stream(*req);
-        mpv_.set_pause(false);
-        update_media_title(mpv_.state().media_title);
-        overlay_.show_osd(L"Загрузка потока…");
+        latest = std::move(req);
     }
+    if (!latest) return;
+    if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
+    SetForegroundWindow(hwnd_);
+    import_worker_.cancel();
+    playlist_.clear();
+    prepare_media(latest->url);
+    mpv_.load_stream(*latest);
+    mpv_.set_pause(false);
+    update_media_title(mpv_.state().media_title);
+    overlay_.show_osd(L"Загрузка потока…");
 }
 
 void MainWindow::prepare_media(std::wstring_view path) {
-    if (!current_local_.empty() && mpv_.state().has_media) {
-        overlay_.recent.remember(current_local_, mpv_.state().time_pos, mpv_.state().duration);
-        mpv_.write_watch_later();
-    }
+    persist_current_media();
     current_local_.clear();
     overlay_.set_home(false);
     show_hud_temporarily();

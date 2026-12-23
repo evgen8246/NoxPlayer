@@ -13,6 +13,9 @@
 
 namespace {
 constexpr wchar_t kMainClassName[] = L"MiniPlayerMainWindowClass";
+constexpr DWORD kDwmImmersiveDarkMode = 20;
+constexpr DWORD kDwmBorderColor = 34;
+constexpr DWORD kDwmColorNone = 0xFFFFFFFE;
 }
 
 MainWindow::~MainWindow() {
@@ -53,9 +56,9 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     startup_.owner = startup_ms();
 
     const BOOL dark_mode = TRUE;
-    DwmSetWindowAttribute(hwnd_, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark_mode, sizeof(dark_mode));
-    const DWORD no_border = 0xFFFFFFFE; /* DWMWA_COLOR_NONE */
-    DwmSetWindowAttribute(hwnd_, 34 /* DWMWA_BORDER_COLOR */, &no_border, sizeof(no_border));
+    DwmSetWindowAttribute(hwnd_, kDwmImmersiveDarkMode, &dark_mode, sizeof(dark_mode));
+    const DWORD no_border = kDwmColorNone;
+    DwmSetWindowAttribute(hwnd_, kDwmBorderColor, &no_border, sizeof(no_border));
     const MARGINS margins{0, 0, 0, 0};
     DwmExtendFrameIntoClientArea(hwnd_, &margins);
     SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
@@ -104,12 +107,18 @@ void MainWindow::finish_engine_startup() {
     open_pending_streams();
 }
 
+void MainWindow::persist_current_media() {
+    if (!current_local_.empty() && mpv_.state().has_media) {
+        overlay_.recent.remember(current_local_, mpv_.state().time_pos, mpv_.state().duration);
+        mpv_.write_watch_later();
+    }
+}
+
 void MainWindow::shutdown() {
     KillTimer(hwnd_, kTimerHideHud);
     ensure_cursor_visible();
     if (initialized_) {
-        overlay_.recent.remember(current_local_, mpv_.state().time_pos, mpv_.state().duration);
-        mpv_.write_watch_later();
+        persist_current_media();
         capture_normal_window_rect();
         config_.save();
         initialized_ = false;
@@ -267,20 +276,17 @@ void MainWindow::toggle_fullscreen() {
     } else {
         fullscreen_ = false;
         SetWindowLongW(hwnd_, GWL_STYLE, style | WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU);
+        const bool topmost = should_be_topmost();
+        window_topmost_ = topmost;
+        const HWND z_order = topmost ? HWND_TOPMOST : HWND_NOTOPMOST;
         if (fs_restore_maximized_) {
             fs_restore_maximized_ = false;
             ShowWindow(hwnd_, SW_MAXIMIZE);
-            const bool topmost = should_be_topmost();
-            window_topmost_ = topmost;
-            SetWindowPos(hwnd_, topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
-                         0, 0, 0, 0,
+            SetWindowPos(hwnd_, z_order, 0, 0, 0, 0,
                          SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
         } else {
             const RECT& r = prev_placement_.rcNormalPosition;
-            const bool topmost = should_be_topmost();
-            window_topmost_ = topmost;
-            SetWindowPos(hwnd_, topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
-                         r.left, r.top,
+            SetWindowPos(hwnd_, z_order, r.left, r.top,
                          r.right - r.left, r.bottom - r.top,
                          SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
         }

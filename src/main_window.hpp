@@ -66,6 +66,7 @@ private:
     void open_pending_streams();
     void shutdown();
     void prepare_media(std::wstring_view path);
+    void persist_current_media();
     void update_media_title(const std::wstring& title);
 
     template<class ShowDialog>

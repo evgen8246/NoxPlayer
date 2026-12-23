@@ -62,6 +62,7 @@ INT_PTR CALLBACK url_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp
     switch (LOWORD(wp)) {
         case IDOK: {
             auto* options = reinterpret_cast<OpenUrlDialog*>(GetWindowLongPtrW(dialog, DWLP_USER));
+            if (!options) return FALSE;
             const HWND edit = GetDlgItem(dialog, IDC_URL_INPUT);
             const int length = GetWindowTextLengthW(edit);
             if (length <= 0 || static_cast<size_t>(length) > media::max_url_length) {

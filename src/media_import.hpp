@@ -14,6 +14,7 @@ namespace media {
 struct ImportResult {
     Paths files;
     bool append;
+    size_t selected_index = 0;
 };
 
 // The window submits and consumes requests. The worker only enumerates paths.

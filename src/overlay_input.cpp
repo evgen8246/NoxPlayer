@@ -5,6 +5,12 @@
 #include <algorithm>
 #include <cmath>
 
+namespace {
+inline float to_dip(int px, float dpi) {
+    return dpi > 0.0f ? static_cast<float>(px) * 96.0f / dpi : static_cast<float>(px);
+}
+} // namespace
+
 bool OverlayWindow::over_scrubber(float x, float y) const {
     return pt_in_rect({track_rect_.left - 8.0f, scrub_capsule_rect_.top + 6.0f,
                        track_rect_.right + 8.0f, scrub_capsule_rect_.bottom - 6.0f}, x, y);
@@ -106,8 +112,8 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             break;
         }
         case WM_MOUSEMOVE: {
-            const float x = static_cast<float>(GET_X_LPARAM(lp)) * 96.0f / dpi_;
-            const float y = static_cast<float>(GET_Y_LPARAM(lp)) * 96.0f / dpi_;
+            const float x = to_dip(GET_X_LPARAM(lp), dpi_);
+            const float y = to_dip(GET_Y_LPARAM(lp), dpi_);
             cursor_dip_ = {x, y};
 
             if (!tracking_mouse_) {
@@ -167,8 +173,8 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             if (LOWORD(lp) == HTCLIENT && owner_hwnd_ && dpi_ > 0.0f) {
                 POINT pt{};
                 if (GetCursorPos(&pt) && ScreenToClient(hwnd_, &pt)) {
-                    const float x = static_cast<float>(pt.x) * 96.0f / dpi_;
-                    const float y = static_cast<float>(pt.y) * 96.0f / dpi_;
+                    const float x = to_dip(pt.x, dpi_);
+                    const float y = to_dip(pt.y, dpi_);
                     const int hit = hit_test_resize_border(x, y);
                     if (hit != HTNOWHERE) {
                         LPCWSTR cursor_id = IDC_ARROW;
@@ -191,8 +197,8 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             break;
         }
         case WM_LBUTTONDBLCLK: {
-            const float x = static_cast<float>(GET_X_LPARAM(lp)) * 96.0f / dpi_;
-            const float y = static_cast<float>(GET_Y_LPARAM(lp)) * 96.0f / dpi_;
+            const float x = to_dip(GET_X_LPARAM(lp), dpi_);
+            const float y = to_dip(GET_Y_LPARAM(lp), dpi_);
             cursor_dip_ = {x, y};
             if (!home && !is_cursor_over_controls() && hit_test_resize_border(x, y) == HTNOWHERE) {
                 KillTimer(hwnd_, kTimerVideoClick);
@@ -203,8 +209,8 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             [[fallthrough]];
         }
         case WM_LBUTTONDOWN: {
-            const float x = static_cast<float>(GET_X_LPARAM(lp)) * 96.0f / dpi_;
-            const float y = static_cast<float>(GET_Y_LPARAM(lp)) * 96.0f / dpi_;
+            const float x = to_dip(GET_X_LPARAM(lp), dpi_);
+            const float y = to_dip(GET_Y_LPARAM(lp), dpi_);
             cursor_dip_ = {x, y};
             if (on_user_activity) on_user_activity();
 
@@ -341,7 +347,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_LBUTTONUP: {
             if (scrubbing_) {
-                const float x = static_cast<float>(GET_X_LPARAM(lp)) * 96.0f / dpi_;
+                const float x = to_dip(GET_X_LPARAM(lp), dpi_);
                 const double frac = fraction_from_x(x);
                 finish_scrubbing(true);
                 if (on_seek_fraction) on_seek_fraction(frac, ScrubPhase::Commit);
@@ -363,15 +369,14 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_MOUSEWHEEL: {
+            const float wheel_step = GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 48.0f : -48.0f;
             if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, cursor_dip_.x, cursor_dip_.y)) {
-                const int delta = GET_WHEEL_DELTA_WPARAM(wp);
-                popup_scroll_y_ = std::max(0.0f, popup_scroll_y_ - (delta > 0 ? 48.0f : -48.0f));
+                popup_scroll_y_ = std::max(0.0f, popup_scroll_y_ - wheel_step);
                 if (window_shown_) render();
                 return 0;
             }
             if (playlist_open_ && pt_in_rect(playlist_panel_rect_, cursor_dip_.x, cursor_dip_.y)) {
-                const int delta = GET_WHEEL_DELTA_WPARAM(wp);
-                playlist_scroll_y_ = std::max(0.0f, playlist_scroll_y_ - (delta > 0 ? 48.0f : -48.0f));
+                playlist_scroll_y_ = std::max(0.0f, playlist_scroll_y_ - wheel_step);
                 if (window_shown_) render();
                 return 0;
             }
