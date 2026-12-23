@@ -1,11 +1,9 @@
 #include "main_window.hpp"
 
 #include <algorithm>
-#include <filesystem>
 #include <format>
 #include <utility>
 
-#include "http_media_url.hpp"
 #include "playback_format.hpp"
 
 void MainWindow::apply_playback_settings() {
@@ -111,36 +109,23 @@ void MainWindow::wire_callbacks() {
 }
 
 void MainWindow::open_files(const std::vector<std::wstring>& paths, bool append) {
-    media::Paths inputs;
-    inputs.reserve(paths.size());
-    for (const auto& path : paths) {
-        auto& input = inputs.emplace_back(path);
-        if (input.empty() || input.is_absolute() || media::parse_http_media_url(path)) continue;
-        std::error_code error;
-        auto absolute = std::filesystem::absolute(input, error);
-        if (!error) input = std::move(absolute);
-    }
-    import_worker_.submit(std::move(inputs), append);
+    import_worker_.submit(media::resolve_inputs(paths), append);
 }
 
-void MainWindow::apply_import(const media::ImportResult& result) {
-    std::vector<std::wstring> files;
-    files.reserve(result.files.size());
-    for (const auto& file : result.files) files.push_back(file.wstring());
-    if (files.empty()) {
-        overlay_.show_osd(L"В папке нет доступных видео");
-        return;
+void MainWindow::apply_import(PlaylistBatch batch) {
+    const auto count = batch.items.size();
+    switch (playlist_.apply(std::move(batch))) {
+        case PlaylistChange::EmptyInput:
+            overlay_.show_osd(L"В папке нет доступных видео");
+            break;
+        case PlaylistChange::Appended:
+            sync_overlay_state();
+            overlay_.show_osd(std::format(L"Добавлено файлов: {}", count));
+            break;
+        case PlaylistChange::OpenCurrent:
+            load_current_playlist_item();
+            break;
     }
-    if (result.append && !playlist_.empty()) {
-        playlist_.append_files(std::move(files));
-        sync_overlay_state();
-        overlay_.show_osd(std::format(L"Добавлено файлов: {}", result.files.size()));
-        return;
-    }
-
-    playlist_.set_files(std::move(files));
-    if (result.selected_index > 0) playlist_.select(result.selected_index);
-    load_current_playlist_item();
 }
 
 void MainWindow::load_current_playlist_item() {

@@ -10,10 +10,17 @@ struct PlaylistItem {
     bool remote = false;
 };
 
+struct PlaylistBatch {
+    std::vector<PlaylistItem> items;
+    bool append = false;
+    size_t selected_index = 0;
+};
+
+enum class PlaylistChange { EmptyInput, Appended, OpenCurrent };
+
 class PlaylistModel {
 public:
-    void set_files(std::vector<std::wstring> paths);
-    void append_files(std::vector<std::wstring> paths);
+    PlaylistChange apply(PlaylistBatch batch);
     bool remove_at(size_t index);
     void clear();
 

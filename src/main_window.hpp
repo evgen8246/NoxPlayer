@@ -106,7 +106,7 @@ private:
     void wire_callbacks();
     void sync_overlay_state();
     void load_current_playlist_item();
-    void apply_import(const media::ImportResult& result);
+    void apply_import(PlaylistBatch batch);
     void handle_smtc_action(SmtcAction action);
 
     void show_hud_temporarily();

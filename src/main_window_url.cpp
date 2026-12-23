@@ -109,7 +109,6 @@ void MainWindow::open_url_dialog(bool home_button) {
 
     config_.network_disk_cache = options.disk_cache;
     import_worker_.cancel();
-    playlist_.set_files({options.url});
-    load_current_playlist_item();
+    apply_import(media::prepare_import({options.url}, false));
     mpv_.set_pause(false);
 }

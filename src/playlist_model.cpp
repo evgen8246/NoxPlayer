@@ -1,24 +1,19 @@
 #include "playlist_model.hpp"
-#include "http_media_url.hpp"
 
-#include <filesystem>
+#include <iterator>
 #include <utility>
 
-namespace fs = std::filesystem;
-
-void PlaylistModel::set_files(std::vector<std::wstring> paths) {
-    clear();
-    append_files(std::move(paths));
-}
-
-void PlaylistModel::append_files(std::vector<std::wstring> paths) {
-    for (auto& path : paths) {
-        if (path.empty()) continue;
-        const auto url = media::parse_http_media_url(path);
-        auto title = url ? std::wstring(media::url_display_title(*url)) : fs::path(path).filename().wstring();
-        if (title.empty()) title = path;
-        items_.push_back({std::move(path), std::move(title), url.has_value()});
+PlaylistChange PlaylistModel::apply(PlaylistBatch batch) {
+    if (batch.items.empty()) return PlaylistChange::EmptyInput;
+    if (batch.append && !empty()) {
+        items_.insert(items_.end(), std::make_move_iterator(batch.items.begin()),
+                      std::make_move_iterator(batch.items.end()));
+        return PlaylistChange::Appended;
     }
+
+    items_ = std::move(batch.items);
+    current_index_ = batch.selected_index < items_.size() ? batch.selected_index : 0;
+    return PlaylistChange::OpenCurrent;
 }
 
 bool PlaylistModel::remove_at(size_t index) {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <windowsx.h>
@@ -291,7 +292,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
         }
 
         case kMsgImportReady:
-            for (const auto& result : import_worker_.take_ready()) apply_import(result);
+            for (auto& result : import_worker_.take_ready()) apply_import(std::move(result));
             return 0;
 
         case kMsgThumbReady:

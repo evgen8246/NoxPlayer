@@ -1,7 +1,5 @@
 #include "media_import.hpp"
-#include "http_media_url.hpp"
 
-#include <cwchar>
 #include <utility>
 
 namespace media {
@@ -26,7 +24,7 @@ void ImportWorker::submit(Paths paths, bool append) {
     changed_.notify_one();
 }
 
-std::deque<ImportResult> ImportWorker::take_ready() {
+std::deque<PlaylistBatch> ImportWorker::take_ready() {
     std::lock_guard lock(mutex_);
     return std::exchange(ready_, {});
 }
@@ -66,34 +64,11 @@ void ImportWorker::run(const std::function<void()>& notify) {
             pending_.pop_front();
         }
 
-        auto files = expand(request.paths, request.token);
-        size_t selected_index = 0;
-        if (!request.append && files.size() == 1 &&
-            !request.token.stop_requested() &&
-            !parse_http_media_url(files.front().wstring())) {
-            const auto parent = files.front().parent_path();
-            if (!parent.empty()) {
-                auto siblings = expand({parent}, request.token);
-                if (!request.token.stop_requested() && siblings.size() > 1) {
-                    const auto target = files.front().wstring();
-                    for (size_t i = 0; i < siblings.size(); ++i) {
-#ifdef _WIN32
-                        if (_wcsicmp(siblings[i].c_str(), target.c_str()) == 0) {
-#else
-                        if (siblings[i].wstring() == target) {
-#endif
-                            selected_index = i;
-                            break;
-                        }
-                    }
-                    files = std::move(siblings);
-                }
-            }
-        }
+        auto batch = prepare_import(request.paths, request.append, request.token);
         {
             std::lock_guard lock(mutex_);
             if (request.token.stop_requested()) continue;
-            ready_.push_back({std::move(files), request.append, selected_index});
+            ready_.push_back(std::move(batch));
         }
         if (notify) notify();
     }

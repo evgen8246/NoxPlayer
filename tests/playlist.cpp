@@ -49,8 +49,8 @@ int main() {
         assert(wait_for(2));
         auto imported = worker.take_ready();
         assert(imported.size() == 2);
-        assert(!imported[0].append && imported[0].files == media::expand({dir}));
-        assert(imported[1].append && imported[1].files == media::Paths{"next.mkv"});
+        assert(!imported[0].append && imported[0].items.size() == 4 && imported[0].items[1].title == L"2.MKV");
+        assert(imported[1].append && imported[1].items.size() == 1 && imported[1].items.front().path == L"next.mkv");
 
         worker.submit({"discarded-ready.mkv"}, true);
         assert(wait_for(3));
@@ -58,19 +58,43 @@ int main() {
         assert(worker.take_ready().empty());
         worker.shutdown();
     }
+    {
+        PlaylistModel model;
+        const auto target = dir / "10.mp4";
+        assert(model.apply(media::prepare_import({target}, false)) == PlaylistChange::OpenCurrent);
+        assert(model.size() == 4 && model.current_index() == 2 && model.current()->path == target.wstring());
+        assert(model.apply(media::prepare_import({target}, true)) == PlaylistChange::Appended);
+        assert(model.size() == 5 && model.current_index() == 2);
+        assert(model.apply(media::prepare_import({}, false)) == PlaylistChange::EmptyInput);
+        assert(model.size() == 5 && model.current()->path == target.wstring());
+
+        const auto explicit_file = dir / "clip.custom";
+        std::ofstream(explicit_file).put('x');
+        model.apply(media::prepare_import({explicit_file}, false));
+        assert(model.size() == 1 && model.current()->path == explicit_file.wstring());
+        model.clear();
+        assert(model.apply(media::prepare_import({target}, true)) == PlaylistChange::OpenCurrent);
+        assert(model.size() == 1 && model.current_index() == 0);
+        std::stop_source stop;
+        stop.request_stop();
+        assert(media::prepare_import({target}, false, stop.get_token()).items.empty());
+        const std::wstring url = L"https://example.org/a.mkv?x=1";
+        const auto inputs = media::resolve_inputs({L"relative.mkv", url});
+        assert(inputs.front().is_absolute() && inputs.back().wstring() == url);
+    }
     fs::remove_all(dir);
     assert(result == expected);
     PlaylistModel queue;
-    queue.set_files({L"a", L"b"});
+    queue.apply(media::prepare_import({L"a", L"b"}, false));
     assert(queue.next());
-    queue.append_files({L"", L"c"});
+    queue.apply(media::prepare_import({L"", L"c"}, true));
     assert(queue.current()->path == L"b" && queue.size() == 3);
     assert(queue.remove_at(0) && queue.current()->path == L"b");
     assert(queue.next() && !queue.next() && queue.current()->path == L"c");
     queue.clear();
     assert(!queue.current() && !queue.prev());
 
-    queue.set_files({L"", L"https://example.org/episode.m3u8?token=test", L"folder/next.mkv"});
+    queue.apply(media::prepare_import({L"", L"https://example.org/episode.m3u8?token=test", L"folder/next.mkv"}, false));
     assert(queue.current()->remote && queue.current()->title == L"episode.m3u8");
     assert(queue.next() && !queue.current()->remote && queue.current()->title == L"next.mkv");
     assert(queue.remove_at(1) && queue.current_index() == 0 && !queue.next());

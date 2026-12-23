@@ -7,23 +7,17 @@
 #include <stop_token>
 #include <thread>
 
-#include "media_inputs.hpp"
+#include "playlist_import.hpp"
 
 namespace media {
 
-struct ImportResult {
-    Paths files;
-    bool append;
-    size_t selected_index = 0;
-};
-
-// The window submits and consumes requests. The worker only enumerates paths.
+// Owns scheduling and cancellation. Only the consumer updates the playlist.
 class ImportWorker {
 public:
     ~ImportWorker();
     void start(std::function<void()> notify);
     void submit(Paths paths, bool append);
-    std::deque<ImportResult> take_ready();
+    std::deque<PlaylistBatch> take_ready();
     void cancel();
     void shutdown();
 
@@ -40,7 +34,7 @@ private:
     std::mutex mutex_;
     std::condition_variable changed_;
     std::deque<Request> pending_;
-    std::deque<ImportResult> ready_;
+    std::deque<PlaylistBatch> ready_;
     std::stop_source generation_;
     bool stopping_ = false;
     std::thread worker_;
