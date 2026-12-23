@@ -68,6 +68,20 @@ int main() {
         assert(model.apply(media::prepare_import({}, false)) == PlaylistChange::EmptyInput);
         assert(model.size() == 5 && model.current()->path == target.wstring());
 
+        const auto upper = dir / "Clip.mp4";
+        const auto lower = dir / "clip.mp4";
+        std::ofstream(upper).put('x');
+        if (!fs::exists(lower)) {
+            std::ofstream(lower).put('y');
+            model.apply(media::prepare_import({lower}, false));
+            assert(model.size() == 6 && model.current()->path == lower.wstring());
+            fs::remove(lower);
+        } else {
+            model.apply(media::prepare_import({lower}, false));
+            assert(model.size() == 5 && model.current()->path == upper.wstring());
+        }
+        fs::remove(upper);
+
         const auto explicit_file = dir / "clip.custom";
         std::ofstream(explicit_file).put('x');
         model.apply(media::prepare_import({explicit_file}, false));

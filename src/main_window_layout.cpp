@@ -112,7 +112,8 @@ void MainWindow::apply_window_topmost(bool force) {
     if (auto_pip_active_ && !mpv_.state().has_media && !pip_transition_) {
         exit_pip(false);
     }
-    set_auto_pip_timer(config_.always_on_top && mpv_.state().has_media && !picture_in_picture_);
+    const HWND foreground = GetForegroundWindow();
+    set_auto_pip_timer(can_enter_auto_pip() && foreground != hwnd_ && foreground != overlay_.hwnd());
     const bool topmost = picture_in_picture_;
     if (!force && topmost == window_topmost_) return;
     window_topmost_ = topmost;

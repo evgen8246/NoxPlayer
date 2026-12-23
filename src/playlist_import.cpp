@@ -26,25 +26,28 @@ PlaylistItem stream_item(std::wstring&& path, HttpMediaUrl url) {
     return {std::move(path), std::move(title), true};
 }
 
-bool same_path(const std::filesystem::path& a, const std::filesystem::path& b) {
-#ifdef _WIN32
-    return _wcsicmp(a.c_str(), b.c_str()) == 0;
-#else
-    return a == b;
-#endif
-}
-
 size_t include_siblings(Paths& files, std::stop_token stop) {
     const auto& target = files.front();
     if (!target.has_parent_path()) return 0;
 
     auto siblings = expand({target.parent_path()}, stop);
+    size_t selected = siblings.size();
     for (size_t i = 0; i < siblings.size(); ++i) {
         if (stop.stop_requested()) return 0;
-        if (same_path(siblings[i], target)) {
-            files = std::move(siblings);
-            return i;
+        if (siblings[i] == target) {
+            selected = i;
+            break;
         }
+#ifdef _WIN32
+        if (selected == siblings.size() && _wcsicmp(siblings[i].c_str(), target.c_str()) == 0) {
+            std::error_code error;
+            if (std::filesystem::equivalent(siblings[i], target, error)) selected = i;
+        }
+#endif
+    }
+    if (selected < siblings.size()) {
+        files = std::move(siblings);
+        return selected;
     }
     // Explicit inputs can be playable even when excluded by the directory filter.
     return 0;
