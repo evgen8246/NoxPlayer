@@ -70,6 +70,34 @@ int OverlayWindow::hit_test_resize_border(float dip_x, float dip_y) const {
     return HTNOWHERE;
 }
 
+int OverlayWindow::hover_target_id(float x, float y) const {
+    if (pt_in_rect(playlist_btn_rect_, x, y)) return 1;
+    if (pt_in_rect(url_btn_rect_, x, y)) return 2;
+    if (pt_in_rect(settings_btn_rect_, x, y)) return 3;
+    for (int i = 0; i < 3; ++i) {
+        if (pt_in_rect(win_btn_rects_[i], x, y)) return 4 + i;
+    }
+    if (home) {
+        if (pt_in_rect(home_url_, x, y)) return 20;
+        if (pt_in_rect(home_file_, x, y) || pt_in_rect(home_drop_, x, y)) return 21;
+        for (size_t i = 0; i < recent.items().size(); ++i) {
+            if (pt_in_rect(cards_[i], x, y)) return 30 + static_cast<int>(i);
+        }
+        return 0;
+    }
+    if (playlist_open_) {
+        if (pt_in_rect(playlist_add_btn_rect_, x, y)) return 50;
+        if (pt_in_rect(playlist_clear_btn_rect_, x, y)) return 51;
+        if (const auto row = playlist_row_at(x, y)) return 1000 + static_cast<int>(*row);
+    }
+    if (pt_in_rect(play_capsule_rect_, x, y)) return 60;
+    if (pt_in_rect(speed_chip_rect_, x, y)) return 61;
+    if (pt_in_rect(av_btn_rect_, x, y)) return 62;
+    if (pt_in_rect(vol_btn_rect_, x, y)) return 63;
+    if (pt_in_rect(fs_btn_rect_, x, y)) return 64;
+    return 0;
+}
+
 LRESULT CALLBACK OverlayWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     OverlayWindow* self = nullptr;
     if (msg == WM_NCCREATE) {
@@ -114,6 +142,8 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_MOUSEMOVE: {
             const float x = to_dip(GET_X_LPARAM(lp), dpi_);
             const float y = to_dip(GET_Y_LPARAM(lp), dpi_);
+            const int prev_hover = hover_target_id(cursor_dip_.x, cursor_dip_.y);
+            const int next_hover = hover_target_id(x, y);
             cursor_dip_ = {x, y};
 
             if (!tracking_mouse_) {
@@ -127,9 +157,12 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             const bool next_hovered = !home && over_scrubber(x, y);
             progress_hovered_ = next_hovered;
 
+            bool needs_render = (prev_hover != next_hover) || (was_progress_hovered != next_hovered);
+
             if (scrubbing_) {
                 scrub_fraction_ = fraction_from_x(x);
                 hover_x_dip_ = x;
+                needs_render = true;
                 if (on_seek_fraction) on_seek_fraction(scrub_fraction_, ScrubPhase::Drag);
                 if (on_request_thumbnail && state_.duration > 0.0) {
                     on_request_thumbnail(scrub_fraction_ * state_.duration);
@@ -137,6 +170,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             } else if (next_hovered) {
                 hover_fraction_ = fraction_from_x(x);
                 hover_x_dip_ = x;
+                needs_render = true;
                 if (on_request_thumbnail && state_.duration > 0.0) {
                     on_request_thumbnail(hover_fraction_ * state_.duration);
                 }
@@ -152,21 +186,28 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                         break;
                     }
                 }
-                hovered_popup_row_ = new_hov;
+                if (hovered_popup_row_ != new_hov) {
+                    hovered_popup_row_ = new_hov;
+                    needs_render = true;
+                }
             }
 
-            if (window_shown_) render();
+            if (needs_render && window_shown_) render();
             return 0;
         }
         case WM_MOUSELEAVE: {
             tracking_mouse_ = false;
+            const bool needs_render =
+                hover_target_id(cursor_dip_.x, cursor_dip_.y) != 0 ||
+                progress_hovered_ ||
+                hovered_popup_row_ != -1;
             cursor_dip_ = {-1000.0f, -1000.0f};
             progress_hovered_ = false;
             hovered_popup_row_ = -1;
             if (!scrubbing_) {
                 clear_preview_thumbnail();
             }
-            if (window_shown_) render();
+            if (needs_render && window_shown_) render();
             return 0;
         }
         case WM_SETCURSOR: {

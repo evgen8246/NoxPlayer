@@ -219,17 +219,34 @@ void OverlayWindow::draw_scrubber_capsule() {
     const double frac = std::clamp(scrubbing_ ? scrub_fraction_ : state_.position_fraction(), 0.0, 1.0);
     const double cur_sec = scrubbing_ ? (frac * state_.duration) : state_.time_pos;
 
-    if (show_times && badge_format_ && text_white_brush_) {
+    if (show_times && dwrite_factory_ && badge_format_ && text_white_brush_) {
         const std::wstring elapsed = format_media_time(cur_sec);
         const std::wstring remain = format_remaining_time(cur_sec, state_.duration);
-        d2d_context_->DrawTextW(elapsed.c_str(), static_cast<UINT32>(elapsed.size()),
-                                badge_format_.Get(),
-                                {scrub_capsule_rect_.left + 12.0f, cy - 10.0f, left - 10.0f, cy + 10.0f},
-                                text_white_brush_.Get());
-        d2d_context_->DrawTextW(remain.c_str(), static_cast<UINT32>(remain.size()),
-                                badge_format_.Get(),
-                                {right + 10.0f, cy - 10.0f, scrub_capsule_rect_.right - 12.0f, cy + 10.0f},
-                                text_white_brush_.Get());
+        const float el_left = scrub_capsule_rect_.left + 12.0f;
+        const float el_w = std::max(1.0f, (left - 10.0f) - el_left);
+        const float rm_left = right + 10.0f;
+        const float rm_w = std::max(1.0f, (scrub_capsule_rect_.right - 12.0f) - rm_left);
+
+        if (!elapsed_layout_ || elapsed_text_ != elapsed) {
+            elapsed_text_ = elapsed;
+            elapsed_layout_.Reset();
+            dwrite_factory_->CreateTextLayout(
+                elapsed_text_.c_str(), static_cast<UINT32>(elapsed_text_.size()),
+                badge_format_.Get(), el_w, 20.0f, &elapsed_layout_);
+        }
+        if (!remain_layout_ || remain_text_ != remain) {
+            remain_text_ = remain;
+            remain_layout_.Reset();
+            dwrite_factory_->CreateTextLayout(
+                remain_text_.c_str(), static_cast<UINT32>(remain_text_.size()),
+                badge_format_.Get(), rm_w, 20.0f, &remain_layout_);
+        }
+        if (elapsed_layout_) {
+            d2d_context_->DrawTextLayout({el_left, cy - 10.0f}, elapsed_layout_.Get(), text_white_brush_.Get());
+        }
+        if (remain_layout_) {
+            d2d_context_->DrawTextLayout({rm_left, cy - 10.0f}, remain_layout_.Get(), text_white_brush_.Get());
+        }
     }
 
     track_rect_ = D2D1::RectF(left, cy - track_h * 0.5f, right, cy + track_h * 0.5f);
@@ -323,26 +340,28 @@ void OverlayWindow::draw_timeline_tooltip(float dip_w) {
         label += L" · " + ch;
     }
 
-    float text_w = 88.0f;
     constexpr float text_h = 24.0f;
-    ComPtr<IDWriteTextLayout> layout;
-
-    if (dwrite_factory_) {
+    if (dwrite_factory_ && (!hover_label_layout_ || hover_label_text_ != label)) {
+        hover_label_text_ = label;
+        hover_label_layout_.Reset();
+        hover_label_width_ = 88.0f;
         IDWriteTextFormat* fmt = badge_format_ ? badge_format_.Get() : text_format_.Get();
         if (fmt && SUCCEEDED(dwrite_factory_->CreateTextLayout(
-                label.c_str(), static_cast<UINT32>(label.size()),
-                fmt, 340.0f, text_h, &layout))) {
+                hover_label_text_.c_str(), static_cast<UINT32>(hover_label_text_.size()),
+                fmt, 340.0f, text_h, &hover_label_layout_))) {
             ComPtr<IDWriteInlineObject> ellipsis;
             dwrite_factory_->CreateEllipsisTrimmingSign(fmt, &ellipsis);
             DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
-            layout->SetTrimming(&trimming, ellipsis.Get());
+            hover_label_layout_->SetTrimming(&trimming, ellipsis.Get());
 
             DWRITE_TEXT_METRICS m{};
-            if (SUCCEEDED(layout->GetMetrics(&m))) {
-                text_w = std::clamp(m.width + 16.0f, 68.0f, 340.0f);
+            if (SUCCEEDED(hover_label_layout_->GetMetrics(&m))) {
+                hover_label_width_ = std::clamp(m.width + 16.0f, 68.0f, 340.0f);
             }
         }
     }
+    const float text_w = hover_label_width_;
+    IDWriteTextLayout* layout = hover_label_layout_.Get();
 
     float card_w = text_w;
     float card_h = text_h + 6.0f;
@@ -375,7 +394,7 @@ void OverlayWindow::draw_timeline_tooltip(float dip_w) {
     if (layout && text_white_brush_) {
         const float tx = left + (card_w - text_w) * 0.5f;
         const float ty = bottom - text_h - 3.0f;
-        d2d_context_->DrawTextLayout({tx, ty}, layout.Get(), text_white_brush_.Get());
+        d2d_context_->DrawTextLayout({tx, ty}, layout, text_white_brush_.Get());
     }
 }
 
@@ -416,17 +435,23 @@ void OverlayWindow::draw_button_tooltip(float dip_w, float dip_h) {
     }
     if (!active) return;
 
-    const UINT32 len = static_cast<UINT32>(wcslen(active->text));
-    ComPtr<IDWriteTextLayout> layout;
-    if (FAILED(dwrite_factory_->CreateTextLayout(
-            active->text, len, badge_format_.Get(), 400.0f, 24.0f, &layout)) || !layout) {
-        return;
+    if (!tooltip_layout_ || tooltip_text_ != active->text) {
+        tooltip_text_ = active->text;
+        tooltip_layout_.Reset();
+        tooltip_width_ = 0.0f;
+        const UINT32 len = static_cast<UINT32>(wcslen(active->text));
+        if (FAILED(dwrite_factory_->CreateTextLayout(
+                active->text, len, badge_format_.Get(), 400.0f, 24.0f, &tooltip_layout_)) || !tooltip_layout_) {
+            return;
+        }
+        tooltip_layout_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+        DWRITE_TEXT_METRICS metrics{};
+        tooltip_layout_->GetMetrics(&metrics);
+        tooltip_width_ = std::ceil(metrics.widthIncludingTrailingWhitespace);
     }
-    DWRITE_TEXT_METRICS metrics{};
-    layout->GetMetrics(&metrics);
 
     const float pad_x = 10.0f;
-    const float w = std::ceil(metrics.widthIncludingTrailingWhitespace) + pad_x * 2.0f;
+    const float w = tooltip_width_ + pad_x * 2.0f;
     const float h = 24.0f;
     const float center_x = (active->rect.left + active->rect.right) * 0.5f;
     const float left = std::clamp(center_x - w * 0.5f, 8.0f, std::max(8.0f, dip_w - w - 8.0f));
@@ -436,8 +461,8 @@ void OverlayWindow::draw_button_tooltip(float dip_w, float dip_h) {
     const D2D1_RECT_F card{left, top, left + w, top + h};
 
     draw_glass_surface(card, 8.0f, true, 1.0f);
-    d2d_context_->DrawTextW(active->text, len, badge_format_.Get(), card, text_white_brush_.Get(),
-                            D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    d2d_context_->DrawTextLayout({left + pad_x, top}, tooltip_layout_.Get(), text_white_brush_.Get(),
+                                 D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
 
 void OverlayWindow::draw_osd(float dip_w) {

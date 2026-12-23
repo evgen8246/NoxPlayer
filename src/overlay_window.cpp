@@ -227,6 +227,14 @@ void OverlayWindow::clear_preview_thumbnail() {
 void OverlayWindow::invalidate_visual_cache() {
     clear_preview_thumbnail();
     app_icon_bitmap_.Reset();
+    elapsed_text_.clear();
+    elapsed_layout_.Reset();
+    remain_text_.clear();
+    remain_layout_.Reset();
+    hover_label_text_.clear();
+    hover_label_layout_.Reset();
+    tooltip_text_ = nullptr;
+    tooltip_layout_.Reset();
 }
 
 void OverlayWindow::finish_scrubbing(bool release_capture) {

@@ -147,6 +147,7 @@ private:
 
     double fraction_from_x(float dip_x) const;
     int hit_test_resize_border(float dip_x, float dip_y) const;
+    int hover_target_id(float x, float y) const;
     std::wstring chapter_title_at(double seconds) const;
 
     static constexpr UINT_PTR kTimerPopupAnim   = 41;
@@ -259,6 +260,16 @@ private:
     Microsoft::WRL::ComPtr<IDWriteTextFormat> title_format_;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> brand_format_;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> badge_format_;
+    std::wstring elapsed_text_;
+    Microsoft::WRL::ComPtr<IDWriteTextLayout> elapsed_layout_;
+    std::wstring remain_text_;
+    Microsoft::WRL::ComPtr<IDWriteTextLayout> remain_layout_;
+    std::wstring hover_label_text_;
+    Microsoft::WRL::ComPtr<IDWriteTextLayout> hover_label_layout_;
+    float hover_label_width_ = 88.0f;
+    const wchar_t* tooltip_text_ = nullptr;
+    Microsoft::WRL::ComPtr<IDWriteTextLayout> tooltip_layout_;
+    float tooltip_width_ = 0.0f;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> osd_format_;
 
     // Кэшированные плоские кисти стекла (БЕЗ диагональных бликов и БЕЗ градиентного ободка)
