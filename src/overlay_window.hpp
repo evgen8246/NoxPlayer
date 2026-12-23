@@ -17,6 +17,7 @@
 #include "recent.hpp"
 #include "playback_state.hpp"
 #include "design_theme.hpp"
+#include "hud_layout.hpp"
 #include "playlist_model.hpp"
 #include "playlist_viewport.hpp"
 #include "scrub_throttle.hpp"
@@ -131,7 +132,7 @@ private:
     void step_popup_animation();
     void stop_popup_timer();
 
-    void layout_hud_geometry(float dip_w, float dip_h);
+    void layout_hud(float dip_w, float dip_h);
     void draw_home(float width, float height);
     void load_home_logo();
     D2D1_RECT_F home_file_{}, home_url_{}, home_drop_{}, cards_[4]{};
@@ -162,10 +163,7 @@ private:
     static constexpr UINT_PTR kTimerVideoClick = 43;
     static constexpr UINT     kPopupAnimMs      = 16;
 
-    static constexpr float kCapsuleHeight       = design_theme::hud_height;
     static constexpr float kCapsuleRadius       = 32.0f;
-    static constexpr float kCapsuleGap          = 12.0f;
-    static constexpr float kBottomMargin        = design_theme::hud_bottom;
     static constexpr float kSpeedMenuWidth      = 184.0f;
     static constexpr float kSpeedMenuHeight     = 244.0f;
     static constexpr float kAvMenuWidth         = 232.0f;
@@ -218,7 +216,6 @@ private:
     float           popup_scroll_y_     = 0.0f;
     int             hovered_popup_row_  = -1;
     bool            popup_timer_active_ = false;
-    float           speed_chip_width_   = 70.0f;
     float           scrub_thumb_expand_ = 0.0f;
 
     // Боковая панель плейлиста
@@ -230,23 +227,8 @@ private:
     std::wstring osd_text_;
     bool osd_visible_ = false;
 
-    D2D1_RECT_F play_capsule_rect_{};
-    D2D1_RECT_F scrub_capsule_rect_{};
-    D2D1_RECT_F ctl_capsule_rect_{};
-    D2D1_RECT_F track_rect_{};
-    D2D1_RECT_F thumb_rect_{};
-    D2D1_RECT_F top_bar_rect_{};
-    D2D1_RECT_F playlist_btn_rect_{};
-    D2D1_RECT_F url_btn_rect_{};
-    D2D1_RECT_F settings_btn_rect_{};
-    D2D1_RECT_F win_btn_rects_[3]{};
-    D2D1_RECT_F speed_chip_rect_{};
-    D2D1_RECT_F av_btn_rect_{};
-    D2D1_RECT_F vol_btn_rect_{};
-    D2D1_RECT_F vol_popover_rect_{};
-    D2D1_RECT_F vol_track_rect_{};
-    D2D1_RECT_F fs_btn_rect_{};
-    D2D1_RECT_F pip_close_btn_rect_{};
+    HudLayout hud_;
+    D2D1_RECT_F track_rect_{};  // Depends on the time labels, so draw sets it.
     D2D1_RECT_F popup_rect_{};
     D2D1_RECT_F playlist_panel_rect_{};
     D2D1_RECT_F playlist_add_btn_rect_{};

@@ -12,8 +12,8 @@ inline float to_dip(int px, float dpi) {
 } // namespace
 
 bool OverlayWindow::over_scrubber(float x, float y) const {
-    return pt_in_rect({track_rect_.left - 8.0f, scrub_capsule_rect_.top + 6.0f,
-                       track_rect_.right + 8.0f, scrub_capsule_rect_.bottom - 6.0f}, x, y);
+    return pt_in_rect({track_rect_.left - 8.0f, hud_.scrub_capsule.top + 6.0f,
+                       track_rect_.right + 8.0f, hud_.scrub_capsule.bottom - 6.0f}, x, y);
 }
 
 // Closing a menu redraws it and can invalidate popup_rows_. Keep the action by value.
@@ -49,21 +49,21 @@ double OverlayWindow::fraction_from_x(float dip_x) const {
 }
 
 double OverlayWindow::volume_from_y(float dip_y) const {
-    const float h = vol_track_rect_.bottom - vol_track_rect_.top;
+    const float h = hud_.vol_track.bottom - hud_.vol_track.top;
     if (h <= 1.0f) return 100.0;
-    const double frac = std::clamp(static_cast<double>(vol_track_rect_.bottom - dip_y) / static_cast<double>(h), 0.0, 1.0);
+    const double frac = std::clamp(static_cast<double>(hud_.vol_track.bottom - dip_y) / static_cast<double>(h), 0.0, 1.0);
     return frac * 150.0;
 }
 
 bool OverlayWindow::over_volume_area(float dip_x, float dip_y) const {
     if (home || active_popup_ != ActivePopupMenu::None) return false;
-    if (pt_in_rect(vol_btn_rect_, dip_x, dip_y)) return true;
+    if (pt_in_rect(hud_.vol_btn, dip_x, dip_y)) return true;
     if (vol_hovered_ || vol_dragging_) {
         const D2D1_RECT_F bridge{
-            vol_popover_rect_.left - 4.0f,
-            vol_popover_rect_.top - 4.0f,
-            vol_popover_rect_.right + 4.0f,
-            vol_btn_rect_.bottom
+            hud_.vol_popover.left - 4.0f,
+            hud_.vol_popover.top - 4.0f,
+            hud_.vol_popover.right + 4.0f,
+            hud_.vol_btn.bottom
         };
         if (pt_in_rect(bridge, dip_x, dip_y)) return true;
     }
@@ -93,11 +93,11 @@ int OverlayWindow::hit_test_resize_border(float dip_x, float dip_y) const {
 }
 
 int OverlayWindow::hover_target_id(float x, float y) const {
-    if (pt_in_rect(playlist_btn_rect_, x, y)) return 1;
-    if (pt_in_rect(url_btn_rect_, x, y)) return 2;
-    if (pt_in_rect(settings_btn_rect_, x, y)) return 3;
+    if (pt_in_rect(hud_.playlist_btn, x, y)) return 1;
+    if (pt_in_rect(hud_.url_btn, x, y)) return 2;
+    if (pt_in_rect(hud_.settings_btn, x, y)) return 3;
     for (int i = 0; i < 3; ++i) {
-        if (pt_in_rect(win_btn_rects_[i], x, y)) return 4 + i;
+        if (pt_in_rect(hud_.win_buttons[i], x, y)) return 4 + i;
     }
     if (home) {
         if (pt_in_rect(home_url_, x, y)) return 20;
@@ -112,12 +112,12 @@ int OverlayWindow::hover_target_id(float x, float y) const {
         if (pt_in_rect(playlist_clear_btn_rect_, x, y)) return 51;
         if (const auto row = playlist_row_at(x, y)) return 1000 + static_cast<int>(*row);
     }
-    if (pt_in_rect(play_capsule_rect_, x, y)) return 60;
-    if (pt_in_rect(speed_chip_rect_, x, y)) return 61;
-    if (pt_in_rect(av_btn_rect_, x, y)) return 62;
-    if (pt_in_rect(vol_btn_rect_, x, y)) return 63;
-    if (pt_in_rect(fs_btn_rect_, x, y)) return 64;
-    if (pt_in_rect(pip_close_btn_rect_, x, y)) return 65;
+    if (pt_in_rect(hud_.play_capsule, x, y)) return 60;
+    if (pt_in_rect(hud_.speed_chip, x, y)) return 61;
+    if (pt_in_rect(hud_.av_btn, x, y)) return 62;
+    if (pt_in_rect(hud_.vol_btn, x, y)) return 63;
+    if (pt_in_rect(hud_.fs_btn, x, y)) return 64;
+    if (pt_in_rect(hud_.pip_close_btn, x, y)) return 65;
     return 0;
 }
 
@@ -330,7 +330,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             // 2.5. Клик по ползунку громкости
-            if ((vol_hovered_ || vol_dragging_) && pt_in_rect(vol_popover_rect_, x, y)) {
+            if ((vol_hovered_ || vol_dragging_) && pt_in_rect(hud_.vol_popover, x, y)) {
                 vol_dragging_ = true;
                 SetCapture(hwnd_);
                 if (on_set_volume) on_set_volume(volume_from_y(y));
@@ -340,27 +340,27 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
 
             // Клик вне меню — закрываем попап
             if (active_popup_ != ActivePopupMenu::None &&
-                !pt_in_rect(speed_chip_rect_, x, y) &&
-                !pt_in_rect(av_btn_rect_, x, y)) {
+                !pt_in_rect(hud_.speed_chip, x, y) &&
+                !pt_in_rect(hud_.av_btn, x, y)) {
                 set_popup_menu(ActivePopupMenu::None);
             }
 
             // 3. Верхняя панель: кнопка плейлиста и оконные кнопки
-            if (pt_in_rect(playlist_btn_rect_, x, y)) {
+            if (pt_in_rect(hud_.playlist_btn, x, y)) {
                 toggle_playlist();
                 return 0;
             }
-            if (pt_in_rect(settings_btn_rect_, x, y)) {
+            if (pt_in_rect(hud_.settings_btn, x, y)) {
                 if (on_open_settings) on_open_settings();
                 return 0;
             }
-            if (pt_in_rect(url_btn_rect_, x, y)) {
+            if (pt_in_rect(hud_.url_btn, x, y)) {
                 if (on_open_url) on_open_url(false);
                 return 0;
             }
-            if (pt_in_rect(win_btn_rects_[0], x, y)) { if (on_minimize) on_minimize(); return 0; }
-            if (pt_in_rect(win_btn_rects_[1], x, y)) { if (on_maximize_restore) on_maximize_restore(); return 0; }
-            if (pt_in_rect(win_btn_rects_[2], x, y)) { if (on_close) on_close(); return 0; }
+            if (pt_in_rect(hud_.win_buttons[0], x, y)) { if (on_minimize) on_minimize(); return 0; }
+            if (pt_in_rect(hud_.win_buttons[1], x, y)) { if (on_maximize_restore) on_maximize_restore(); return 0; }
+            if (pt_in_rect(hud_.win_buttons[2], x, y)) { if (on_close) on_close(); return 0; }
             if (home) {
                 if (pt_in_rect(home_url_, x, y)) {
                     if (on_open_url) on_open_url(true);
@@ -382,27 +382,27 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             // 4. Капсулы внизу
-            if (pip_ && pt_in_rect(pip_close_btn_rect_, x, y)) {
+            if (pip_ && pt_in_rect(hud_.pip_close_btn, x, y)) {
                 if (on_close_pip) on_close_pip();
                 return 0;
             }
-            if (pt_in_rect(play_capsule_rect_, x, y)) {
+            if (pt_in_rect(hud_.play_capsule, x, y)) {
                 if (on_toggle_play) on_toggle_play();
                 return 0;
             }
-            if (pt_in_rect(speed_chip_rect_, x, y)) {
+            if (pt_in_rect(hud_.speed_chip, x, y)) {
                 set_popup_menu(ActivePopupMenu::Speed);
                 return 0;
             }
-            if (pt_in_rect(av_btn_rect_, x, y)) {
+            if (pt_in_rect(hud_.av_btn, x, y)) {
                 set_popup_menu(ActivePopupMenu::AudioSubtitles);
                 return 0;
             }
-            if (pt_in_rect(vol_btn_rect_, x, y)) {
+            if (pt_in_rect(hud_.vol_btn, x, y)) {
                 if (on_toggle_mute) on_toggle_mute();
                 return 0;
             }
-            if (pt_in_rect(fs_btn_rect_, x, y)) {
+            if (pt_in_rect(hud_.fs_btn, x, y)) {
                 if (pip_) {
                     if (on_exit_pip) on_exit_pip();
                 } else if (on_toggle_fullscreen) {
@@ -429,7 +429,7 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             // 6. Перетаскивание окна за верхнюю панель
-            if (pt_in_rect(top_bar_rect_, x, y) && owner_hwnd_) {
+            if (pt_in_rect(hud_.top_bar, x, y) && owner_hwnd_) {
                 ReleaseCapture();
                 SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
                 return 0;

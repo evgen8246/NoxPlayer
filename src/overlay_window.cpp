@@ -122,7 +122,7 @@ void OverlayWindow::sync_bounds_to_owner() {
     set_window_corners(hwnd_, fullscreen_ || IsZoomed(owner_hwnd_) ? 0 : kPlayerCornerRadiusDip);
     if (!window_shown_) {
         // Keep input hit testing valid even while the GPU driver is loading.
-        layout_hud_geometry(w * 96.0f / dpi_, h * 96.0f / dpi_);
+        layout_hud(w * 96.0f / dpi_, h * 96.0f / dpi_);
     }
     resize_swap_chain(static_cast<UINT>(w), static_cast<UINT>(h));
     if (window_shown_ && resized) render();
@@ -198,12 +198,12 @@ bool OverlayWindow::is_cursor_over_controls() const {
     if (!hud_visible_) return false;
     const float x = cursor_dip_.x;
     const float y = cursor_dip_.y;
-    if (pt_in_rect(play_capsule_rect_, x, y) ||
-        pt_in_rect(scrub_capsule_rect_, x, y) ||
-        pt_in_rect(ctl_capsule_rect_, x, y) ||
-        pt_in_rect(pip_close_btn_rect_, x, y) ||
-        ((vol_hovered_ || vol_dragging_) && pt_in_rect(vol_popover_rect_, x, y)) ||
-        pt_in_rect(top_bar_rect_, x, y)) {
+    if (pt_in_rect(hud_.play_capsule, x, y) ||
+        pt_in_rect(hud_.scrub_capsule, x, y) ||
+        pt_in_rect(hud_.ctl_capsule, x, y) ||
+        pt_in_rect(hud_.pip_close_btn, x, y) ||
+        ((vol_hovered_ || vol_dragging_) && pt_in_rect(hud_.vol_popover, x, y)) ||
+        pt_in_rect(hud_.top_bar, x, y)) {
         return true;
     }
     if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, x, y)) {
@@ -364,7 +364,7 @@ void OverlayWindow::step_popup_animation() {
 
 
 RECT OverlayWindow::url_anchor(bool home_button) const {
-    const auto& rect = home_button ? home_url_ : url_btn_rect_;
+    const auto& rect = home_button ? home_url_ : hud_.url_btn;
     POINT origin{};
     if (rect.right <= rect.left || !ClientToScreen(hwnd_, &origin)) return {};
     const float scale = dpi_ / 96.f;

@@ -14,6 +14,7 @@ endif()
 find_package(Threads REQUIRED)
 add_library(nox_core STATIC
     src/http_media_url.cpp
+    src/hud_layout.cpp
     src/json_text.cpp
     src/media_import.cpp
     src/media_inputs.cpp
@@ -33,6 +34,7 @@ if (BUILD_TESTING)
         add_test(NAME ${name} COMMAND ${name}-test)
     endfunction()
     nox_test(playlist playlist)
+    nox_test(hud-layout hud_layout)
     nox_test(json-text json_text)
     nox_test(scrub scrub_throttle)
     nox_test(http-media-url http_media_url)

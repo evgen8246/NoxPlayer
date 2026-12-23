@@ -16,7 +16,7 @@ void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
     const float hdr_h = compact ? 22.0f : 28.0f;
     const float mw = compact ? 128.0f : (is_speed ? kSpeedMenuWidth : kAvMenuWidth);
 
-    const float bottom = ctl_capsule_rect_.top - 8.0f;
+    const float bottom = hud_.ctl_capsule.top - 8.0f;
     const int av_rows = static_cast<int>(state_.audio_tracks.size()) +
                         static_cast<int>(state_.sub_tracks.size()) + 2;
     const float available_height = bottom - (pip_ ? 10.0f : 32.0f);
@@ -28,7 +28,7 @@ void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
         : std::clamp(av_content_height, 180.0f, 560.0f);
     const float mh = std::min(desired_height, available_height);
 
-    const D2D1_RECT_F& btn_rect = is_speed ? speed_chip_rect_ : av_btn_rect_;
+    const D2D1_RECT_F& btn_rect = is_speed ? hud_.speed_chip : hud_.av_btn;
     const float anchor_cx = (btn_rect.left + btn_rect.right) * 0.5f;
     const float left = std::clamp(anchor_cx - mw * 0.5f, 12.0f, std::max(12.0f, dip_w - mw - 12.0f));
     const float top = bottom - mh;
@@ -158,8 +158,8 @@ void OverlayWindow::draw_playlist_drawer(float dip_w, float dip_h) {
     const float slide_offset = (1.0f - t) * (pw + 24.0f);
     const float left = dip_w - pw - 12.0f + slide_offset;
     const float top = 76.0f;
-    const float max_bottom = (!home && hud_visible_ && ctl_capsule_rect_.top > 120.0f)
-        ? (ctl_capsule_rect_.top - 12.0f)
+    const float max_bottom = (!home && hud_visible_ && hud_.ctl_capsule.top > 120.0f)
+        ? (hud_.ctl_capsule.top - 12.0f)
         : (dip_h - 16.f);
     const float bottom = std::min(top + design_theme::playlist_height, max_bottom);
 
