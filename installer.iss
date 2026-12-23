@@ -1,5 +1,5 @@
 #define MyAppName "NoxPlayer"
-#define MyAppVersion "1.5.6"
+#define MyAppVersion "1.5.7"
 #define MyAppExeName "NoxPlayer.exe"
 
 [Setup]
@@ -34,7 +34,6 @@ Source: "dist\MPV-COPYRIGHT"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\mpv.conf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\vulkan-1.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "dist\VULKAN-LOADER-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
-Source: "dist\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Registry]
 Root: HKLM; Subkey: "Software\Classes\NoxPlayer.Video"; ValueType: string; ValueData: "Видеофайл NoxPlayer"; Flags: uninsdeletekey

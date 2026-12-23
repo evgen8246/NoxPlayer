@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NoxPlayer VERSION 1.5.6 LANGUAGES CXX)
+project(NoxPlayer VERSION 1.5.7 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,7 +51,8 @@ enable_language(RC)
 set(MPV_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpv" CACHE PATH "Path to libmpv SDK")
 
 add_library(nox_thumbnails STATIC src/thumb_generator.cpp src/thumb_decoder.cpp)
-target_link_libraries(nox_thumbnails PUBLIC nox_core PRIVATE windowscodecs ole32 uuid)
+target_include_directories(nox_thumbnails PRIVATE "${MPV_ROOT}/include")
+target_link_libraries(nox_thumbnails PUBLIC nox_core)
 
 if (BUILD_TESTING)
     add_executable(thumbnails-test tests/thumbnails.cpp)
@@ -150,7 +151,7 @@ add_custom_command(TARGET NoxPlayer POST_BUILD
         "$<TARGET_FILE_DIR:NoxPlayer>/mpv.conf"
 )
 
-foreach(runtime IN ITEMS libmpv-2.dll vulkan-1.dll ffmpeg.exe)
+foreach(runtime IN ITEMS libmpv-2.dll vulkan-1.dll)
     if (EXISTS "${MPV_ROOT}/bin/${runtime}")
         add_custom_command(TARGET NoxPlayer POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different

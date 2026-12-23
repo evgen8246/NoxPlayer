@@ -31,7 +31,8 @@ try {
     }
     finally { $stream.Dispose() }
 
-    $ffmpeg = Join-Path (Split-Path $Player) 'ffmpeg.exe'
+    $ffmpeg = Join-Path $PSScriptRoot '../third_party/mpv/bin/ffmpeg.exe'
+    if (!(Test-Path $ffmpeg)) { $ffmpeg = Join-Path (Split-Path $Player) 'ffmpeg.exe' }
     $preview = Join-Path $work 'preview.png'
     & $ffmpeg -nostdin -hide_banner -loglevel error -ss 1 -i $sample -frames:v 1 -y $preview
     if ($LASTEXITCODE -ne 0 -or !(Test-Path $preview) -or (Get-Item $preview).Length -lt 8) {
@@ -47,8 +48,13 @@ try {
     if ($ThumbnailTest) {
         $compareRelease = $env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_REF_TYPE -ne 'tag'
         & (Join-Path $PSScriptRoot 'measure-startup.ps1') -Player $Player -Video $first -CompareRelease:$compareRelease -IncludeSpaced:$compareRelease
-        & $ThumbnailTest $first (Join-Path $folder.FullName '10.mkv')
-        if ($LASTEXITCODE -ne 0) { throw 'Thumbnail worker regression test failed.' }
+        $prevPath = $env:PATH
+        $env:PATH = (Split-Path $Player) + ';' + $prevPath
+        try {
+            & $ThumbnailTest $first (Join-Path $folder.FullName '10.mkv')
+            if ($LASTEXITCODE -ne 0) { throw 'Thumbnail worker regression test failed.' }
+        }
+        finally { $env:PATH = $prevPath }
     }
 
     Add-Type -TypeDefinition @'

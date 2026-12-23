@@ -1,223 +1,246 @@
 #include "thumb_decoder.hpp"
 
 #include <windows.h>
-#include <wincodec.h>
-#include <wrl/client.h>
+#include <mpv/client.h>
+#include <mpv/render.h>
 
 #include <algorithm>
+#include <cmath>
+#include <filesystem>
 #include <format>
-
-using Microsoft::WRL::ComPtr;
+#include <string_view>
 
 namespace {
 
-struct UniqueHandle {
-    HANDLE h = nullptr;
-    UniqueHandle() = default;
-    explicit UniqueHandle(HANDLE handle) : h(handle) {}
-    ~UniqueHandle() { reset(); }
-    UniqueHandle(const UniqueHandle&) = delete;
-    UniqueHandle& operator=(const UniqueHandle&) = delete;
-    void reset(HANDLE next = nullptr) {
-        if (h && h != INVALID_HANDLE_VALUE) {
-            CloseHandle(h);
+std::string wide_to_utf8(std::wstring_view w) {
+    if (w.empty()) return {};
+    const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+    if (n <= 0) return {};
+    std::string out(static_cast<size_t>(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), n, nullptr, nullptr);
+    return out;
+}
+
+struct MpvApi {
+    HMODULE module = nullptr;
+    mpv_handle* (*create)() = nullptr;
+    void (*terminate_destroy)(mpv_handle*) = nullptr;
+    int (*set_option_string)(mpv_handle*, const char*, const char*) = nullptr;
+    int (*initialize)(mpv_handle*) = nullptr;
+    mpv_event* (*wait_event)(mpv_handle*, double) = nullptr;
+    int (*command)(mpv_handle*, const char**) = nullptr;
+    int (*get_property)(mpv_handle*, const char*, mpv_format, void*) = nullptr;
+    int (*render_create)(mpv_render_context**, mpv_handle*, mpv_render_param*) = nullptr;
+    int (*render_render)(mpv_render_context*, mpv_render_param*) = nullptr;
+    void (*render_free)(mpv_render_context*) = nullptr;
+
+    bool load() {
+        if (module) return true;
+        std::wstring exe(32768, L'\0');
+        const DWORD len = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
+        if (len && len < exe.size()) {
+            exe.resize(len);
+            const auto dll = std::filesystem::path(exe).parent_path() / L"libmpv-2.dll";
+            module = LoadLibraryExW(dll.c_str(), nullptr,
+                LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         }
-        h = next;
+        if (!module) {
+            module = LoadLibraryW(L"libmpv-2.dll");
+        }
+        if (!module) return false;
+
+        auto bind = [this](auto& fn, const char* name) {
+            fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(GetProcAddress(module, name));
+            return fn != nullptr;
+        };
+        if (!bind(create, "mpv_create") ||
+            !bind(terminate_destroy, "mpv_terminate_destroy") ||
+            !bind(set_option_string, "mpv_set_option_string") ||
+            !bind(initialize, "mpv_initialize") ||
+            !bind(wait_event, "mpv_wait_event") ||
+            !bind(command, "mpv_command") ||
+            !bind(get_property, "mpv_get_property") ||
+            !bind(render_create, "mpv_render_context_create") ||
+            !bind(render_render, "mpv_render_context_render") ||
+            !bind(render_free, "mpv_render_context_free")) {
+            FreeLibrary(module);
+            module = nullptr;
+            return false;
+        }
+        return true;
     }
-    HANDLE get() const { return h; }
-    explicit operator bool() const { return h && h != INVALID_HANDLE_VALUE; }
 };
 
-std::wstring quote_win_arg(std::wstring_view arg) {
-    std::wstring out;
-    out.reserve(arg.size() + 2);
-    out.push_back(L'"');
-    size_t backslashes = 0;
-    for (wchar_t ch : arg) {
-        if (ch == L'\\') {
-            ++backslashes;
-        } else if (ch == L'"') {
-            out.append(backslashes * 2 + 1, L'\\');
-            out.push_back(L'"');
-            backslashes = 0;
-        } else {
-            out.append(backslashes, L'\\');
-            out.push_back(ch);
-            backslashes = 0;
-        }
-    }
-    out.append(backslashes * 2, L'\\');
-    out.push_back(L'"');
-    return out;
-}
-
-std::optional<ThumbFrame> decode_png_bytes_with_wic(
-    const std::vector<uint8_t>& png_bytes,
-    int64_t bucket_sec,
-    IWICImagingFactory* wic_factory) {
-    if (!wic_factory || png_bytes.empty()) return std::nullopt;
-
-    ComPtr<IWICStream> stream;
-    if (FAILED(wic_factory->CreateStream(&stream)) || !stream) return std::nullopt;
-    if (FAILED(stream->InitializeFromMemory(
-            const_cast<BYTE*>(png_bytes.data()),
-            static_cast<DWORD>(png_bytes.size())))) {
-        return std::nullopt;
-    }
-
-    ComPtr<IWICBitmapDecoder> decoder;
-    if (FAILED(wic_factory->CreateDecoderFromStream(
-            stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) || !decoder) {
-        return std::nullopt;
-    }
-
-    ComPtr<IWICBitmapFrameDecode> frame;
-    if (FAILED(decoder->GetFrame(0, &frame)) || !frame) return std::nullopt;
-
-    UINT w = 0, h = 0;
-    if (FAILED(frame->GetSize(&w, &h)) || w == 0 || h == 0 || w > 1024 || h > 1024) {
-        return std::nullopt;
-    }
-
-    ComPtr<IWICFormatConverter> converter;
-    if (FAILED(wic_factory->CreateFormatConverter(&converter)) || !converter) return std::nullopt;
-    if (FAILED(converter->Initialize(
-            frame.Get(),
-            GUID_WICPixelFormat32bppPBGRA,
-            WICBitmapDitherTypeNone,
-            nullptr,
-            0.0,
-            WICBitmapPaletteTypeCustom))) {
-        return std::nullopt;
-    }
-
-    const UINT stride = w * 4;
-    ThumbFrame out;
-    out.width = static_cast<int>(w);
-    out.height = static_cast<int>(h);
-    out.bucket_sec = bucket_sec;
-    out.bgra.resize(static_cast<size_t>(stride) * h);
-
-    if (FAILED(converter->CopyPixels(
-            nullptr, stride, static_cast<UINT>(out.bgra.size()), out.bgra.data()))) {
-        return std::nullopt;
-    }
-
-    return out;
-}
-
-std::wstring build_ffmpeg_command(const std::wstring& ffmpeg_path,
-                                  const std::wstring& media_path, double sec) {
-    return std::format(
-        L"{} -nostdin -v error -ss {:.2f} -i {} -frames:v 1 "
-        L"-vf \"scale=240:-2:flags=lanczos\" -f image2pipe -vcodec png -",
-        quote_win_arg(ffmpeg_path),
-        std::max(0.0, sec),
-        quote_win_arg(media_path)
-    );
+MpvApi& mpv_api() {
+    static MpvApi api;
+    return api;
 }
 
 } // namespace
 
-std::optional<ThumbFrame> decode_thumbnail(
-    const std::wstring& ffmpeg_path,
+ThumbDecoder::~ThumbDecoder() {
+    reset();
+}
+
+void ThumbDecoder::reset() {
+    if (render_) {
+        mpv_api().render_free(render_);
+        render_ = nullptr;
+    }
+    if (mpv_) {
+        mpv_api().terminate_destroy(mpv_);
+        mpv_ = nullptr;
+    }
+    loaded_path_.clear();
+    video_w_ = 0;
+    video_h_ = 0;
+}
+
+bool ThumbDecoder::ensure_mpv() {
+    if (mpv_ && render_) return true;
+    reset();
+    auto& api = mpv_api();
+    if (!api.load()) return false;
+
+    mpv_handle* handle = api.create();
+    if (!handle) return false;
+
+    api.set_option_string(handle, "config", "no");
+    api.set_option_string(handle, "vo", "libmpv");
+    api.set_option_string(handle, "ao", "null");
+    api.set_option_string(handle, "vid", "auto");
+    api.set_option_string(handle, "aid", "no");
+    api.set_option_string(handle, "sid", "no");
+    api.set_option_string(handle, "hwdec", "no");
+    api.set_option_string(handle, "osc", "no");
+    api.set_option_string(handle, "osd-bar", "no");
+    api.set_option_string(handle, "input-default-bindings", "no");
+    api.set_option_string(handle, "input-vo-keyboard", "no");
+    api.set_option_string(handle, "hr-seek", "no");
+    api.set_option_string(handle, "pause", "yes");
+    api.set_option_string(handle, "keep-open", "yes");
+
+    if (api.initialize(handle) < 0) {
+        api.terminate_destroy(handle);
+        return false;
+    }
+
+    char api_type[] = MPV_RENDER_API_TYPE_SW;
+    mpv_render_param params[] = {
+        {MPV_RENDER_PARAM_API_TYPE, api_type},
+        {MPV_RENDER_PARAM_INVALID, nullptr},
+    };
+    mpv_render_context* ctx = nullptr;
+    if (api.render_create(&ctx, handle, params) < 0 || !ctx) {
+        api.terminate_destroy(handle);
+        return false;
+    }
+
+    mpv_ = handle;
+    render_ = ctx;
+    return true;
+}
+
+bool ThumbDecoder::load_media(const std::wstring& media_path, const std::atomic_bool& stop) {
+    if (loaded_path_ == media_path && video_w_ > 0 && video_h_ > 0) return true;
+    auto& api = mpv_api();
+    loaded_path_.clear();
+    video_w_ = 0;
+    video_h_ = 0;
+
+    const std::string utf8 = wide_to_utf8(media_path);
+    const char* cmd[] = {"loadfile", utf8.c_str(), "replace", nullptr};
+    if (api.command(mpv_, cmd) < 0) return false;
+
+    const ULONGLONG start = GetTickCount64();
+    constexpr ULONGLONG kLoadTimeoutMs = 4000;
+    bool loaded = false;
+    while (!stop.load(std::memory_order_acquire) && GetTickCount64() - start < kLoadTimeoutMs) {
+        mpv_event* ev = api.wait_event(mpv_, 0.05);
+        if (!ev || ev->event_id == MPV_EVENT_NONE) continue;
+        if (ev->event_id == MPV_EVENT_FILE_LOADED) {
+            loaded = true;
+            loaded_path_ = media_path;
+        }
+        if (ev->event_id == MPV_EVENT_VIDEO_RECONFIG || ev->event_id == MPV_EVENT_PLAYBACK_RESTART) {
+            int64_t dw = 0, dh = 0;
+            if (api.get_property(mpv_, "dwidth", MPV_FORMAT_INT64, &dw) >= 0 &&
+                api.get_property(mpv_, "dheight", MPV_FORMAT_INT64, &dh) >= 0 &&
+                dw > 0 && dh > 0) {
+                video_w_ = static_cast<int>(dw);
+                video_h_ = static_cast<int>(dh);
+                if (loaded) return true;
+            }
+        }
+        if (ev->event_id == MPV_EVENT_END_FILE) {
+            const auto* end = static_cast<const mpv_event_end_file*>(ev->data);
+            if (end && end->reason == MPV_END_FILE_REASON_ERROR) return false;
+        }
+    }
+    if (loaded) {
+        int64_t dw = 0, dh = 0;
+        if (api.get_property(mpv_, "dwidth", MPV_FORMAT_INT64, &dw) >= 0 &&
+            api.get_property(mpv_, "dheight", MPV_FORMAT_INT64, &dh) >= 0 &&
+            dw > 0 && dh > 0) {
+            video_w_ = static_cast<int>(dw);
+            video_h_ = static_cast<int>(dh);
+            return true;
+        }
+    }
+    return false;
+}
+
+std::optional<ThumbFrame> ThumbDecoder::decode(
     const std::wstring& media_path,
-    double sec,
+    double seconds,
     int64_t bucket_sec,
-    IWICImagingFactory* wic_factory,
     const std::atomic_bool& stop) {
-    if (stop.load(std::memory_order_acquire) || !wic_factory) {
-        return std::nullopt;
+    if (stop.load(std::memory_order_acquire) || media_path.empty()) return std::nullopt;
+    if (!ensure_mpv()) return std::nullopt;
+    if (!load_media(media_path, stop)) return std::nullopt;
+    if (stop.load(std::memory_order_acquire)) return std::nullopt;
+
+    auto& api = mpv_api();
+    const std::string sec_str = std::format("{:.2f}", std::max(0.0, seconds));
+    const char* seek_cmd[] = {"seek", sec_str.c_str(), "absolute+keyframes", nullptr};
+    if (api.command(mpv_, seek_cmd) < 0) return std::nullopt;
+
+    const ULONGLONG start = GetTickCount64();
+    constexpr ULONGLONG kSeekTimeoutMs = 2000;
+    while (!stop.load(std::memory_order_acquire) && GetTickCount64() - start < kSeekTimeoutMs) {
+        mpv_event* ev = api.wait_event(mpv_, 0.02);
+        if (!ev || ev->event_id == MPV_EVENT_NONE) continue;
+        if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART) break;
+        if (ev->event_id == MPV_EVENT_END_FILE) return std::nullopt;
     }
+    if (stop.load(std::memory_order_acquire)) return std::nullopt;
 
-    SECURITY_ATTRIBUTES sa{};
-    sa.nLength = sizeof(sa);
-    sa.bInheritHandle = TRUE;
+    constexpr int kTargetW = 240;
+    const int dst_w = kTargetW;
+    const int dst_h = std::clamp(
+        static_cast<int>(std::lround(video_h_ * (static_cast<double>(kTargetW) / video_w_))),
+        1, 1024);
 
-    HANDLE raw_read = nullptr;
-    HANDLE raw_write = nullptr;
-    if (!CreatePipe(&raw_read, &raw_write, &sa, 0)) {
-        return std::nullopt;
+    ThumbFrame out;
+    out.width = dst_w;
+    out.height = dst_h;
+    out.bucket_sec = bucket_sec;
+    out.bgra.resize(static_cast<size_t>(dst_w) * dst_h * 4);
+
+    int size[2] = {dst_w, dst_h};
+    char format[] = "bgr0";
+    size_t stride = static_cast<size_t>(dst_w) * 4;
+    mpv_render_param params[] = {
+        {MPV_RENDER_PARAM_SW_SIZE, size},
+        {MPV_RENDER_PARAM_SW_FORMAT, format},
+        {MPV_RENDER_PARAM_SW_STRIDE, &stride},
+        {MPV_RENDER_PARAM_SW_POINTER, out.bgra.data()},
+        {MPV_RENDER_PARAM_INVALID, nullptr},
+    };
+    if (api.render_render(render_, params) < 0) return std::nullopt;
+
+    for (size_t i = 3; i < out.bgra.size(); i += 4) {
+        out.bgra[i] = 0xFF;
     }
-    UniqueHandle stdout_read(raw_read);
-    UniqueHandle stdout_write(raw_write);
-    if (!SetHandleInformation(stdout_read.get(), HANDLE_FLAG_INHERIT, 0)) return std::nullopt;
-    UniqueHandle dev_null(CreateFileW(
-        L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-        &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
-    if (!dev_null) return std::nullopt;
-
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_HIDE;
-    si.hStdOutput = stdout_write.get();
-    si.hStdError = dev_null.get();
-    si.hStdInput = dev_null.get();
-
-    PROCESS_INFORMATION pi{};
-    std::wstring cmd = build_ffmpeg_command(ffmpeg_path, media_path, sec);
-
-    const BOOL ok = CreateProcessW(
-        ffmpeg_path.c_str(),
-        cmd.data(),
-        nullptr,
-        nullptr,
-        TRUE,
-        CREATE_NO_WINDOW,
-        nullptr,
-        nullptr,
-        &si,
-        &pi
-    );
-
-    // Закрываем сторону записи в родительском процессе сразу после запуска
-    stdout_write.reset();
-
-    if (!ok) {
-        return std::nullopt;
-    }
-
-    UniqueHandle proc(pi.hProcess);
-    UniqueHandle thread(pi.hThread);
-
-    std::vector<uint8_t> png_data;
-    png_data.reserve(64 * 1024);
-    uint8_t chunk[8192];
-
-    const ULONGLONG start_tick = GetTickCount64();
-    constexpr ULONGLONG kTimeoutMs = 4000;
-    constexpr size_t kMaxPngBytes = 4 * 1024 * 1024;
-
-    while (!stop.load(std::memory_order_acquire) &&
-           GetTickCount64() - start_tick < kTimeoutMs) {
-        DWORD available = 0;
-        if (PeekNamedPipe(stdout_read.get(), nullptr, 0, nullptr, &available, nullptr) && available) {
-            DWORD read = 0;
-            const DWORD count = std::min<DWORD>(available, sizeof(chunk));
-            if (!ReadFile(stdout_read.get(), chunk, count, &read, nullptr) ||
-                read == 0 || png_data.size() + read > kMaxPngBytes) break;
-            png_data.insert(png_data.end(), chunk, chunk + read);
-            continue;
-        }
-
-        const DWORD wait = WaitForSingleObject(proc.get(), 15);
-        if (wait == WAIT_OBJECT_0) {
-            // The producer may have filled the pipe between PeekNamedPipe and exit.
-            available = 0;
-            if (PeekNamedPipe(stdout_read.get(), nullptr, 0, nullptr, &available, nullptr) &&
-                available) continue;
-            DWORD exit_code = 0;
-            if (!GetExitCodeProcess(proc.get(), &exit_code) || exit_code != 0) return std::nullopt;
-            return decode_png_bytes_with_wic(
-                png_data, bucket_sec, wic_factory);
-        }
-        if (wait != WAIT_TIMEOUT) break;
-    }
-
-    if (WaitForSingleObject(proc.get(), 0) == WAIT_TIMEOUT) {
-        TerminateProcess(proc.get(), 1);
-        WaitForSingleObject(proc.get(), 200);
-    }
-    return std::nullopt;
+    return out;
 }

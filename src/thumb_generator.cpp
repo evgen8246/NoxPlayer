@@ -1,43 +1,7 @@
 #include "thumb_generator.hpp"
 #include "thumb_decoder.hpp"
 
-#include <windows.h>
-#include <wincodec.h>
-#include <wrl/client.h>
-
 #include <utility>
-
-using Microsoft::WRL::ComPtr;
-
-namespace {
-
-struct ComApartmentGuard {
-    HRESULT hr = E_FAIL;
-    ComApartmentGuard() { hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED); }
-    ~ComApartmentGuard() {
-        if (SUCCEEDED(hr)) CoUninitialize();
-    }
-};
-
-std::wstring find_ffmpeg() {
-    std::wstring buf(32768, L'\0');
-    const DWORD len = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
-    if (len == 0 || len >= buf.size()) return {};
-    buf.resize(len);
-
-    const size_t slash = buf.find_last_of(L"\\/");
-    if (slash == std::wstring::npos) return {};
-    buf.resize(slash + 1);
-    buf += L"ffmpeg.exe";
-
-    const DWORD attrs = GetFileAttributesW(buf.c_str());
-    if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
-        return buf;
-    }
-    return {};
-}
-
-} // namespace
 
 void ThumbGenerator::set_ready_callback(std::function<void()> notify_ready) {
     notify_ready_ = std::move(notify_ready);
@@ -86,17 +50,7 @@ void ThumbGenerator::request_thumbnail(double seconds, int64_t bucket_step_sec) 
 }
 
 void ThumbGenerator::worker_loop(const std::function<void()>& notify_ready) {
-    const auto ffmpeg_path = find_ffmpeg();
-    if (ffmpeg_path.empty()) return;
-    ComApartmentGuard com_guard;
-    ComPtr<IWICImagingFactory> wic_factory;
-    const HRESULT wic_hr = SUCCEEDED(com_guard.hr)
-        ? CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                           IID_PPV_ARGS(&wic_factory))
-        : com_guard.hr;
-    if (FAILED(wic_hr) || !wic_factory) {
-        return;
-    }
+    ThumbDecoder decoder;
 
     while (!stop_.load(std::memory_order_acquire)) {
         std::wstring media_path;
@@ -118,8 +72,7 @@ void ThumbGenerator::worker_loop(const std::function<void()>& notify_ready) {
         }
 
         if (stop_.load(std::memory_order_acquire)) break;
-        auto frame = decode_thumbnail(ffmpeg_path, media_path, request.seconds, request.bucket,
-                                      wic_factory.Get(), stop_);
+        auto frame = decoder.decode(media_path, request.seconds, request.bucket, stop_);
         if (stop_.load(std::memory_order_acquire) || !frame.has_value()) continue;
 
         auto shared = std::make_shared<const ThumbFrame>(std::move(*frame));

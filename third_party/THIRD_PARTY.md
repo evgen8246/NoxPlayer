@@ -12,9 +12,10 @@ libmpv-2.dll with another ABI-compatible build.
 - [FFmpeg source](https://github.com/FFmpeg/FFmpeg/tree/34cdb7c1e)
 - [GNU Lesser General Public License 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html)
 
-The release also includes the LGPL ffmpeg.exe from the same pinned build. It
-runs as a separate process for timeline thumbnails. The corresponding source
-and build configuration are linked above. See LICENSE.LGPL for the license text.
+The pinned LGPL ffmpeg.exe from the same build is downloaded by
+`scripts/setup-libmpv.ps1` for CI test fixture generation only and is not
+bundled in the release packages. Timeline thumbnails are rendered directly via
+libmpv's software render API. See LICENSE.LGPL for the license text.
 
 The Windows package includes the Vulkan loader built from
 [KhronosGroup/Vulkan-Loader 1.4.370](https://github.com/KhronosGroup/Vulkan-Loader/tree/664d675319b3b59671709f9af46563ac65a51e6b)

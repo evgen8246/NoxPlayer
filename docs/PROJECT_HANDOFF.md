@@ -11,7 +11,7 @@
 **NoxPlayer** (ранее **MiniPlayer**) — нативный минималистичный видеоплеер для **Windows x64** с безрамочным окном, кастомным плоским «стеклянным» HUD-оверлеем и встроенным мостом для воспроизведения HLS/DASH-потоков из браузера (в первую очередь **Kodik**).
 
 - **Язык и стандарт:** C++20, MSVC (`/W4 /permissive- /utf-8 /EHsc`), CMake 3.24+
-- **Видеодвижок:** `libmpv` (`libmpv-2.dll`, LGPL-сборка из `zhongfly/mpv-winbuild`) + `ffmpeg.exe` (для миниатюр локальных файлов) + `vulkan-1.dll` (собирается из исходников Khronos)
+- **Видеодвижок:** `libmpv` (`libmpv-2.dll`, LGPL-сборка из `zhongfly/mpv-winbuild`) + `vulkan-1.dll` (собирается из исходников Khronos). Миниатюры локальных файлов рендерятся напрямую через `libmpv` (`MPV_RENDER_API_TYPE_SW`), отдельный `ffmpeg.exe` в дистрибутив не входит.
 - **Окно и UI:**
   - `MainWindow` — `WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU`, без системной шапки/рамки (`WM_NCCALCSIZE`, `WM_NCPAINT`, `WM_NCACTIVATE`, `DWMWA_USE_IMMERSIVE_DARK_MODE`, `DWMWA_COLOR_NONE`).
   - `OverlayWindow` — отдельное owned-окно с Direct3D 11 + Direct2D 1.1 + DirectComposition + DirectWrite (`WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TOOLWINDOW`).
@@ -23,7 +23,7 @@
 1. **Стиль стекла HUD:** только плоские кэшированные `ID2D1SolidColorBrush` — **без диагональных бликов и без градиентных ободков**.
 2. **Не парсить Kodik в C++:** ссылки обфусцируются и живут ограниченное время. Перехват `.m3u8`/`.mpd` + заголовков (`Referer`, `Origin`, `User-Agent`, `Cookie`) выполняется в браузерном расширении MV3 через `chrome.webRequest.onBeforeSendHeaders` со `["requestHeaders", "extraHeaders"]`.
 3. **Сброс заголовков на локальных файлах:** `MpvEngine::load_file()` обязан очищать `referrer`, `user-agent`, `http-header-fields` и `force-media-title`, чтобы они не протекали из предыдущего сетевого потока.
-4. **Миниатюры (`ThumbGenerator`):** для сетевых URL (содержащих `://`) запуск `ffmpeg.exe` отключён.
+4. **Миниатюры (`ThumbGenerator`):** для сетевых URL (содержащих `://`) генерация миниатюр отключена.
 5. **Автоскрытие курсора:** `ShowCursor(FALSE)` действует на весь поток Win32 — нельзя скрывать курсор при открытых диалогах/меню, потере фокуса или выходе курсора за пределы окна плеера.
 6. **Безрамочный ресайз:** прозрачный `OverlayWindow` перехватывает ввод, поэтому ресайз за 8 краёв/углов (`8 DIP`) реализован через `hit_test_resize_border()` + `WM_SETCURSOR` + `SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, hit, 0)`.
 7. **Пакетные тесты координат:** при любом изменении расположения элементов HUD в `src/overlay_draw.cpp` / `overlay_window.hpp` необходимо синхронно обновлять координаты кликов в `scripts/test-windows.ps1` (`ClickUrlButton`, `SendTimelineMouse`).
@@ -95,7 +95,7 @@ NoxPlayer/
 │   ├── smtc_controller.hpp/.cpp  # WinRT SMTC ABI
 │   ├── taskbar_progress.hpp/.cpp # ITaskbarList3
 │   ├── thumb_cache.hpp/.cpp      # LRU-кэш BGRA-кадров (shared_ptr)
-│   ├── thumb_decoder.hpp/.cpp    # FFmpeg подпроцесс + WIC декодирование PNG
+│   ├── thumb_decoder.hpp/.cpp    # Ленивый libmpv (MPV_RENDER_API_TYPE_SW) для миниатюр
 │   ├── thumb_generator.hpp/.cpp  # Поток генерации миниатюр с поколениями кэша
 │   ├── thumbnail_request.hpp     # Допустимые пути и интервалы для миниатюр
 │   └── win_util.hpp/.cpp         # UTF-8/UTF-16
@@ -106,7 +106,7 @@ NoxPlayer/
     ├── playback.cpp              # Конец файла, буферизация и позиция
     ├── settings.cpp              # Настройки, пресеты и отображение времени
     ├── thumbnail_cache.cpp       # LRU, интервалы и запрет сетевых превью
-    └── thumbnails.cpp            # Windows-тест FFmpeg/WIC и сброса кэша
+    └── thumbnails.cpp            # Windows-тест миниатюр libmpv и сброса кэша
 ```
 
 ---
