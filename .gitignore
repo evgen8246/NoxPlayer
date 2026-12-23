@@ -21,6 +21,7 @@ CMakeUserPresets.json
 third_party/mpv/bin/*.dll
 third_party/mpv/bin/*.exe
 third_party/mpv/lib/*.lib
+third_party/mpv/lib/*.exp
 third_party/mpv/lib/*.a
 third_party/mpv/include/mpv/*.h
 

@@ -39,6 +39,13 @@ constexpr Observation observations[] = {
     {Property::CacheBufferingState, "cache-buffering-state", MPV_FORMAT_INT64},
     {Property::EofReached, "eof-reached", MPV_FORMAT_FLAG},
 };
+
+void clear_stream_properties(mpv_handle* mpv) {
+    mpv_set_property_string(mpv, "referrer", "");
+    mpv_set_property_string(mpv, "user-agent", "");
+    mpv_set_property_string(mpv, "http-header-fields", "");
+    mpv_set_property_string(mpv, "force-media-title", "");
+}
 }
 
 MpvEngine::~MpvEngine() {
@@ -214,10 +221,7 @@ bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
 void MpvEngine::load_file(const PlaylistItem& item, bool disk_cache) {
     if (!mpv_ || item.path.empty()) return;
     // Reset per-stream headers/title so they never leak into subsequent local files or plain URLs.
-    mpv_set_property_string(mpv_, "referrer", "");
-    mpv_set_property_string(mpv_, "user-agent", "");
-    mpv_set_property_string(mpv_, "http-header-fields", "");
-    mpv_set_property_string(mpv_, "force-media-title", "");
+    clear_stream_properties(mpv_);
 
     const std::string utf8 = utf16_to_utf8(item.path);
     const char* local[] = {"loadfile", utf8.c_str(), "replace", nullptr};
@@ -280,6 +284,7 @@ void MpvEngine::load_stream(const MediaOpenRequest& req) {
     };
     const int result = mpv_command_async(mpv_, 0, cmd);
     if (result < 0) {
+        clear_stream_properties(mpv_);
         log_stream_ << "[error] loadfile(stream): " << mpv_error_string(result) << '\n' << std::flush;
         if (on_playback_error) on_playback_error(true);
         return;

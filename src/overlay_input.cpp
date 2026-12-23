@@ -268,16 +268,21 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             if (pt_in_rect(win_btn_rects_[1], x, y)) { if (on_maximize_restore) on_maximize_restore(); return 0; }
             if (pt_in_rect(win_btn_rects_[2], x, y)) { if (on_close) on_close(); return 0; }
             if (home) {
-                if (pt_in_rect(home_url_, x, y) && on_open_url) on_open_url(true);
-                else if (pt_in_rect(home_file_, x, y) || pt_in_rect(home_drop_, x, y)) on_open_file();
-                else {
+                if (pt_in_rect(home_url_, x, y)) {
+                    if (on_open_url) on_open_url(true);
+                } else if (pt_in_rect(home_file_, x, y) || pt_in_rect(home_drop_, x, y)) {
+                    if (on_open_file) on_open_file();
+                } else {
                     for (size_t i = 0; i < recent.items().size(); ++i) {
                         if (pt_in_rect(cards_[i], x, y)) {
-                            on_recent(recent.items()[i].path);
+                            if (on_recent) on_recent(recent.items()[i].path);
                             return 0;
                         }
                     }
-                    SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+                    if (owner_hwnd_) {
+                        ReleaseCapture();
+                        SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+                    }
                 }
                 return 0;
             }

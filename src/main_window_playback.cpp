@@ -146,12 +146,15 @@ void MainWindow::load_current_playlist_item() {
 }
 
 void MainWindow::open_pending_streams() {
+    if (!initialized_) return;
     while (auto req = ipc_bridge_.pop_pending_request()) {
         if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
         SetForegroundWindow(hwnd_);
         import_worker_.cancel();
+        playlist_.clear();
         prepare_media(req->url);
         mpv_.load_stream(*req);
+        mpv_.set_pause(false);
         update_media_title(mpv_.state().media_title);
         overlay_.show_osd(L"Загрузка потока…");
     }

@@ -48,6 +48,7 @@ INT_PTR CALLBACK url_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp
     }
     if (message == WM_TIMER && wp == kRevealTimer) {
         auto* options = reinterpret_cast<OpenUrlDialog*>(GetWindowLongPtrW(dialog, DWLP_USER));
+        if (!options) return FALSE;
         const auto elapsed = std::min<ULONGLONG>(GetTickCount64() - options->reveal_started, kRevealDuration);
         const auto remaining = 1.0 - static_cast<double>(elapsed) / kRevealDuration;
         const LONG offset = std::lround(options->reveal_offset * remaining * remaining * remaining);
