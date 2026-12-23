@@ -29,9 +29,9 @@ namespace {
 constexpr int dialog_corner_radius = 14;
 // Flat Win32 equivalent of the editor control tint: 18% field colour
 // mixed with the #111119 surface, then composited over the dialog.
-constexpr COLORREF control_tint = RGB(40, 40, 50);
+constexpr COLORREF control_tint = RGB(36, 37, 48);
 constexpr COLORREF text = RGB(247, 247, 252);
-constexpr COLORREF border = RGB(134, 136, 165);
+constexpr COLORREF border = RGB(102, 105, 141);
 constexpr COLORREF accent = RGB(177, 192, 255);
 
 struct DialogBrushes {
@@ -51,8 +51,8 @@ struct DialogBrushes {
 
 const DialogBrushes& dialog_brushes(HWND dialog) {
     // Win32 paints these child controls over the dialog’s solid tint.
-    static const DialogBrushes settings(RGB(30, 31, 44), RGB(66, 68, 91));
-    static const DialogBrushes url(RGB(21, 22, 33), RGB(91, 92, 100));
+    static const DialogBrushes settings(RGB(17, 17, 25), RGB(66, 68, 91));
+    static const DialogBrushes url(RGB(17, 17, 25), RGB(91, 92, 100));
     return GetDlgItem(dialog, IDC_URL_INPUT) ? url : settings;
 }
 
@@ -209,8 +209,11 @@ BOOL CALLBACK theme_control(HWND control, LPARAM) {
         const auto type = GetWindowLongPtrW(control, GWL_STYLE) & BS_TYPEMASK;
         SetWindowSubclass(control, paint_button, 1, type == BS_AUTOCHECKBOX);
     } else if (lstrcmpiW(name, L"Edit") == 0 || lstrcmpiW(name, L"ComboBox") == 0) {
-        // Let the parent supply the same text and fill for edits and dropdowns.
-        SetWindowTheme(control, L"", L"");
+        if (lstrcmpiW(name, L"ComboBox") == 0) {
+            SetWindowTheme(control, L"DarkMode_CFD", nullptr);
+        } else {
+            SetWindowTheme(control, L"", L"");
+        }
         strip_system_frame(control, WS_BORDER,
                            WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE);
         if (lstrcmpiW(name, L"Edit") == 0) {

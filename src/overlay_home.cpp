@@ -36,7 +36,6 @@ void OverlayWindow::draw_home(float w, float h) {
     };
     glow(.9f*w, 0, 0x4664d2, .4f);
     glow(.18f*w, h, 0xb9507a, .45f);
-    glow(.24f*w, 0, 0xe1ebff, .12f);
     ComPtr<ID2D1SolidColorBrush> ink;
     if (FAILED(dc->CreateSolidColorBrush(ColorF(ColorF::White), ink.GetAddressOf()))) return;
     auto white = [&](float alpha = 1.f) {
