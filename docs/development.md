@@ -26,7 +26,9 @@ ctest --test-dir build-release -C Release --output-on-failure
 | [main_window_playback.cpp](../src/main_window_playback.cpp) | Загрузка медиа, автопереход, связь с HUD, SMTC и панелью задач |
 | [main_window_commands.cpp](../src/main_window_commands.cpp), [main_window_url.cpp](../src/main_window_url.cpp), [main_window_settings.cpp](../src/main_window_settings.cpp) | Контекстное меню, диалоги файлов, URL и настроек |
 | [design_theme.hpp](../src/design_theme.hpp), [window_appearance.cpp](../src/window_appearance.cpp) | Константы темы из `design/editor/theme.js`, тёмное оформление и полупрозрачность диалогов (`LWA_ALPHA`: `54%` настройки, `22%` URL) |
-| [ipc_bridge.hpp](../src/ipc_bridge.hpp), [ipc_bridge.cpp](../src/ipc_bridge.cpp) | Native Messaging хост (`--native-host`), регистрация в реестре HKCU для Chrome/Edge и Named Pipe сервер |
+| [ipc_bridge.hpp](../src/ipc_bridge.hpp), [ipc_bridge.cpp](../src/ipc_bridge.cpp) | Native Messaging хост (`--native-host`) и Named Pipe сервер, принимает только `http(s)` |
+| [browser_registration.cpp](../src/browser_registration.cpp), [json_text.cpp](../src/json_text.cpp) | Регистрация в реестре HKCU для Chrome/Edge; разбор и экранирование JSON (переносимый) |
+| [hud_layout.hpp](../src/hud_layout.hpp), [hud_layout.cpp](../src/hud_layout.cpp) | Чистая геометрия HUD и мини-окна, покрыта тестом |
 | [browser_extension/](../browser_extension/) | Расширение Manifest V3 `NoxPlayer Bridge` v1.1.0 (`chrome.storage.session`, фильтр `webRequest`, автоустановщик `install.bat`) |
 | [mpv_engine.cpp](../src/mpv_engine.cpp), [playback_state.hpp](../src/playback_state.hpp) | Сеанс libmpv, открытие медиа и обработка событий |
 | [mpv_commands.cpp](../src/mpv_commands.cpp), [mpv_metadata.cpp](../src/mpv_metadata.cpp), [mpv_log.cpp](../src/mpv_log.cpp) | Управление воспроизведением, чтение свойств и освобождение узлов libmpv, журнал |
@@ -79,7 +81,7 @@ CMake собирает переносимое ядро `nox_core` для при�
 
 ## Проверки
 
-Шесть переносимых тестов (`nox_core`) проверяют очередь, отмену импорта, геометрию списка, перемотку, разбор URL, чтение и запись настроек, обработку конца файла, буферизацию и кэш миниатюр. На Windows в `ctest` дополнительно входит `recent-test` (итого **7/7**), а `thumbnails-test` запускается из `scripts/test-windows.ps1` на реальных видеофикстурах. Для переносимой сборки нужен компилятор C++20 с поддержкой `std::format` (например, GCC 14). На Linux выполните
+Восемь переносимых тестов (`nox_core`) проверяют разбор JSON, геометрию HUD, очередь, отмену импорта, геометрию списка, перемотку, разбор URL, чтение и запись настроек, обработку конца файла, буферизацию и кэш миниатюр. На Windows в `ctest` дополнительно входит `recent-test` (итого **9/9**), а `thumbnails-test` запускается из `scripts/test-windows.ps1` на реальных видеофикстурах. Для переносимой сборки нужен компилятор C++20 с поддержкой `std::format` (например, GCC 14). На Linux выполните
 
 ```sh
 cmake -S . -B build-tests -DBUILD_PLAYER=OFF -DBUILD_TESTING=ON

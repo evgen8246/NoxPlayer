@@ -37,4 +37,8 @@ int main() {
         assert(!parse_http_media_url(invalid));
     }
     assert(!parse_http_media_url(L"https://example.test/" + std::wstring(max_url_length, L'x')));
+    assert(media::has_http_scheme(L"HTTPS://cdn_1.example/a.m3u8"));
+    assert(media::has_http_scheme(L"http://x"));
+    assert(!media::has_http_scheme(L"file:///c:/a.mp4"));
+    assert(!media::has_http_scheme(L"C:\\a.mp4") && !media::has_http_scheme(L"http:"));
 }

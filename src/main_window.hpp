@@ -118,6 +118,7 @@ private:
     void set_always_on_top(bool enabled, bool show_osd = true);
     void toggle_always_on_top();
     void update_auto_pip_on_activate(bool active, HWND other_hwnd);
+    void set_auto_pip_timer(bool enabled);
     bool can_enter_auto_pip() const;
     bool enter_auto_pip();
     void minimize_from_pip();
@@ -162,6 +163,7 @@ private:
     bool pip_transition_ = false;
     bool in_size_move_ = false;
     bool window_topmost_ = false;
+    bool auto_pip_timer_armed_ = false;
     WINDOWPLACEMENT pip_restore_{sizeof(WINDOWPLACEMENT)};
     bool fs_restore_maximized_ = false;
     WINDOWPLACEMENT prev_placement_{sizeof(WINDOWPLACEMENT)};

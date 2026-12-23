@@ -141,8 +141,11 @@ void OverlayWindow::set_dpi(float dpi) {
 void OverlayWindow::update_state(bool fullscreen, bool maximized, bool pip) {
     fullscreen_ = fullscreen;
     maximized_ = maximized;
+    const bool entered_pip = pip && !pip_;
     pip_ = pip;
-    if (pip_) {
+    // Only on entry: playback updates arrive many times a second and must not
+    // close a menu the user has just opened in the mini window.
+    if (entered_pip) {
         set_popup_menu(ActivePopupMenu::None);
     }
     if (window_shown_ && (hud_visible_ || osd_visible_ || playlist_open_)) {

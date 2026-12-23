@@ -92,6 +92,15 @@ private:
 };
 } // namespace
 
+// SetTimer restarts a running timer. This is called on every playback update,
+// so arming it again would keep it from ever firing while a video plays.
+void MainWindow::set_auto_pip_timer(bool enabled) {
+    if (enabled == auto_pip_timer_armed_) return;
+    auto_pip_timer_armed_ = enabled &&
+        SetTimer(hwnd_, kTimerAutoPipCheck, kAutoPipCheckMs, nullptr) != 0;
+    if (!enabled) KillTimer(hwnd_, kTimerAutoPipCheck);
+}
+
 bool MainWindow::can_enter_auto_pip() const {
     return !pip_transition_ && initialized_ && hwnd_ &&
         config_.always_on_top && mpv_.state().has_media &&
@@ -103,11 +112,7 @@ void MainWindow::apply_window_topmost(bool force) {
     if (auto_pip_active_ && !mpv_.state().has_media && !pip_transition_) {
         exit_pip(false);
     }
-    if (config_.always_on_top && mpv_.state().has_media && !picture_in_picture_) {
-        SetTimer(hwnd_, kTimerAutoPipCheck, kAutoPipCheckMs, nullptr);
-    } else if (!config_.always_on_top || !mpv_.state().has_media || picture_in_picture_) {
-        KillTimer(hwnd_, kTimerAutoPipCheck);
-    }
+    set_auto_pip_timer(config_.always_on_top && mpv_.state().has_media && !picture_in_picture_);
     const bool topmost = picture_in_picture_;
     if (!force && topmost == window_topmost_) return;
     window_topmost_ = topmost;
@@ -117,7 +122,7 @@ void MainWindow::apply_window_topmost(bool force) {
 
 bool MainWindow::enter_auto_pip() {
     if (!can_enter_auto_pip()) return false;
-    KillTimer(hwnd_, kTimerAutoPipCheck);
+    set_auto_pip_timer(false);
     const TransitionGuard guard(pip_transition_);
     auto_pip_restore_fullscreen_ = fullscreen_;
     auto_pip_active_ = true;
@@ -158,7 +163,7 @@ void MainWindow::minimize_from_pip() {
 void MainWindow::set_always_on_top(bool enabled, bool show_osd) {
     config_.always_on_top = enabled;
     if (!enabled) {
-        KillTimer(hwnd_, kTimerAutoPipCheck);
+        set_auto_pip_timer(false);
         if (auto_pip_active_) exit_pip(true);
     }
     apply_window_topmost(true);
@@ -189,10 +194,10 @@ void MainWindow::update_auto_pip_on_activate(bool active, HWND other_hwnd) {
         if (window_occluded_fraction(hwnd_, overlay_.hwnd()) >= kAutoPipOcclusionThreshold) {
             enter_auto_pip();
         } else {
-            SetTimer(hwnd_, kTimerAutoPipCheck, kAutoPipCheckMs, nullptr);
+            set_auto_pip_timer(true);
         }
     } else {
-        KillTimer(hwnd_, kTimerAutoPipCheck);
+        set_auto_pip_timer(false);
         if (auto_pip_active_) {
             // Clicking/dragging/resizing the mini-window should not unexpectedly expand it.
             if (in_size_move_ || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0) return;
@@ -269,14 +274,14 @@ void MainWindow::toggle_fullscreen() {
         if (fs_restore_maximized_) {
             fs_restore_maximized_ = false;
             ShowWindow(hwnd_, SW_MAXIMIZE);
-            SetWindowPos(hwnd_, z_order, 0, 0, 0, 0,
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
         } else {
-            const RECT& r = prev_placement_.rcNormalPosition;
-            SetWindowPos(hwnd_, z_order, r.left, r.top,
-                         r.right - r.left, r.bottom - r.top,
-                         SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+            // Placement uses workspace coordinates, so it must be restored with
+            // SetWindowPlacement: SetWindowPos shifts the window when the
+            // taskbar is on the top or left edge.
+            SetWindowPlacement(hwnd_, &prev_placement_);
         }
+        SetWindowPos(hwnd_, z_order, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     }
     set_window_corners(hwnd_, fullscreen_ || IsZoomed(hwnd_) ? 0 : kPlayerCornerRadiusDip);
     sync_overlay_state();

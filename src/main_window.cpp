@@ -116,7 +116,7 @@ void MainWindow::persist_current_media() {
 
 void MainWindow::shutdown() {
     KillTimer(hwnd_, kTimerHideHud);
-    KillTimer(hwnd_, kTimerAutoPipCheck);
+    set_auto_pip_timer(false);
     ensure_cursor_visible();
     if (initialized_) {
         persist_current_media();
@@ -198,8 +198,9 @@ void MainWindow::hide_hud_and_cursor() {
 
 void MainWindow::capture_normal_window_rect() {
     WINDOWPLACEMENT wp{sizeof(wp)};
-    if (picture_in_picture_ || GetWindowPlacement(hwnd_, &wp)) {
+    if (picture_in_picture_ || fullscreen_ || GetWindowPlacement(hwnd_, &wp)) {
         if (picture_in_picture_) wp = pip_restore_;
+        else if (fullscreen_) wp = prev_placement_;  // Not the monitor-sized rect.
         config_.win_x = wp.rcNormalPosition.left;
         config_.win_y = wp.rcNormalPosition.top;
         config_.win_w = wp.rcNormalPosition.right - wp.rcNormalPosition.left;

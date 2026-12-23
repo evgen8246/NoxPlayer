@@ -78,3 +78,8 @@ std::wstring_view media::url_display_title(const HttpMediaUrl& url) {
     if (url.path.empty() || url.path.back() == L'/') return url.authority;
     return url.path.substr(url.path.rfind(L'/') + 1);
 }
+
+bool media::has_http_scheme(std::wstring_view url) {
+    return same_ascii_case(url.substr(0, 7), L"http://") ||
+           same_ascii_case(url.substr(0, 8), L"https://");
+}

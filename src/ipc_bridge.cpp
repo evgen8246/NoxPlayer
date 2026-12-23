@@ -1,4 +1,5 @@
 #include "ipc_bridge.hpp"
+#include "http_media_url.hpp"
 #include "json_text.hpp"
 #include "win_util.hpp"
 
@@ -130,6 +131,8 @@ std::optional<MediaOpenRequest> IpcBridge::parse_request_json(const std::string&
 
     MediaOpenRequest req;
     req.url        = utf8_to_utf16(url);
+    // The pipe must not make the player open local files or other protocols.
+    if (!media::has_http_scheme(req.url)) return std::nullopt;
     req.title      = utf8_to_utf16(json_text::string_field(utf8_json, "title"));
     req.referer    = utf8_to_utf16(json_text::string_field(utf8_json, "referer"));
     req.origin     = utf8_to_utf16(json_text::string_field(utf8_json, "origin"));
