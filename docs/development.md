@@ -1,6 +1,6 @@
 # Разработка NoxPlayer
 
-> Описание архитектуры и история выпусков по `1.5.2` находятся в [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md). Стабильная версия проекта — 1.5.2.
+> Описание архитектуры и история выпусков по `1.6.2` находятся в [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md). Стабильная версия проекта — 1.6.2.
 
 ## Сборка Windows x64
 
@@ -22,10 +22,11 @@ ctest --test-dir build-release -C Release --output-on-failure
 | Участок | Ответственность |
 |---|---|
 | [main.cpp](../src/main.cpp), [main_window.cpp](../src/main_window.cpp) | Запуск приложения, флаги `--native-host` / `--register-browser`, сообщения Win32 и координация модулей |
+| [main_window_layout.cpp](../src/main_window_layout.cpp) | Геометрия окна, fullscreen, расчёт перекрытия Z-order (`DWMWA_EXTENDED_FRAME_BOUNDS` + `CombineRgn`) и мини-окно (PiP) |
 | [main_window_playback.cpp](../src/main_window_playback.cpp) | Загрузка медиа, автопереход, связь с HUD, SMTC и панелью задач |
 | [main_window_commands.cpp](../src/main_window_commands.cpp), [main_window_url.cpp](../src/main_window_url.cpp), [main_window_settings.cpp](../src/main_window_settings.cpp) | Контекстное меню, диалоги файлов, URL и настроек |
 | [ipc_bridge.hpp](../src/ipc_bridge.hpp), [ipc_bridge.cpp](../src/ipc_bridge.cpp) | Native Messaging хост (`--native-host`), регистрация в реестре HKCU для Chrome/Edge и Named Pipe сервер |
-| [browser_extension/](../browser_extension/) | Расширение Manifest V3 для перехвата HLS/DASH-потоков (включая `iframe` Kodik) |
+| [browser_extension/](../browser_extension/) | Расширение Manifest V3 `NoxPlayer Bridge` v1.1.0 (`chrome.storage.session`, фильтр `webRequest`, автоустановщик `install.bat`) |
 | [mpv_engine.cpp](../src/mpv_engine.cpp), [playback_state.hpp](../src/playback_state.hpp) | Сеанс libmpv, открытие медиа и обработка событий |
 | [mpv_commands.cpp](../src/mpv_commands.cpp), [mpv_metadata.cpp](../src/mpv_metadata.cpp), [mpv_log.cpp](../src/mpv_log.cpp) | Управление воспроизведением, чтение свойств и освобождение узлов libmpv, журнал |
 | [playback_events.hpp](../src/playback_events.hpp), [playback_options.hpp](../src/playback_options.hpp), [playback_format.cpp](../src/playback_format.cpp) | Автопереход, буферизация, общие лимиты и форматирование |
@@ -85,7 +86,7 @@ cmake --build build-tests
 ctest --test-dir build-tests --output-on-failure
 ```
 
-[Windows CI](../.github/workflows/windows.yml) собирает Release x64 на Windows Server 2022 и 2025. Тесты охватывают распакованный портативный пакет, установленную копию, двойной клик для входа и выхода из полного экрана, кнопку плейлиста в развёрнутом окне, миниатюры через `libmpv`, перемотку и возобновление просмотра. Диалог URL проверяется на локальном HTTP-видео, HTTP 404 и HTTPS с недоверенным сертификатом. Также проверяются запись и удаление временного кэша, чистая установка, удаление и обновление с 1.1.0 на Server 2022. Скрипт `scripts/test-windows.ps1` запускается через **PowerShell 7 (`pwsh`)**. [Сборки по тегу v1.5.2](https://github.com/evgen8246/NoxPlayer/actions/workflows/windows.yml?query=branch%3Av1.5.2)
+[Windows CI](../.github/workflows/windows.yml) собирает Release x64 на Windows Server 2022 и 2025. Тесты охватывают распакованный портативный пакет, установленную копию, двойной клик для входа и выхода из полного экрана, кнопку плейлиста в развёрнутом окне, миниатюры через `libmpv`, перемотку и возобновление просмотра. Диалог URL проверяется на локальном HTTP-видео, HTTP 404 и HTTPS с недоверенным сертификатом. Также проверяются запись и удаление временного кэша, чистая установка, удаление и обновление с 1.1.0 на Server 2022. Скрипт `scripts/test-windows.ps1` запускается через **PowerShell 7 (`pwsh`)**. [Сборки по тегу v1.6.2](https://github.com/evgen8246/NoxPlayer/actions/workflows/windows.yml?query=branch%3Av1.6.2)
 
 Для ручного QA на физических ПК остаются аппаратные медиакнопки, видеокарты, мониторы с разным DPI, дорожки и внешние субтитры. Сканирование папок отменяется между файловыми операциями. Если сетевой вызов завис в ОС, закрытие может ждать его возврата.
 

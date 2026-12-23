@@ -1,6 +1,6 @@
 # NoxPlayer — описание проекта, история стадий и handoff для разработки
 
-> **Актуальная версия:** `1.5.2` ([релиз v1.5.2](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.5.2))<br>
+> **Актуальная версия:** `1.6.2` ([релиз v1.6.2](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.2))<br>
 > **Репозиторий:** https://github.com/evgen8246/NoxPlayer  
 > **Назначение документа:** полная техническая точка входа для любого разработчика или AI-агента, продолжающего работу над NoxPlayer без контекста прошлых сессий.
 
@@ -34,25 +34,26 @@
 
 ```text
 NoxPlayer/
-├── CMakeLists.txt                # Проект CMake (v1.5.2), переносимые тесты + NoxPlayer WIN32
+├── CMakeLists.txt                # Проект CMake (v1.6.2), переносимые тесты + NoxPlayer WIN32
 ├── build_release.bat             # Сборка Release x64 и упаковка dist/
-├── installer.iss                 # Inno Setup 6 установщик (out_installer/)
+├── installer.iss                 # Inno Setup 6 установщик (out_installer/, включает browser_extension/)
 ├── mpv.conf                      # Базовый конфиг libmpv + HLS/RAM-буфер + reconnect
 ├── README.md                     # Пользовательское руководство
-├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.5.2)
+├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.6.2)
 ├── HANDOFF_FULL.md               # Исторический handoff MiniPlayer v3
 ├── .github/workflows/windows.yml # CI: windows-2022, windows-2025, publish по тегу vX.Y.Z
-├── browser_extension/            # Расширение Chrome/Edge (Manifest V3)
-│   ├── manifest.json             # permissions: webRequest, tabs, scripting, nativeMessaging
-│   ├── background.js             # Перехват .m3u8/.mpd по всем фреймам, автопауза, sendNativeMessage
-│   ├── popup.html / popup.js     # UI списка найденных потоков
+├── browser_extension/            # Расширение Chrome/Edge NoxPlayer Bridge v1.1.0 (MV3)
+│   ├── manifest.json             # permissions: webRequest, tabs, scripting, nativeMessaging, storage
+│   ├── background.js             # Перехват .m3u8/.mpd, chrome.storage.session, фильтр типов webRequest
+│   ├── popup.html / popup.js     # UI списка потоков с логотипом NoxPlayer и защитой от двойного клика
+│   ├── install.bat / install.ps1 # Автоматическая установка и регистрация Native Messaging
 │   └── README.md                 # Установка и регистрация расширения
 ├── docs/
 │   ├── development.md            # Инструкция по сборке, тестам и выпуску
 │   ├── refactoring.md            # Разбор рефакторинга после 1.0.0
 │   └── PROJECT_HANDOFF.md        # Этот документ
 ├── resources/
-│   ├── app.ico, app.manifest     # Иконка (16–256 px), PerMonitorV2, longPathAware, version 1.5.2.0
+│   ├── app.ico, app.manifest     # Иконка (16–256 px), PerMonitorV2, longPathAware, version 1.6.2.0
 │   ├── NoxPlayer.rc, resource.h  # VS_VERSION_INFO, IDD_OPEN_URL, IDD_SETTINGS
 ├── scripts/
 │   ├── setup-libmpv.ps1          # Загрузка проверенных по SHA-256 libmpv + FFmpeg, генерация mpv.lib
@@ -68,7 +69,8 @@ NoxPlayer/
 │   ├── playback_options.hpp      # Лимиты и пресеты буфера, скорости, громкости, масштаба
 │   ├── playback_format.hpp/.cpp  # Форматирование времени, скорости и перемотки
 │   ├── ipc_bridge.hpp/.cpp       # Native Messaging (Win32 ReadFile/WriteFile, UTF-8/Unicode JSON) + Named Pipe
-│   ├── main_window.hpp/.cpp      # Главное окно, цикл сообщений, режим окна и автоскрытие курсора
+│   ├── main_window.hpp/.cpp      # Главное окно, цикл сообщений, автоскрытие курсора
+│   ├── main_window_layout.cpp    # Геометрия окна, fullscreen, расчёт перекрытия Z-order и мини-окно (PiP)
 │   ├── main_window_playback.cpp  # Смена медиа, SMTC, taskbar и автопереход
 │   ├── main_window_commands.cpp  # Контекстное меню ПКМ, диалоги файлов/субтитров, зум, громкость
 │   ├── main_window_url.cpp       # Диалог открытия прямой HTTP/HTTPS-ссылки (IDD_OPEN_URL)
@@ -98,7 +100,7 @@ NoxPlayer/
 │   ├── thumb_decoder.hpp/.cpp    # Ленивый libmpv (MPV_RENDER_API_TYPE_SW) для миниатюр
 │   ├── thumb_generator.hpp/.cpp  # Поток генерации миниатюр с поколениями кэша
 │   ├── thumbnail_request.hpp     # Допустимые пути и интервалы для миниатюр
-│   └── win_util.hpp/.cpp         # UTF-8/UTF-16
+│   └── win_util.hpp/.cpp         # UTF-8/UTF-16 и current_exe_path()
 └── tests/
     ├── playlist.cpp              # Переносимый тест очереди и импорта
     ├── scrub_throttle.cpp        # Переносимый тест троттлинга перемотки
@@ -126,6 +128,14 @@ NoxPlayer/
 | **Компактное окно и ассоциации** | `1.5.0` | «Окно в окне», панель URL возле кнопки, переключатели в диалогах и регистрация видеофайлов в установщике. |
 | **Оформление диалогов** | `1.5.1` | Общий тёмный стиль полей, выпадающих списков и строк переключателей в настройках и панели URL. |
 | **Управление просмотром** | `1.5.2` | Верхняя панель на всю ширину в развёрнутом и полноэкранном режимах, двойной клик по видео, кнопка плейлиста и устранение повторных показов HUD при неподвижном курсоре. |
+| **Конструктор дизайна и аудит** | `1.5.3`–`1.5.5` | Улучшен `design/editor/`, применена тема `noxplayer-theme (7).json` / `(8).json`, убраны рамки строк переключателей, фикс `open_pending_streams()`, `clear_stream_properties()`, выравнены нативные кисти и тёмные выпадающие списки. |
+| **Быстрый старт и меню дорожек** | `1.5.6` | Фоновая подготовка D3D11 и логотипа PNG, отложенный запуск `mpv_.begin_init()` после `kMsgGraphicsReady`, автозагрузка всей папки в плейлист, прокручиваемое меню «Аудио и субтитры» с `PushAxisAlignedClip`. |
+| **Удаление `ffmpeg.exe` (−93 МБ)** | `1.5.7` | Миниатюры локальных видео переведены на ленивый `libmpv` (`vo=libmpv`, `MPV_RENDER_API_TYPE_SW`); `ffmpeg.exe` убран из `dist/`, портативного ZIP и установщика. |
+| **Рефакторинг импорта и IPC** | `1.5.8` | Фоновый обход папки перенесён в `ImportWorker`, объединение очереди потоков IPC, переиспользование `read_exact()`/`write_exact()` и `win_util.hpp`, `persist_current_media()`, `to_dip()`. |
+| **Оптимизация рендера HUD** | `1.5.9` | Пропуск лишних `render()` на `WM_MOUSEMOVE` / `WM_MOUSELEAVE` (`hover_target_id()`), кэширование `IDWriteTextLayout` для времени, подписи превью и тултипов. |
+| **Расширение в установщике** | `1.6.0` | `NoxPlayer Bridge` v1.1.0 (`chrome.storage.session`, фильтр `webRequest`, логотип приложения) и автоматический установщик `browser_extension/install.bat` встроены в `installer.iss`. |
+| **Авто-мини-окно и громкость** | `1.6.1` | Мини-окно при перекрытии ≥ 70% (`DWMWA_EXTENDED_FRAME_BOUNDS` + `CombineRgn`) или сворачивании во время воспроизведения; компактная мини-панель (`×`, скорость, громкость, `⤢`), ползунок громкости при наведении, выравнивание попапов над кнопками и строгая прозрачность диалогов (`54%` / `22%`). |
+| **Архитектурный рефакторинг** | **`1.6.2`** | Вынесен `src/main_window_layout.cpp` (−274 строки в `main_window.cpp`), унифицированы `enter_auto_pip()` / `exit_pip()`, добавлены `current_exe_path()` и `OverlayWindow::hud_glass()`, удалены мёртвые константы `kMenuBottomOffset` и `kAvMenuHeight`. |
 
 ---
 
