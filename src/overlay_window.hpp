@@ -52,6 +52,7 @@ public:
     bool create(HINSTANCE hInstance, HWND owner_hwnd);
     void begin_graphics(UINT ready_message, const FirstPaint& paint);
     void finish_graphics();
+    void ensure_factories();
     void destroy();
     void sync_bounds_to_owner();
     void set_dpi(float dpi);
@@ -170,8 +171,21 @@ private:
     float dpi_ = 96.0f;
     UINT pixel_w_ = 1;
     UINT pixel_h_ = 1;
+    struct DecodedLogo {
+        UINT width = 0;
+        UINT height = 0;
+        std::vector<BYTE> bgra;
+    };
+    struct HomeFontEntry {
+        float size = 0.0f;
+        bool center = false;
+        Microsoft::WRL::ComPtr<IDWriteTextFormat> format;
+    };
     std::thread device_worker_;
     Microsoft::WRL::ComPtr<ID3D11Device> prepared_device_;
+    DecodedLogo prepared_logo_;
+    std::vector<HomeFontEntry> home_fonts_;
+    float home_font_scale_ = -1.0f;
     bool window_shown_ = false;
     bool hud_visible_ = true;
     float hud_alpha_ = 1.0f;
@@ -192,6 +206,7 @@ private:
     ActivePopupMenu active_popup_       = ActivePopupMenu::None;
     ActivePopupMenu target_popup_       = ActivePopupMenu::None;
     float           popup_anim_progress_= 0.0f;
+    float           popup_scroll_y_     = 0.0f;
     int             hovered_popup_row_  = -1;
     bool            popup_timer_active_ = false;
     float           speed_chip_width_   = 70.0f;

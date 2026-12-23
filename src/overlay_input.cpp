@@ -363,6 +363,12 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_MOUSEWHEEL: {
+            if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, cursor_dip_.x, cursor_dip_.y)) {
+                const int delta = GET_WHEEL_DELTA_WPARAM(wp);
+                popup_scroll_y_ = std::max(0.0f, popup_scroll_y_ - (delta > 0 ? 48.0f : -48.0f));
+                if (window_shown_) render();
+                return 0;
+            }
             if (playlist_open_ && pt_in_rect(playlist_panel_rect_, cursor_dip_.x, cursor_dip_.y)) {
                 const int delta = GET_WHEEL_DELTA_WPARAM(wp);
                 playlist_scroll_y_ = std::max(0.0f, playlist_scroll_y_ - (delta > 0 ? 48.0f : -48.0f));

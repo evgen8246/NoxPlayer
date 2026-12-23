@@ -42,18 +42,34 @@ void OverlayWindow::draw_home(float w, float h) {
         ink->SetColor(ColorF(ColorF::White, alpha));
         return ink.Get();
     };
-    auto label = [&](std::wstring_view value, D2D1_RECT_F rect, float size,
-                     bool center = false, bool dark = false) {
+    if (std::abs(home_font_scale_ - scale) > 0.005f) {
+        home_fonts_.clear();
+        home_font_scale_ = scale;
+    }
+    auto get_font = [&](float size, bool center) -> IDWriteTextFormat* {
+        for (const auto& entry : home_fonts_) {
+            if (std::abs(entry.size - size) < 0.01f && entry.center == center) {
+                return entry.format.Get();
+            }
+        }
         ComPtr<IDWriteTextFormat> font;
         if (FAILED(dwrite_factory_->CreateTextFormat(L"Segoe UI", nullptr,
                 size >= 18 || center ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_MEDIUM,
-                DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size*scale,
-                L"ru-RU", font.GetAddressOf()))) return;
+                DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size * scale,
+                L"ru-RU", font.GetAddressOf()))) return nullptr;
         font->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         font->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         if (center) font->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        auto* raw = font.Get();
+        home_fonts_.push_back({size, center, std::move(font)});
+        return raw;
+    };
+    auto label = [&](std::wstring_view value, D2D1_RECT_F rect, float size,
+                     bool center = false, bool dark = false) {
+        auto* font = get_font(size, center);
+        if (!font) return;
         ink->SetColor(dark ? ColorF(0x111111) : ColorF(ColorF::White, size <= 13 ? .72f : 1.f));
-        dc->DrawTextW(value.data(), static_cast<UINT32>(value.size()), font.Get(), rect,
+        dc->DrawTextW(value.data(), static_cast<UINT32>(value.size()), font, rect,
                       ink.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
     };
     label(L"Продолжить просмотр", box(64,88,720,44), 32);

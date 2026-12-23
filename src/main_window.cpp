@@ -68,7 +68,6 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     std::promise<void> shown;
     const FirstPaint paint{shown.get_future().share()};
     overlay_.begin_graphics(kMsgGraphicsReady, paint);
-    mpv_.begin_init(hwnd_, kMsgEngineReady, paint);
     startup_.workers = startup_ms();
     ShowWindow(hwnd_, config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
     set_window_corners(hwnd_, IsZoomed(hwnd_) ? 0 : kPlayerCornerRadiusDip);
@@ -339,8 +338,14 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
         case kMsgGraphicsReady:
             overlay_.finish_graphics();
             startup_.hud = startup_ms();
-            if (initialized_) mpv_.log_startup(startup_);
             show_hud_temporarily();
+            if (!engine_started_) {
+                engine_started_ = true;
+                std::promise<void> ready;
+                ready.set_value();
+                mpv_.begin_init(hwnd_, kMsgEngineReady, {ready.get_future().share()});
+            }
+            if (initialized_) mpv_.log_startup(startup_);
             return 0;
 
         case kMsgSystemMedia:

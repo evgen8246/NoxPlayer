@@ -23,16 +23,63 @@ ComPtr<ID3D11Device> create_overlay_device() {
     }
     return device;
 }
+
+bool decode_home_logo(UINT& out_w, UINT& out_h, std::vector<BYTE>& out_bgra) {
+    out_w = 0;
+    out_h = 0;
+    out_bgra.clear();
+    const auto module = GetModuleHandleW(nullptr);
+    const auto resource = FindResourceW(module, MAKEINTRESOURCEW(IDR_APP_LOGO), RT_RCDATA);
+    if (!resource) return false;
+    const auto loaded = LoadResource(module, resource);
+    if (!loaded) return false;
+    auto* bytes = static_cast<BYTE*>(LockResource(loaded));
+    const DWORD size = SizeofResource(module, resource);
+    if (!bytes || !size) return false;
+
+    const HRESULT com_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    ComPtr<IWICImagingFactory> factory;
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICFormatConverter> converter;
+    bool ok = false;
+    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+            IID_PPV_ARGS(&factory))) &&
+        SUCCEEDED(factory->CreateStream(&stream)) &&
+        SUCCEEDED(stream->InitializeFromMemory(bytes, size)) &&
+        SUCCEEDED(factory->CreateDecoderFromStream(stream.Get(), nullptr,
+            WICDecodeMetadataCacheOnLoad, &decoder)) &&
+        SUCCEEDED(decoder->GetFrame(0, &frame)) &&
+        SUCCEEDED(factory->CreateFormatConverter(&converter)) &&
+        SUCCEEDED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA,
+            WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) {
+        UINT w = 0, h = 0;
+        if (SUCCEEDED(converter->GetSize(&w, &h)) && w > 0 && h > 0 && w <= 2048 && h <= 2048) {
+            const UINT stride = w * 4;
+            std::vector<BYTE> pixels(static_cast<size_t>(stride) * h);
+            if (SUCCEEDED(converter->CopyPixels(nullptr, stride, static_cast<UINT>(pixels.size()), pixels.data()))) {
+                out_w = w;
+                out_h = h;
+                out_bgra = std::move(pixels);
+                ok = true;
+            }
+        }
+    }
+    if (SUCCEEDED(com_hr)) CoUninitialize();
+    return ok;
+}
 }
 
-void OverlayWindow::begin_graphics(UINT ready_message, const FirstPaint& paint) {
-    // ID3D11Device is free-threaded. Direct2D, composition and presentation
-    // stay on the owner thread, including all recovery after device loss.
-    device_worker_ = std::thread([this, owner = owner_hwnd_, ready_message, paint] {
-        paint.wait();
+void OverlayWindow::begin_graphics(UINT ready_message, const FirstPaint&) {
+    // Start D3D11 device creation and PNG logo decode immediately so they
+    // overlap with ShowWindow, UpdateWindow, D2D1CreateFactory and DWrite init.
+    device_worker_ = std::thread([this, owner = owner_hwnd_, ready_message] {
         prepared_device_ = create_overlay_device();
+        decode_home_logo(prepared_logo_.width, prepared_logo_.height, prepared_logo_.bgra);
         PostMessageW(owner, ready_message, 0, 0);
     });
+    ensure_factories();
 }
 
 void OverlayWindow::release_glass_brushes() {
@@ -68,32 +115,28 @@ void OverlayWindow::release_device_resources() {
 }
 
 void OverlayWindow::load_home_logo() {
-    const auto module = GetModuleHandleW(nullptr);
-    const auto resource = FindResourceW(module, MAKEINTRESOURCEW(IDR_APP_LOGO), RT_RCDATA);
-    if (!resource) return;
-    const auto loaded = LoadResource(module, resource);
-    if (!loaded) return;
-    auto* bytes = static_cast<BYTE*>(LockResource(loaded));
-    const DWORD size = SizeofResource(module, resource);
-    if (!bytes || !size) return;
-
-    ComPtr<IWICImagingFactory> factory;
-    ComPtr<IWICStream> stream;
-    ComPtr<IWICBitmapDecoder> decoder;
-    ComPtr<IWICBitmapFrameDecode> frame;
-    ComPtr<IWICFormatConverter> converter;
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-            IID_PPV_ARGS(&factory))) ||
-        FAILED(factory->CreateStream(&stream)) ||
-        FAILED(stream->InitializeFromMemory(bytes, size)) ||
-        FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr,
-            WICDecodeMetadataCacheOnLoad, &decoder)) ||
-        FAILED(decoder->GetFrame(0, &frame)) ||
-        FAILED(factory->CreateFormatConverter(&converter)) ||
-        FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA,
-            WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) return;
-
-    d2d_context_->CreateBitmapFromWicBitmap(converter.Get(), nullptr, home_logo_.GetAddressOf());
+    if (!d2d_context_) return;
+    if (!prepared_logo_.bgra.empty() && prepared_logo_.width > 0 && prepared_logo_.height > 0) {
+        const auto props = D2D1::BitmapProperties1(
+            D2D1_BITMAP_OPTIONS_NONE,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+            dpi_, dpi_
+        );
+        d2d_context_->CreateBitmap(
+            D2D1::SizeU(prepared_logo_.width, prepared_logo_.height),
+            prepared_logo_.bgra.data(), prepared_logo_.width * 4, &props, home_logo_.GetAddressOf());
+        return;
+    }
+    UINT w = 0, h = 0;
+    std::vector<BYTE> pixels;
+    if (!decode_home_logo(w, h, pixels)) return;
+    const auto props = D2D1::BitmapProperties1(
+        D2D1_BITMAP_OPTIONS_NONE,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+        dpi_, dpi_
+    );
+    d2d_context_->CreateBitmap(
+        D2D1::SizeU(w, h), pixels.data(), w * 4, &props, home_logo_.GetAddressOf());
 }
 
 bool OverlayWindow::ensure_device_resources() {

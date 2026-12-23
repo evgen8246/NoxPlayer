@@ -17,9 +17,10 @@ void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
                         static_cast<int>(state_.sub_tracks.size()) + 2;
     const float available_height = dip_h - kMenuBottomOffset - 32.0f;
     if (available_height <= 0.0f) return;
+    const float av_content_height = 12.0f + 28.0f * 2.0f + 13.0f + av_rows * 34.0f;
     const float desired_height = is_speed
         ? kSpeedMenuHeight
-        : std::clamp(76.0f + av_rows * 34.0f, 180.0f, kAvMenuHeight);
+        : std::clamp(av_content_height, 180.0f, 560.0f);
     const float mh = std::min(desired_height, available_height);
 
     const float anchor_right = is_speed ? (speed_chip_rect_.right + 8.0f) : (av_btn_rect_.right + 8.0f);
@@ -43,9 +44,18 @@ void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
     popup_rect_ = D2D1::RectF(left, top, left + mw, bottom);
     draw_glass_surface(popup_rect_, kMenuRadius, true, t);
 
-    float y = top + 6.0f;
+    const float clip_top = top + 6.0f;
+    const float clip_bottom = bottom - 6.0f;
+    const float content_h = is_speed ? (28.0f + kSpeedPresets.size() * 34.0f) : (av_content_height - 12.0f);
+    const float max_scroll = std::max(0.0f, content_h - (clip_bottom - clip_top));
+    popup_scroll_y_ = std::clamp(popup_scroll_y_, 0.0f, max_scroll);
+
+    const D2D1_RECT_F clip_rc{left + 4.0f, clip_top, left + mw - 4.0f, clip_bottom};
+    d2d_context_->PushAxisAlignedClip(clip_rc, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
+    float y = clip_top - popup_scroll_y_;
     auto draw_header = [&](const wchar_t* title) {
-        if (title_format_ && text_muted_brush_) {
+        if (y + 28.0f >= clip_top && y <= clip_bottom && title_format_ && text_muted_brush_) {
             d2d_context_->DrawTextW(title, static_cast<UINT32>(wcslen(title)),
                                     title_format_.Get(),
                                     {left + 16.0f, y + 6.0f, left + mw - 12.0f, y + 24.0f},
@@ -57,8 +67,13 @@ void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
     auto draw_row = [&](PopupAction action, double speed, int64_t track_id,
                         const std::wstring& label, const std::wstring& right_hint, bool checked) {
         const D2D1_RECT_F row_rc{left + 6.0f, y, left + mw - 6.0f, y + 34.0f};
+        y += 34.0f;
+        if (row_rc.bottom < clip_top || row_rc.top > clip_bottom) return;
+
+        const D2D1_RECT_F hit_rc{row_rc.left, std::max(row_rc.top, clip_top),
+                                 row_rc.right, std::min(row_rc.bottom, clip_bottom)};
         const int hit_idx = static_cast<int>(popup_rows_.size());
-        popup_rows_.push_back({action, speed, track_id, row_rc});
+        popup_rows_.push_back({action, speed, track_id, hit_rc});
 
         if (checked && glass_chip_active_) {
             d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(row_rc, 12.0f, 12.0f), glass_chip_active_.Get());
@@ -86,7 +101,6 @@ void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
                                     {row_rc.right - 54.0f, row_rc.top + 9.0f, row_rc.right - 10.0f, row_rc.bottom - 5.0f},
                                     text_muted_brush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
         }
-        y += 34.0f;
     };
 
     if (is_speed) {
@@ -119,6 +133,7 @@ void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
         draw_row(PopupAction::AddSubtitle, 0, 0, L"Добавить файл…", L"", false);
     }
 
+    d2d_context_->PopAxisAlignedClip();
     d2d_context_->SetTransform(old_transform);
 }
 

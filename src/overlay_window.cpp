@@ -48,15 +48,14 @@ bool OverlayWindow::create(HINSTANCE hInstance, HWND owner_hwnd) {
     return true;
 }
 
-void OverlayWindow::finish_graphics() {
-    if (!device_worker_.joinable()) return;
-    device_worker_.join();
-    d3d_device_ = std::move(prepared_device_);
-
-    D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), &d2d_factory_);
-    DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), &dwrite_factory_);
-
-    if (dwrite_factory_) {
+void OverlayWindow::ensure_factories() {
+    if (!d2d_factory_) {
+        D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), &d2d_factory_);
+    }
+    if (!dwrite_factory_) {
+        DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), &dwrite_factory_);
+    }
+    if (dwrite_factory_ && !text_format_) {
         dwrite_factory_->CreateTextFormat(L"Segoe UI Variable", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
             DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 14.0f, L"ru-RU", &text_format_);
         dwrite_factory_->CreateTextFormat(L"Segoe UI Variable", nullptr, DWRITE_FONT_WEIGHT_MEDIUM,
@@ -80,6 +79,13 @@ void OverlayWindow::finish_graphics() {
             osd_format_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         }
     }
+}
+
+void OverlayWindow::finish_graphics() {
+    if (!device_worker_.joinable()) return;
+    device_worker_.join();
+    d3d_device_ = std::move(prepared_device_);
+    ensure_factories();
 
     sync_bounds_to_owner();
     ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
@@ -159,6 +165,7 @@ void OverlayWindow::set_home(bool visible) {
     active_popup_ = ActivePopupMenu::None;
     target_popup_ = ActivePopupMenu::None;
     popup_anim_progress_ = 0.0f;
+    popup_scroll_y_ = 0.0f;
     popup_rows_.clear();
     hovered_popup_row_ = -1;
 }

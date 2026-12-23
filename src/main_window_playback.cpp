@@ -127,7 +127,30 @@ void MainWindow::apply_import(const media::ImportResult& result) {
         overlay_.show_osd(std::format(L"Добавлено файлов: {}", result.files.size()));
         return;
     }
+
+    size_t selected_index = 0;
+    if (files.size() == 1 && !media::parse_http_media_url(files.front())) {
+        const std::filesystem::path target(files.front());
+        const auto parent = target.parent_path();
+        if (!parent.empty()) {
+            const auto siblings = media::expand({parent}, {});
+            if (siblings.size() > 1) {
+                std::vector<std::wstring> folder_files;
+                folder_files.reserve(siblings.size());
+                for (size_t i = 0; i < siblings.size(); ++i) {
+                    const auto w = siblings[i].wstring();
+                    if (lstrcmpiW(w.c_str(), files.front().c_str()) == 0) {
+                        selected_index = i;
+                    }
+                    folder_files.push_back(w);
+                }
+                files = std::move(folder_files);
+            }
+        }
+    }
+
     playlist_.set_files(std::move(files));
+    if (selected_index > 0) playlist_.select(selected_index);
     load_current_playlist_item();
 }
 
