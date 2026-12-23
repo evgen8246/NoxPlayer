@@ -98,7 +98,7 @@ New-Item -ItemType Directory -Path $work | Out-Null
 try {
     if ($CompareRelease) {
         $archive = Join-Path $work 'release.zip'
-        Invoke-WebRequest 'https://github.com/evgen8246/NoxPlayer/releases/download/v1.3.0/NoxPlayer-portable-win-x64.zip' -OutFile $archive
+        Invoke-WebRequest 'https://github.com/evgen8246/NoxPlayer/releases/download/v1.6.3/NoxPlayer-test-baseline-1.3.0-win-x64.zip' -OutFile $archive
         if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne
             '24744c9bcccb0f6d7b95e45eaf48acab3a3787343a206aa32a5c89defe164e63') {
             throw 'Unexpected checksum for the NoxPlayer 1.3.0 portable package.'

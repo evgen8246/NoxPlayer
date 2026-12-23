@@ -21,7 +21,7 @@ function Install-Package([string]$package) {
 try {
     if ($Upgrade) {
         $baseline = Join-Path $work 'NoxPlayer_Setup_1.1.0.exe'
-        Invoke-WebRequest -Uri 'https://github.com/evgen8246/NoxPlayer/releases/download/v1.1.0/NoxPlayer_Setup_1.1.0.exe' -OutFile $baseline
+        Invoke-WebRequest -Uri 'https://github.com/evgen8246/NoxPlayer/releases/download/v1.6.3/NoxPlayer-test-baseline-setup-1.1.0.exe' -OutFile $baseline
         if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ne
             '6e3acd18772b5ed12f4b171b314f2c74117c75dd2238bb64af78ad15549521bd') {
             throw 'Unexpected checksum for the NoxPlayer 1.1.0 installer.'
