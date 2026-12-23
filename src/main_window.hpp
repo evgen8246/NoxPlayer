@@ -41,8 +41,10 @@ private:
     static constexpr UINT kMsgGraphicsReady = WM_APP + 8;
     static constexpr UINT kMsgSystemMedia   = WM_APP + 9;
 
-    static constexpr UINT_PTR kTimerHideHud = 10;
-    static constexpr UINT     kHudHideMs    = 2000;
+    static constexpr UINT_PTR kTimerHideHud      = 10;
+    static constexpr UINT     kHudHideMs         = 2000;
+    static constexpr UINT_PTR kTimerAutoPipCheck = 11;
+    static constexpr UINT     kAutoPipCheckMs    = 400;
 
     enum MenuCmd : UINT {
         kCmdOpenFile      = 1001,
@@ -114,6 +116,8 @@ private:
     void set_picture_in_picture(bool enabled, bool show_osd = true);
     void set_always_on_top(bool enabled, bool show_osd = true);
     void toggle_always_on_top();
+    void update_auto_pip_on_activate(bool active, HWND other_hwnd);
+    void try_enter_auto_pip();
     bool should_be_topmost() const;
     void apply_window_topmost(bool force = false);
     void handle_mouse_wheel(WPARAM wp);
@@ -147,6 +151,10 @@ private:
 
     bool fullscreen_ = false;
     bool picture_in_picture_ = false;
+    bool auto_pip_active_ = false;
+    bool auto_pip_restore_fullscreen_ = false;
+    bool pip_transition_ = false;
+    bool in_size_move_ = false;
     bool window_topmost_ = false;
     WINDOWPLACEMENT pip_restore_{sizeof(WINDOWPLACEMENT)};
     bool fs_restore_maximized_ = false;

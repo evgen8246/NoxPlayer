@@ -110,7 +110,7 @@ void MainWindow::show_context_menu(POINT screen_pt) {
     AppendMenuW(menu, MF_STRING | (overlay_.is_playlist_open() ? MF_CHECKED : 0),
                 kCmdTogglePlaylist, L"Боковая панель плейлиста (P)");
     AppendMenuW(menu, MF_STRING | (config_.always_on_top ? MF_CHECKED : 0),
-                kCmdAlwaysOnTop, L"Поверх всех окон\tT");
+                kCmdAlwaysOnTop, L"Мини-окно при переключении\tT");
     AppendMenuW(menu, MF_STRING | (picture_in_picture_ ? MF_CHECKED : 0),
                 kCmdPictureInPicture, L"Окно в окне\tI");
 

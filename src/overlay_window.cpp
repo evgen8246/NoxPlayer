@@ -138,9 +138,13 @@ void OverlayWindow::set_dpi(float dpi) {
     if (window_shown_) render();
 }
 
-void OverlayWindow::update_state(bool fullscreen, bool maximized) {
+void OverlayWindow::update_state(bool fullscreen, bool maximized, bool pip) {
     fullscreen_ = fullscreen;
     maximized_ = maximized;
+    pip_ = pip;
+    if (pip_) {
+        set_popup_menu(ActivePopupMenu::None);
+    }
     if (window_shown_ && (hud_visible_ || osd_visible_ || playlist_open_)) {
         // Several mpv updates can arrive together on open. Let Windows merge
         // them into one paint instead of waiting for Present on every update.
@@ -152,6 +156,8 @@ void OverlayWindow::set_hud_visible(bool visible) {
     hud_visible_ = visible;
     hud_alpha_ = visible ? 1.0f : 0.0f;
     if (!visible) {
+        vol_hovered_ = false;
+        vol_dragging_ = false;
         set_popup_menu(ActivePopupMenu::None);
         clear_preview_thumbnail();
     }
@@ -195,6 +201,8 @@ bool OverlayWindow::is_cursor_over_controls() const {
     if (pt_in_rect(play_capsule_rect_, x, y) ||
         pt_in_rect(scrub_capsule_rect_, x, y) ||
         pt_in_rect(ctl_capsule_rect_, x, y) ||
+        pt_in_rect(pip_close_btn_rect_, x, y) ||
+        ((vol_hovered_ || vol_dragging_) && pt_in_rect(vol_popover_rect_, x, y)) ||
         pt_in_rect(top_bar_rect_, x, y)) {
         return true;
     }

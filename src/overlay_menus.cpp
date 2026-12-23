@@ -6,26 +6,31 @@
 
 #include "playback_format.hpp"
 
-void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
+void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
     popup_rows_.clear();
     if (active_popup_ == ActivePopupMenu::None || popup_anim_progress_ <= 0.01f) return;
 
     const bool is_speed = (active_popup_ == ActivePopupMenu::Speed);
-    const float mw = is_speed ? kSpeedMenuWidth : kAvMenuWidth;
+    const bool compact = is_speed && pip_;
+    const float row_h = compact ? 26.0f : 34.0f;
+    const float hdr_h = compact ? 22.0f : 28.0f;
+    const float mw = compact ? 128.0f : (is_speed ? kSpeedMenuWidth : kAvMenuWidth);
 
+    const float bottom = ctl_capsule_rect_.top - 8.0f;
     const int av_rows = static_cast<int>(state_.audio_tracks.size()) +
                         static_cast<int>(state_.sub_tracks.size()) + 2;
-    const float available_height = dip_h - kMenuBottomOffset - 32.0f;
+    const float available_height = bottom - (pip_ ? 10.0f : 32.0f);
     if (available_height <= 0.0f) return;
+    const float speed_content_h = 12.0f + hdr_h + kSpeedPresets.size() * row_h;
     const float av_content_height = 12.0f + 28.0f * 2.0f + 13.0f + av_rows * 34.0f;
     const float desired_height = is_speed
-        ? kSpeedMenuHeight
+        ? (compact ? speed_content_h : kSpeedMenuHeight)
         : std::clamp(av_content_height, 180.0f, 560.0f);
     const float mh = std::min(desired_height, available_height);
 
-    const float anchor_right = is_speed ? (speed_chip_rect_.right + 8.0f) : (av_btn_rect_.right + 8.0f);
-    const float left = std::clamp(anchor_right - mw, 12.0f, std::max(12.0f, dip_w - mw - 12.0f));
-    const float bottom = dip_h - kMenuBottomOffset;
+    const D2D1_RECT_F& btn_rect = is_speed ? speed_chip_rect_ : av_btn_rect_;
+    const float anchor_cx = (btn_rect.left + btn_rect.right) * 0.5f;
+    const float left = std::clamp(anchor_cx - mw * 0.5f, 12.0f, std::max(12.0f, dip_w - mw - 12.0f));
     const float top = bottom - mh;
 
     const float t = std::clamp(popup_anim_progress_, 0.0f, 1.0f);
@@ -42,11 +47,17 @@ void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
     d2d_context_->SetTransform(m * old_transform);
 
     popup_rect_ = D2D1::RectF(left, top, left + mw, bottom);
-    draw_glass_surface(popup_rect_, kMenuRadius, true, t);
+    if (pip_) {
+        auto g = design_theme::hud;
+        g.opacity = 1.0f - (1.0f - g.opacity) * 0.5f;
+        draw_themed_glass(popup_rect_, kMenuRadius, g, t);
+    } else {
+        draw_glass_surface(popup_rect_, kMenuRadius, true, t);
+    }
 
     const float clip_top = top + 6.0f;
     const float clip_bottom = bottom - 6.0f;
-    const float content_h = is_speed ? (28.0f + kSpeedPresets.size() * 34.0f) : (av_content_height - 12.0f);
+    const float content_h = is_speed ? (hdr_h + kSpeedPresets.size() * row_h) : (av_content_height - 12.0f);
     const float max_scroll = std::max(0.0f, content_h - (clip_bottom - clip_top));
     popup_scroll_y_ = std::clamp(popup_scroll_y_, 0.0f, max_scroll);
 
@@ -55,19 +66,20 @@ void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
 
     float y = clip_top - popup_scroll_y_;
     auto draw_header = [&](const wchar_t* title) {
-        if (y + 28.0f >= clip_top && y <= clip_bottom && title_format_ && text_muted_brush_) {
+        if (y + hdr_h >= clip_top && y <= clip_bottom && title_format_ && text_muted_brush_) {
+            const float pad_t = compact ? 3.0f : 6.0f;
             d2d_context_->DrawTextW(title, static_cast<UINT32>(wcslen(title)),
                                     title_format_.Get(),
-                                    {left + 16.0f, y + 6.0f, left + mw - 12.0f, y + 24.0f},
+                                    {left + 14.0f, y + pad_t, left + mw - 10.0f, y + hdr_h - 2.0f},
                                     text_muted_brush_.Get());
         }
-        y += 28.0f;
+        y += hdr_h;
     };
 
     auto draw_row = [&](PopupAction action, double speed, int64_t track_id,
                         const std::wstring& label, const std::wstring& right_hint, bool checked) {
-        const D2D1_RECT_F row_rc{left + 6.0f, y, left + mw - 6.0f, y + 34.0f};
-        y += 34.0f;
+        const D2D1_RECT_F row_rc{left + 6.0f, y, left + mw - 6.0f, y + row_h};
+        y += row_h;
         if (row_rc.bottom < clip_top || row_rc.top > clip_bottom) return;
 
         const D2D1_RECT_F hit_rc{row_rc.left, std::max(row_rc.top, clip_top),
@@ -75,24 +87,26 @@ void OverlayWindow::draw_popup_menus(float dip_w, float dip_h) {
         const int hit_idx = static_cast<int>(popup_rows_.size());
         popup_rows_.push_back({action, speed, track_id, hit_rc});
 
+        const float row_r = compact ? 9.0f : 12.0f;
         if (checked && glass_chip_active_) {
-            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(row_rc, 12.0f, 12.0f), glass_chip_active_.Get());
+            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(row_rc, row_r, row_r), glass_chip_active_.Get());
         } else if (hit_idx == hovered_popup_row_ && glass_hover_) {
-            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(row_rc, 12.0f, 12.0f), glass_hover_.Get());
+            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(row_rc, row_r, row_r), glass_hover_.Get());
         }
 
         if (checked && text_white_brush_) {
-            const float cx = row_rc.left + 14.0f;
+            const float cx = row_rc.left + 13.0f;
             const float cy = (row_rc.top + row_rc.bottom) * 0.5f;
             d2d_context_->DrawLine({cx - 4.0f, cy}, {cx - 1.0f, cy + 3.5f}, text_white_brush_.Get(), 2.0f);
             d2d_context_->DrawLine({cx - 1.0f, cy + 3.5f}, {cx + 5.0f, cy - 3.5f}, text_white_brush_.Get(), 2.0f);
         }
 
         if (text_format_ && text_white_brush_) {
-            const float text_r = right_hint.empty() ? (row_rc.right - 10.0f) : (row_rc.right - 56.0f);
+            const float text_r = right_hint.empty() ? (row_rc.right - 8.0f) : (row_rc.right - 56.0f);
+            const float pad_t = compact ? 3.0f : 7.0f;
             d2d_context_->DrawTextW(label.c_str(), static_cast<UINT32>(label.size()),
                                     text_format_.Get(),
-                                    {row_rc.left + 28.0f, row_rc.top + 7.0f, text_r, row_rc.bottom - 5.0f},
+                                    {row_rc.left + 26.0f, row_rc.top + pad_t, text_r, row_rc.bottom - 3.0f},
                                     text_white_brush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
         }
         if (!right_hint.empty() && title_format_ && text_muted_brush_) {

@@ -57,7 +57,7 @@ public:
     void sync_bounds_to_owner();
     void set_dpi(float dpi);
 
-    void update_state(bool fullscreen, bool maximized);
+    void update_state(bool fullscreen, bool maximized, bool pip = false);
     void set_hud_visible(bool visible);
     void set_home(bool visible);
     bool is_home() const { return home; }
@@ -94,7 +94,10 @@ public:
     RECT url_anchor(bool home_button) const;
     std::function<void()> on_open_settings;
     std::function<void()> on_toggle_mute;
+    std::function<void(double volume)> on_set_volume;
     std::function<void()> on_toggle_fullscreen;
+    std::function<void()> on_exit_pip;
+    std::function<void()> on_close_pip;
     std::function<void()> on_minimize;
     std::function<void()> on_maximize_restore;
     std::function<void()> on_close;
@@ -139,6 +142,9 @@ private:
     void draw_play_capsule();
     void draw_scrubber_capsule();
     void draw_controls_capsule();
+    void draw_volume_popover();
+    double volume_from_y(float dip_y) const;
+    bool over_volume_area(float dip_x, float dip_y) const;
     void draw_timeline_tooltip(float dip_w);
     void draw_popup_menus(float dip_w, float dip_h);
     void draw_playlist_drawer(float dip_w, float dip_h);
@@ -195,9 +201,12 @@ private:
     const PlaylistModel& playlist_;
     bool fullscreen_ = false;
     bool maximized_ = false;
+    bool pip_ = false;
 
     bool scrubbing_ = false;
     bool progress_hovered_ = false;
+    bool vol_hovered_ = false;
+    bool vol_dragging_ = false;
     double scrub_fraction_ = 0.0;
     double hover_fraction_ = 0.0;
     float hover_x_dip_ = 0.0f;
@@ -235,7 +244,10 @@ private:
     D2D1_RECT_F speed_chip_rect_{};
     D2D1_RECT_F av_btn_rect_{};
     D2D1_RECT_F vol_btn_rect_{};
+    D2D1_RECT_F vol_popover_rect_{};
+    D2D1_RECT_F vol_track_rect_{};
     D2D1_RECT_F fs_btn_rect_{};
+    D2D1_RECT_F pip_close_btn_rect_{};
     D2D1_RECT_F popup_rect_{};
     D2D1_RECT_F playlist_panel_rect_{};
     D2D1_RECT_F playlist_add_btn_rect_{};

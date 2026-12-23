@@ -56,6 +56,44 @@ void OverlayWindow::draw_themed_glass(const D2D1_RECT_F& rect, float radius,
 
 void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
     using namespace design_theme;
+    if (pip_) {
+        top_bar_rect_ = {};
+        playlist_btn_rect_ = {};
+        url_btn_rect_ = {};
+        settings_btn_rect_ = {};
+        for (auto& r : win_btn_rects_) r = {};
+        speed_chip_rect_ = {};
+        av_btn_rect_ = {};
+
+        constexpr float cap_h = 38.0f;
+        constexpr float side_pad = 12.0f;
+        constexpr float gap = 6.0f;
+        constexpr float ctl_w = 132.0f;
+        const float bottom = dip_h - 12.0f;
+        const float top = bottom - cap_h;
+        play_capsule_rect_ = D2D1::RectF(side_pad, top, side_pad + cap_h, bottom);
+        ctl_capsule_rect_ = D2D1::RectF(dip_w - side_pad - ctl_w, top, dip_w - side_pad, bottom);
+        scrub_capsule_rect_ = D2D1::RectF(
+            play_capsule_rect_.right + gap,
+            top,
+            std::max(play_capsule_rect_.right + gap + 1.0f, ctl_capsule_rect_.left - gap),
+            bottom
+        );
+        const float cy = (top + bottom) * 0.5f;
+        speed_chip_rect_ = D2D1::RectF(ctl_capsule_rect_.left + 5.0f, cy - 14.0f, ctl_capsule_rect_.left + 57.0f, cy + 14.0f);
+        vol_btn_rect_    = D2D1::RectF(ctl_capsule_rect_.left + 61.0f, cy - 16.0f, ctl_capsule_rect_.left + 93.0f, cy + 16.0f);
+        fs_btn_rect_     = D2D1::RectF(ctl_capsule_rect_.left + 96.0f, cy - 16.0f, ctl_capsule_rect_.left + 128.0f, cy + 16.0f);
+        pip_close_btn_rect_ = D2D1::RectF(dip_w - 38.0f, 10.0f, dip_w - 10.0f, 38.0f);
+        const float pop_w = 34.0f;
+        const float pop_h = 104.0f;
+        const float vcx = (vol_btn_rect_.left + vol_btn_rect_.right) * 0.5f;
+        const float pop_bottom = ctl_capsule_rect_.top - 8.0f;
+        vol_popover_rect_ = D2D1::RectF(vcx - pop_w * 0.5f, pop_bottom - pop_h, vcx + pop_w * 0.5f, pop_bottom);
+        vol_track_rect_ = D2D1::RectF(vcx - 2.0f, vol_popover_rect_.top + 14.0f, vcx + 2.0f, vol_popover_rect_.bottom - 14.0f);
+        return;
+    }
+    pip_close_btn_rect_ = {};
+
     const bool expanded = fullscreen_ || maximized_;
     const float inset = expanded ? 0.f : top_inset;
     const float y = expanded ? 0.f : top_y;
@@ -107,6 +145,44 @@ void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
     make_ic(av_btn_rect_);
     make_ic(vol_btn_rect_);
     make_ic(fs_btn_rect_);
+    const float pop_w = pip_ ? 34.0f : 38.0f;
+    const float pop_h = pip_ ? 104.0f : 124.0f;
+    const float vcx = (vol_btn_rect_.left + vol_btn_rect_.right) * 0.5f;
+    const float pop_bottom = ctl_capsule_rect_.top - 8.0f;
+    vol_popover_rect_ = D2D1::RectF(vcx - pop_w * 0.5f, pop_bottom - pop_h, vcx + pop_w * 0.5f, pop_bottom);
+    vol_track_rect_ = D2D1::RectF(vcx - 2.0f, vol_popover_rect_.top + 14.0f, vcx + 2.0f, vol_popover_rect_.bottom - 14.0f);
+}
+
+void OverlayWindow::draw_volume_popover() {
+    if ((!vol_hovered_ && !vol_dragging_) || active_popup_ != ActivePopupMenu::None) return;
+    if (vol_popover_rect_.right <= vol_popover_rect_.left) return;
+
+    auto g = design_theme::hud;
+    if (pip_) g.opacity = 1.0f - (1.0f - g.opacity) * 0.5f;
+    draw_themed_glass(vol_popover_rect_, (vol_popover_rect_.right - vol_popover_rect_.left) * 0.5f, g);
+
+    const float t_left = vol_track_rect_.left;
+    const float t_right = vol_track_rect_.right;
+    const float t_top = vol_track_rect_.top;
+    const float t_bottom = vol_track_rect_.bottom;
+    const float cx = (t_left + t_right) * 0.5f;
+
+    if (track_bg_brush_) {
+        d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(vol_track_rect_, 2.0f, 2.0f), track_bg_brush_.Get());
+    }
+
+    const double vol_frac = state_.muted ? 0.0 : std::clamp(state_.volume / 150.0, 0.0, 1.0);
+    const float fill_y = t_bottom - static_cast<float>(vol_frac) * (t_bottom - t_top);
+
+    if (track_fg_brush_ && fill_y < t_bottom) {
+        d2d_context_->FillRoundedRectangle(
+            D2D1::RoundedRect({t_left, fill_y, t_right, t_bottom}, 2.0f, 2.0f),
+            track_fg_brush_.Get());
+    }
+    if (thumb_fill_brush_) {
+        const float r = pip_ ? 5.5f : 6.5f;
+        d2d_context_->FillEllipse(D2D1::Ellipse({cx, fill_y}, r, r), thumb_fill_brush_.Get());
+    }
 }
 
 void OverlayWindow::draw_top_bar() {
@@ -166,34 +242,39 @@ void OverlayWindow::draw_top_bar() {
 }
 
 void OverlayWindow::draw_play_capsule() {
-    draw_themed_glass(play_capsule_rect_, kCapsuleRadius, design_theme::hud);
+    const float radius = pip_ ? 19.0f : kCapsuleRadius;
+    auto hud_glass = design_theme::hud;
+    if (pip_) hud_glass.opacity = 1.0f - (1.0f - hud_glass.opacity) * 0.5f;
+    draw_themed_glass(play_capsule_rect_, radius, hud_glass);
     if (pt_in_rect(play_capsule_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
+        const float inset = pip_ ? 4.0f : 6.0f;
         const D2D1_RECT_F inner{
-            play_capsule_rect_.left + 6.0f, play_capsule_rect_.top + 6.0f,
-            play_capsule_rect_.right - 6.0f, play_capsule_rect_.bottom - 6.0f
+            play_capsule_rect_.left + inset, play_capsule_rect_.top + inset,
+            play_capsule_rect_.right - inset, play_capsule_rect_.bottom - inset
         };
-        d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(inner, 26.0f, 26.0f), glass_hover_.Get());
+        d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(inner, pip_ ? 15.0f : 26.0f, pip_ ? 15.0f : 26.0f), glass_hover_.Get());
     }
 
     const float cx = (play_capsule_rect_.left + play_capsule_rect_.right) * 0.5f;
     const float cy = (play_capsule_rect_.top + play_capsule_rect_.bottom) * 0.5f;
+    const float s = pip_ ? 0.68f : 1.0f;
     if (!text_white_brush_) return;
 
     if (!state_.paused) {
         d2d_context_->FillRoundedRectangle(
-            D2D1::RoundedRect({cx - 7.0f, cy - 8.5f, cx - 2.2f, cy + 8.5f}, 1.5f, 1.5f),
+            D2D1::RoundedRect({cx - 7.0f * s, cy - 8.5f * s, cx - 2.2f * s, cy + 8.5f * s}, 1.5f, 1.5f),
             text_white_brush_.Get());
         d2d_context_->FillRoundedRectangle(
-            D2D1::RoundedRect({cx + 2.2f, cy - 8.5f, cx + 7.0f, cy + 8.5f}, 1.5f, 1.5f),
+            D2D1::RoundedRect({cx + 2.2f * s, cy - 8.5f * s, cx + 7.0f * s, cy + 8.5f * s}, 1.5f, 1.5f),
             text_white_brush_.Get());
     } else if (d2d_factory_) {
         ComPtr<ID2D1PathGeometry> tri;
         if (SUCCEEDED(d2d_factory_->CreatePathGeometry(&tri))) {
             ComPtr<ID2D1GeometrySink> sink;
             if (SUCCEEDED(tri->Open(&sink))) {
-                sink->BeginFigure({cx - 5.5f, cy - 8.5f}, D2D1_FIGURE_BEGIN_FILLED);
-                sink->AddLine({cx + 8.5f, cy});
-                sink->AddLine({cx - 5.5f, cy + 8.5f});
+                sink->BeginFigure({cx - 5.5f * s, cy - 8.5f * s}, D2D1_FIGURE_BEGIN_FILLED);
+                sink->AddLine({cx + 8.5f * s, cy});
+                sink->AddLine({cx - 5.5f * s, cy + 8.5f * s});
                 sink->EndFigure(D2D1_FIGURE_END_CLOSED);
                 sink->Close();
                 d2d_context_->FillGeometry(tri.Get(), text_white_brush_.Get());
@@ -203,14 +284,17 @@ void OverlayWindow::draw_play_capsule() {
 }
 
 void OverlayWindow::draw_scrubber_capsule() {
-    draw_themed_glass(scrub_capsule_rect_, kCapsuleRadius, design_theme::hud);
+    auto hud_glass = design_theme::hud;
+    if (pip_) hud_glass.opacity = 1.0f - (1.0f - hud_glass.opacity) * 0.5f;
+    draw_themed_glass(scrub_capsule_rect_, pip_ ? 19.0f : kCapsuleRadius, hud_glass);
 
     const float t = std::clamp(scrub_thumb_expand_, 0.0f, 1.0f);
-    const float track_h = 5.0f + 3.0f * t; // 5px -> 8px
+    const float track_h = pip_ ? (3.5f + 2.0f * t) : (5.0f + 3.0f * t);
     const float cy = (scrub_capsule_rect_.top + scrub_capsule_rect_.bottom) * 0.5f;
-    const bool show_times = scrub_capsule_rect_.right - scrub_capsule_rect_.left >= 210.0f;
-    const float left = scrub_capsule_rect_.left + (show_times ? 72.0f : 20.0f);
-    const float right = scrub_capsule_rect_.right - (show_times ? 78.0f : 20.0f);
+    const bool show_times = !pip_ && (scrub_capsule_rect_.right - scrub_capsule_rect_.left >= 210.0f);
+    const float side = pip_ ? 14.0f : 20.0f;
+    const float left = scrub_capsule_rect_.left + (show_times ? 72.0f : side);
+    const float right = scrub_capsule_rect_.right - (show_times ? 78.0f : side);
     if (right <= left) {
         track_rect_ = {};
         return;
@@ -264,8 +348,8 @@ void OverlayWindow::draw_scrubber_capsule() {
             track_fg_brush_.Get());
     }
 
-    const float thumb_w = 17.0f + (40.0f - 17.0f) * t;
-    const float thumb_h = 17.0f + (26.0f - 17.0f) * t;
+    const float thumb_w = pip_ ? (11.0f + 7.0f * t) : (17.0f + (40.0f - 17.0f) * t);
+    const float thumb_h = pip_ ? (11.0f + 5.0f * t) : (17.0f + (26.0f - 17.0f) * t);
     const float thumb_r = thumb_h * 0.5f;
     const float tx = std::clamp(split_x - thumb_w * 0.5f, left - thumb_w * 0.35f, right - thumb_w * 0.65f);
     thumb_rect_ = D2D1::RectF(tx, cy - thumb_h * 0.5f, tx + thumb_w, cy + thumb_h * 0.5f);
@@ -282,7 +366,40 @@ void OverlayWindow::draw_scrubber_capsule() {
 }
 
 void OverlayWindow::draw_controls_capsule() {
-    draw_themed_glass(ctl_capsule_rect_, kCapsuleRadius, design_theme::hud);
+    auto hud_glass = design_theme::hud;
+    if (pip_) hud_glass.opacity = 1.0f - (1.0f - hud_glass.opacity) * 0.5f;
+    draw_themed_glass(ctl_capsule_rect_, pip_ ? 19.0f : kCapsuleRadius, hud_glass);
+
+    auto draw_ic_bg = [&](const D2D1_RECT_F& r, bool active) {
+        const float rad = pip_ ? 16.0f : 26.0f;
+        if (active && glass_chip_active_) {
+            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(r, rad, rad), glass_chip_active_.Get());
+        } else if (pt_in_rect(r, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
+            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(r, rad, rad), glass_hover_.Get());
+        }
+    };
+
+    if (pip_) {
+        const bool sp_on = (active_popup_ == ActivePopupMenu::Speed);
+        ID2D1SolidColorBrush* chip_bg = sp_on ? glass_chip_active_.Get() : glass_hover_.Get();
+        if (chip_bg) {
+            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(speed_chip_rect_, 14.0f, 14.0f), chip_bg);
+        }
+        draw_ic_bg(vol_btn_rect_, false);
+        draw_ic_bg(fs_btn_rect_, false);
+        if (badge_format_ && text_white_brush_) {
+            const std::wstring sp_lbl = format_speed_chip(state_.speed);
+            d2d_context_->DrawTextW(sp_lbl.c_str(), static_cast<UINT32>(sp_lbl.size()),
+                                    badge_format_.Get(), speed_chip_rect_, text_white_brush_.Get());
+            const wchar_t* vol_txt = state_.muted ? L"🔇" : L"🔊";
+            d2d_context_->DrawTextW(vol_txt, static_cast<UINT32>(wcslen(vol_txt)),
+                                    badge_format_.Get(), vol_btn_rect_, text_white_brush_.Get());
+            const wchar_t* expand_txt = L"⤢";
+            d2d_context_->DrawTextW(expand_txt, 1,
+                                    badge_format_.Get(), fs_btn_rect_, text_white_brush_.Get());
+        }
+        return;
+    }
 
     const bool sp_on = (active_popup_ == ActivePopupMenu::Speed);
     const bool sp_hov = pt_in_rect(speed_chip_rect_, cursor_dip_.x, cursor_dip_.y);
@@ -296,14 +413,6 @@ void OverlayWindow::draw_controls_capsule() {
         d2d_context_->DrawTextW(sp_lbl.c_str(), static_cast<UINT32>(sp_lbl.size()),
                                 badge_format_.Get(), speed_chip_rect_, text_white_brush_.Get());
     }
-
-    auto draw_ic_bg = [&](const D2D1_RECT_F& r, bool active) {
-        if (active && glass_chip_active_) {
-            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(r, 26.0f, 26.0f), glass_chip_active_.Get());
-        } else if (pt_in_rect(r, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
-            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(r, 26.0f, 26.0f), glass_hover_.Get());
-        }
-    };
 
     draw_ic_bg(av_btn_rect_, active_popup_ == ActivePopupMenu::AudioSubtitles);
     draw_ic_bg(vol_btn_rect_, false);
@@ -419,7 +528,8 @@ void OverlayWindow::draw_button_tooltip(float dip_w, float dip_h) {
         {speed_chip_rect_,         L"Скорость воспроизведения",                         Area::Controls},
         {av_btn_rect_,             L"Аудио и субтитры",                                 Area::Controls},
         {vol_btn_rect_,            state_.muted ? L"Включить звук (M)" : L"Выключить звук (M)", Area::Controls},
-        {fs_btn_rect_,             fullscreen_ ? L"Обычный режим (F)" : L"Во весь экран (F)", Area::Controls},
+        {fs_btn_rect_,             pip_ ? L"Развернуть плеер" : (fullscreen_ ? L"Обычный режим (F)" : L"Во весь экран (F)"), Area::Controls},
+        {pip_close_btn_rect_,      L"Закрыть мини-окно",                                Area::Top},
         {playlist_add_btn_rect_,   L"Добавить файлы (Ctrl+Shift+O)",                    Area::Playlist},
         {playlist_clear_btn_rect_, L"Очистить плейлист",                                Area::Playlist},
     };
@@ -489,10 +599,24 @@ void OverlayWindow::render() {
         draw_top_bar();
         draw_playlist_drawer(dip_w, dip_h);
     } else if (hud_visible_ && hud_alpha_ > 0.01f) {
-        draw_top_bar();
+        if (!pip_) {
+            draw_top_bar();
+        } else {
+            draw_themed_glass(pip_close_btn_rect_, 14.0f, design_theme::hud);
+            if (pt_in_rect(pip_close_btn_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
+                d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(pip_close_btn_rect_, 14.0f, 14.0f), glass_hover_.Get());
+            }
+            if (text_white_brush_) {
+                const float cx = (pip_close_btn_rect_.left + pip_close_btn_rect_.right) * 0.5f;
+                const float cy = (pip_close_btn_rect_.top + pip_close_btn_rect_.bottom) * 0.5f;
+                d2d_context_->DrawLine({cx - 4.5f, cy - 4.5f}, {cx + 4.5f, cy + 4.5f}, text_white_brush_.Get(), 1.5f);
+                d2d_context_->DrawLine({cx + 4.5f, cy - 4.5f}, {cx - 4.5f, cy + 4.5f}, text_white_brush_.Get(), 1.5f);
+            }
+        }
         draw_play_capsule();
         draw_scrubber_capsule();
         draw_controls_capsule();
+        draw_volume_popover();
         draw_timeline_tooltip(dip_w);
         draw_popup_menus(dip_w, dip_h);
         draw_playlist_drawer(dip_w, dip_h);

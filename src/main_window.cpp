@@ -13,9 +13,79 @@
 
 namespace {
 constexpr wchar_t kMainClassName[] = L"MiniPlayerMainWindowClass";
+constexpr DWORD kDwmExtendedFrameBounds = 9;
+constexpr DWORD kDwmCloaked = 14;
 constexpr DWORD kDwmImmersiveDarkMode = 20;
 constexpr DWORD kDwmBorderColor = 34;
 constexpr DWORD kDwmColorNone = 0xFFFFFFFE;
+constexpr double kAutoPipOcclusionThreshold = 0.70;
+
+RECT visible_window_rect(HWND w) {
+    RECT rc{};
+    if (FAILED(DwmGetWindowAttribute(w, kDwmExtendedFrameBounds, &rc, sizeof(rc))) ||
+        rc.right <= rc.left || rc.bottom <= rc.top) {
+        GetWindowRect(w, &rc);
+    }
+    return rc;
+}
+
+double window_occluded_fraction(HWND target, HWND overlay) {
+    if (!target) return 0.0;
+    const RECT target_rc = visible_window_rect(target);
+    const double total_w = static_cast<double>(target_rc.right - target_rc.left);
+    const double total_h = static_cast<double>(target_rc.bottom - target_rc.top);
+    const double total_area = total_w * total_h;
+    if (total_area <= 1.0) return 0.0;
+
+    HRGN remaining = CreateRectRgnIndirect(&target_rc);
+    if (!remaining) return 0.0;
+
+    const DWORD self_pid = GetCurrentProcessId();
+    for (HWND w = GetWindow(target, GW_HWNDPREV); w; w = GetWindow(w, GW_HWNDPREV)) {
+        if (w == overlay || !IsWindowVisible(w) || IsIconic(w)) continue;
+
+        DWORD cloaked = 0;
+        if (SUCCEEDED(DwmGetWindowAttribute(w, kDwmCloaked, &cloaked, sizeof(cloaked))) && cloaked != 0) {
+            continue;
+        }
+
+        const LONG_PTR ex_style = GetWindowLongPtrW(w, GWL_EXSTYLE);
+        if ((ex_style & (WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT)) != 0) continue;
+
+        DWORD pid = 0;
+        GetWindowThreadProcessId(w, &pid);
+        if (pid == self_pid) continue;
+
+        const RECT other_rc = visible_window_rect(w);
+        RECT inter{};
+        if (!IntersectRect(&inter, &target_rc, &other_rc)) continue;
+
+        HRGN cut = CreateRectRgnIndirect(&inter);
+        if (!cut) continue;
+        const int rgn_type = CombineRgn(remaining, remaining, cut, RGN_DIFF);
+        DeleteObject(cut);
+        if (rgn_type == NULLREGION) {
+            DeleteObject(remaining);
+            return 1.0;
+        }
+    }
+
+    double visible_area = 0.0;
+    const DWORD bytes = GetRegionData(remaining, 0, nullptr);
+    if (bytes > 0) {
+        std::vector<BYTE> buf(bytes);
+        auto* data = reinterpret_cast<RGNDATA*>(buf.data());
+        if (GetRegionData(remaining, bytes, data) > 0) {
+            const auto* rects = reinterpret_cast<const RECT*>(data->Buffer);
+            for (DWORD i = 0; i < data->rdh.nCount; ++i) {
+                visible_area += static_cast<double>(rects[i].right - rects[i].left) *
+                                static_cast<double>(rects[i].bottom - rects[i].top);
+            }
+        }
+    }
+    DeleteObject(remaining);
+    return std::clamp(1.0 - (visible_area / total_area), 0.0, 1.0);
+}
 }
 
 MainWindow::~MainWindow() {
@@ -116,6 +186,7 @@ void MainWindow::persist_current_media() {
 
 void MainWindow::shutdown() {
     KillTimer(hwnd_, kTimerHideHud);
+    KillTimer(hwnd_, kTimerAutoPipCheck);
     ensure_cursor_visible();
     if (initialized_) {
         persist_current_media();
@@ -196,11 +267,21 @@ void MainWindow::hide_hud_and_cursor() {
 }
 
 bool MainWindow::should_be_topmost() const {
-    return picture_in_picture_ || (config_.always_on_top && mpv_.state().has_media);
+    return picture_in_picture_;
 }
 
 void MainWindow::apply_window_topmost(bool force) {
     if (!hwnd_) return;
+    if (auto_pip_active_ && !mpv_.state().has_media && !pip_transition_) {
+        auto_pip_active_ = false;
+        auto_pip_restore_fullscreen_ = false;
+        set_picture_in_picture(false, false);
+    }
+    if (config_.always_on_top && mpv_.state().has_media && !picture_in_picture_) {
+        SetTimer(hwnd_, kTimerAutoPipCheck, kAutoPipCheckMs, nullptr);
+    } else if (!config_.always_on_top || !mpv_.state().has_media || picture_in_picture_) {
+        KillTimer(hwnd_, kTimerAutoPipCheck);
+    }
     const bool topmost = should_be_topmost();
     if (!force && topmost == window_topmost_) return;
     window_topmost_ = topmost;
@@ -210,9 +291,86 @@ void MainWindow::apply_window_topmost(bool force) {
 
 void MainWindow::set_always_on_top(bool enabled, bool show_osd) {
     config_.always_on_top = enabled;
+    if (!enabled) {
+        KillTimer(hwnd_, kTimerAutoPipCheck);
+    }
+    if (!enabled && auto_pip_active_) {
+        const bool restore_fs = auto_pip_restore_fullscreen_;
+        auto_pip_active_ = false;
+        auto_pip_restore_fullscreen_ = false;
+        set_picture_in_picture(false, false);
+        if (restore_fs && !fullscreen_) toggle_fullscreen();
+    }
     apply_window_topmost(true);
     if (show_osd) {
-        overlay_.show_osd(enabled ? L"Поверх всех окон: вкл." : L"Поверх всех окон: выкл.");
+        overlay_.show_osd(enabled
+            ? L"Мини-окно при переключении: вкл."
+            : L"Мини-окно при переключении: выкл.");
+    }
+}
+
+void MainWindow::try_enter_auto_pip() {
+    if (pip_transition_ || !initialized_ || !hwnd_ ||
+        !config_.always_on_top || !mpv_.state().has_media ||
+        picture_in_picture_ || modal_dialog_open_ || IsIconic(hwnd_)) {
+        return;
+    }
+
+    const HWND fg = GetForegroundWindow();
+    if (fg == hwnd_ || fg == overlay_.hwnd()) {
+        return;
+    }
+
+    if (window_occluded_fraction(hwnd_, overlay_.hwnd()) < kAutoPipOcclusionThreshold) {
+        return;
+    }
+
+    KillTimer(hwnd_, kTimerAutoPipCheck);
+    pip_transition_ = true;
+    auto_pip_restore_fullscreen_ = fullscreen_;
+    auto_pip_active_ = true;
+    set_picture_in_picture(true, false);
+    if (!picture_in_picture_) {
+        auto_pip_active_ = false;
+        auto_pip_restore_fullscreen_ = false;
+    }
+    pip_transition_ = false;
+}
+
+void MainWindow::update_auto_pip_on_activate(bool active, HWND other_hwnd) {
+    if (pip_transition_ || !initialized_ || !hwnd_) return;
+
+    if (!active) {
+        if (!config_.always_on_top || !mpv_.state().has_media ||
+            picture_in_picture_ || modal_dialog_open_ || IsIconic(hwnd_)) {
+            return;
+        }
+        DWORD other_pid = 0;
+        if (other_hwnd) GetWindowThreadProcessId(other_hwnd, &other_pid);
+        if (other_hwnd == overlay_.hwnd() || other_pid == GetCurrentProcessId()) {
+            return;
+        }
+
+        if (window_occluded_fraction(hwnd_, overlay_.hwnd()) >= kAutoPipOcclusionThreshold) {
+            try_enter_auto_pip();
+        } else {
+            SetTimer(hwnd_, kTimerAutoPipCheck, kAutoPipCheckMs, nullptr);
+        }
+    } else {
+        KillTimer(hwnd_, kTimerAutoPipCheck);
+        if (auto_pip_active_) {
+            // Clicking/dragging/resizing the mini-window should not unexpectedly expand it.
+            if (in_size_move_ || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0) {
+                return;
+            }
+            pip_transition_ = true;
+            const bool restore_fs = auto_pip_restore_fullscreen_;
+            auto_pip_active_ = false;
+            auto_pip_restore_fullscreen_ = false;
+            set_picture_in_picture(false, false);
+            if (restore_fs && !fullscreen_) toggle_fullscreen();
+            pip_transition_ = false;
+        }
     }
 }
 
@@ -246,8 +404,10 @@ void MainWindow::set_picture_in_picture(bool enabled, bool show_osd) {
         }
     } else {
         picture_in_picture_ = false;
+        auto_pip_active_ = false;
+        auto_pip_restore_fullscreen_ = false;
         SetWindowPlacement(hwnd_, &pip_restore_);
-        set_always_on_top(config_.always_on_top, false);
+        apply_window_topmost(true);
     }
     sync_overlay_state();
     overlay_.sync_bounds_to_owner();
@@ -410,18 +570,49 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                 hide_hud_and_cursor();
                 return 0;
             }
+            if (wp == kTimerAutoPipCheck) {
+                try_enter_auto_pip();
+                return 0;
+            }
             break;
 
-        case WM_ACTIVATE:
-            if (LOWORD(wp) == WA_INACTIVE) {
+        case WM_ACTIVATE: {
+            const bool active = LOWORD(wp) != WA_INACTIVE;
+            if (!active) {
                 KillTimer(hwnd_, kTimerHideHud);
                 ensure_cursor_visible();
             }
+            update_auto_pip_on_activate(active, reinterpret_cast<HWND>(lp));
+            break;
+        }
+
+        case WM_ENTERSIZEMOVE:
+            in_size_move_ = true;
+            break;
+
+        case WM_EXITSIZEMOVE:
+            in_size_move_ = false;
             break;
 
         case WM_SYSCOMMAND:
             if (picture_in_picture_ && (wp & 0xfff0) == SC_MAXIMIZE) {
                 set_picture_in_picture(false);
+                return 0;
+            }
+            if ((wp & 0xfff0) == SC_MINIMIZE &&
+                config_.always_on_top && mpv_.state().has_media && !mpv_.state().paused && !picture_in_picture_) {
+                KillTimer(hwnd_, kTimerAutoPipCheck);
+                pip_transition_ = true;
+                auto_pip_restore_fullscreen_ = fullscreen_;
+                auto_pip_active_ = true;
+                set_picture_in_picture(true, false);
+                if (!picture_in_picture_) {
+                    auto_pip_active_ = false;
+                    auto_pip_restore_fullscreen_ = false;
+                    pip_transition_ = false;
+                    break;
+                }
+                pip_transition_ = false;
                 return 0;
             }
             break;
@@ -437,7 +628,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_SIZE:
             if (wp != SIZE_MINIMIZED) {
                 const bool maximized = IsZoomed(hwnd_) != FALSE;
-                overlay_.update_state(fullscreen_, maximized);
+                overlay_.update_state(fullscreen_, maximized, picture_in_picture_);
                 set_window_corners(hwnd_, fullscreen_ || maximized ? 0 : kPlayerCornerRadiusDip);
             }
             [[fallthrough]];

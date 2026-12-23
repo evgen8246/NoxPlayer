@@ -68,8 +68,51 @@ void MainWindow::wire_callbacks() {
     overlay_.on_select_sub = [this](int64_t id) { mpv_.select_sub_track(id); };
     overlay_.on_add_sub_file = [this]() { open_subtitle_dialog(); };
     overlay_.on_toggle_mute = [this]() { mpv_.toggle_mute(); };
+    overlay_.on_set_volume = [this](double vol) {
+        if (mpv_.state().muted && vol > 0.5) mpv_.toggle_mute();
+        mpv_.set_volume(vol);
+        config_.volume = clamp_volume(vol);
+    };
     overlay_.on_toggle_fullscreen = [this]() { toggle_fullscreen(); };
-    overlay_.on_minimize = [this]() { ShowWindow(hwnd_, SW_MINIMIZE); };
+    overlay_.on_exit_pip = [this]() {
+        if (!picture_in_picture_) return;
+        const bool restore_fs = auto_pip_restore_fullscreen_;
+        auto_pip_active_ = false;
+        auto_pip_restore_fullscreen_ = false;
+        set_picture_in_picture(false, false);
+        if (restore_fs && !fullscreen_) toggle_fullscreen();
+    };
+    overlay_.on_close_pip = [this]() {
+        if (!picture_in_picture_) return;
+        const bool was_maximized = (pip_restore_.showCmd == SW_SHOWMAXIMIZED);
+        auto_pip_active_ = false;
+        auto_pip_restore_fullscreen_ = false;
+        picture_in_picture_ = false;
+        // Minimize first via placement so the restored full window never flashes on screen.
+        WINDOWPLACEMENT minimized = pip_restore_;
+        minimized.showCmd = SW_SHOWMINNOACTIVE;
+        if (was_maximized) minimized.flags |= WPF_RESTORETOMAXIMIZED;
+        SetWindowPlacement(hwnd_, &minimized);
+        apply_window_topmost(true);
+        sync_overlay_state();
+    };
+    overlay_.on_minimize = [this]() {
+        if (config_.always_on_top && mpv_.state().has_media && !mpv_.state().paused && !picture_in_picture_) {
+            KillTimer(hwnd_, kTimerAutoPipCheck);
+            pip_transition_ = true;
+            auto_pip_restore_fullscreen_ = fullscreen_;
+            auto_pip_active_ = true;
+            set_picture_in_picture(true, false);
+            if (!picture_in_picture_) {
+                auto_pip_active_ = false;
+                auto_pip_restore_fullscreen_ = false;
+                ShowWindow(hwnd_, SW_MINIMIZE);
+            }
+            pip_transition_ = false;
+            return;
+        }
+        ShowWindow(hwnd_, SW_MINIMIZE);
+    };
     overlay_.on_maximize_restore = [this]() {
         if (picture_in_picture_) {
             set_picture_in_picture(false);
@@ -201,7 +244,7 @@ void MainWindow::handle_smtc_action(SmtcAction action) {
 void MainWindow::sync_overlay_state() {
     const PlaybackState& s = mpv_.state();
     apply_window_topmost();
-    overlay_.update_state(fullscreen_, IsZoomed(hwnd_) != FALSE);
+    overlay_.update_state(fullscreen_, IsZoomed(hwnd_) != FALSE, picture_in_picture_);
 
     taskbar_.update(s.has_media, s.paused, s.time_pos, s.duration);
     smtc_.update_playback(s.has_media, s.paused, playlist_.has_prev(), playlist_.has_next());
