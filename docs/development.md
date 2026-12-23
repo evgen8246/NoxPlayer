@@ -26,7 +26,7 @@ ctest --test-dir build-release -C Release --output-on-failure
 | [main_window_playback.cpp](../src/main_window_playback.cpp) | Загрузка медиа, автопереход, связь с HUD, SMTC и панелью задач |
 | [main_window_commands.cpp](../src/main_window_commands.cpp), [main_window_url.cpp](../src/main_window_url.cpp), [main_window_settings.cpp](../src/main_window_settings.cpp) | Контекстное меню, диалоги файлов, URL и настроек |
 | [design_theme.hpp](../src/design_theme.hpp), [window_appearance.cpp](../src/window_appearance.cpp) | Константы темы из `design/editor/theme.js`, тёмное оформление и полупрозрачность диалогов (`LWA_ALPHA`: `54%` настройки, `22%` URL) |
-| [ipc_bridge.hpp](../src/ipc_bridge.hpp), [ipc_bridge.cpp](../src/ipc_bridge.cpp) | Native Messaging хост (`--native-host`) и Named Pipe сервер, принимает только `http(s)` |
+| [ipc_bridge.cpp](../src/ipc_bridge.cpp), [media_request.cpp](../src/media_request.cpp) | Мост Native Messaging хранит последний запрос до готовности окна. Разбор полей и проверка схемы HTTP(S) выполняются в ядре. |
 | [browser_registration.cpp](../src/browser_registration.cpp), [json_text.cpp](../src/json_text.cpp) | Регистрация в реестре HKCU для Chrome/Edge; разбор и экранирование JSON (переносимый) |
 | [hud_layout.hpp](../src/hud_layout.hpp), [hud_layout.cpp](../src/hud_layout.cpp) | Чистая геометрия HUD и мини-окна, покрыта тестом |
 | [browser_extension/](../browser_extension/) | Расширение Manifest V3 `NoxPlayer Bridge` v1.1.0 (`chrome.storage.session`, фильтр `webRequest`, автоустановщик `install.bat`) |
@@ -35,7 +35,7 @@ ctest --test-dir build-release -C Release --output-on-failure
 | [playback_events.hpp](../src/playback_events.hpp), [playback_options.hpp](../src/playback_options.hpp), [playback_format.cpp](../src/playback_format.cpp) | Автопереход, буферизация, общие лимиты и форматирование |
 | [overlay_menus.cpp](../src/overlay_menus.cpp), [playlist_viewport.hpp](../src/playlist_viewport.hpp) | Меню, отрисовка видимых строк плейлиста и выбор строки мышью |
 | [overlay_window.cpp](../src/overlay_window.cpp), [overlay_input.cpp](../src/overlay_input.cpp), [overlay_draw.cpp](../src/overlay_draw.cpp), [overlay_home.cpp](../src/overlay_home.cpp), [overlay_graphics.cpp](../src/overlay_graphics.cpp) | Жизненный цикл HUD, ввод (включая ресайз за края и `hover_target_id()`), стартовая страница, мини-окно, ползунок громкости, кэш `IDWriteTextLayout` и ресурсы DirectX |
-| [media_import.cpp](../src/media_import.cpp), [media_inputs.cpp](../src/media_inputs.cpp), [playlist_model.cpp](../src/playlist_model.cpp) | Фоновый обход папок, фильтрация, сортировка и очередь |
+| [media_import.cpp](../src/media_import.cpp), [media_inputs.cpp](../src/media_inputs.cpp), [playlist_import.cpp](../src/playlist_import.cpp), [playlist_model.cpp](../src/playlist_model.cpp) | ImportWorker управляет очередью и отменой. prepare_import формирует записи и выбирает файл среди соседних видео. PlaylistModel применяет готовую группу в потоке окна. |
 | [thumb_generator.cpp](../src/thumb_generator.cpp), [thumb_decoder.cpp](../src/thumb_decoder.cpp), [thumb_cache.cpp](../src/thumb_cache.cpp) | Рабочий поток миниатюр, ленивый libmpv (`MPV_RENDER_API_TYPE_SW`) и LRU |
 | [player_settings.cpp](../src/player_settings.cpp), [app_config.cpp](../src/app_config.cpp), [smtc_controller.cpp](../src/smtc_controller.cpp), [taskbar_progress.cpp](../src/taskbar_progress.cpp) | Настройки, системные медиакнопки и прогресс на панели задач |
 

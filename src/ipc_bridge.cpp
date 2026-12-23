@@ -1,9 +1,8 @@
 #include "ipc_bridge.hpp"
-#include "http_media_url.hpp"
-#include "json_text.hpp"
 #include "win_util.hpp"
 
 #include <cstdint>
+#include <utility>
 
 namespace {
 
@@ -125,22 +124,6 @@ bool IpcBridge::send_json_to_pipe(const std::string& utf8_json, bool launch_if_m
     return ok;
 }
 
-std::optional<MediaOpenRequest> IpcBridge::parse_request_json(const std::string& utf8_json) {
-    const std::string url = json_text::string_field(utf8_json, "url");
-    if (url.empty()) return std::nullopt;
-
-    MediaOpenRequest req;
-    req.url        = utf8_to_utf16(url);
-    // The pipe must not make the player open local files or other protocols.
-    if (!media::has_http_scheme(req.url)) return std::nullopt;
-    req.title      = utf8_to_utf16(json_text::string_field(utf8_json, "title"));
-    req.referer    = utf8_to_utf16(json_text::string_field(utf8_json, "referer"));
-    req.origin     = utf8_to_utf16(json_text::string_field(utf8_json, "origin"));
-    req.user_agent = utf8_to_utf16(json_text::string_field(utf8_json, "user_agent"));
-    req.cookie     = utf8_to_utf16(json_text::string_field(utf8_json, "cookie"));
-    return req;
-}
-
 void IpcBridge::start_server(HWND target_hwnd, UINT notify_msg) {
     stop_server();
     target_hwnd_ = target_hwnd;
@@ -161,22 +144,19 @@ void IpcBridge::stop_server() {
     target_hwnd_ = nullptr;
 }
 
-std::optional<MediaOpenRequest> IpcBridge::pop_pending_request() {
-    std::lock_guard lock(queue_mtx_);
-    if (pending_.empty()) return std::nullopt;
-    MediaOpenRequest req = std::move(pending_.front());
-    pending_.pop();
-    return req;
+std::optional<MediaOpenRequest> IpcBridge::take_latest_request() {
+    std::lock_guard lock(pending_mutex_);
+    return std::exchange(pending_, std::nullopt);
 }
 
 void IpcBridge::receive_request(HANDLE pipe) {
     std::string json;
     if (read_message(pipe, json) != FrameError::None) return;
-    auto request = parse_request_json(json);
+    auto request = parse_media_request(json, utf8_to_utf16);
     if (!request) return;
     {
-        std::lock_guard lock(queue_mtx_);
-        pending_.push(std::move(*request));
+        std::lock_guard lock(pending_mutex_);
+        pending_ = std::move(request);
     }
     if (target_hwnd_) PostMessageW(target_hwnd_, notify_msg_, 0, 0);
 }

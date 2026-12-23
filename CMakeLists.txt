@@ -18,6 +18,7 @@ add_library(nox_core STATIC
     src/json_text.cpp
     src/media_import.cpp
     src/media_inputs.cpp
+    src/media_request.cpp
     src/playback_format.cpp
     src/player_settings.cpp
     src/playlist_import.cpp
@@ -37,6 +38,7 @@ if (BUILD_TESTING)
     nox_test(playlist playlist)
     nox_test(hud-layout hud_layout)
     nox_test(json-text json_text)
+    nox_test(media-request media_request)
     nox_test(scrub scrub_throttle)
     nox_test(http-media-url http_media_url)
     nox_test(settings settings)

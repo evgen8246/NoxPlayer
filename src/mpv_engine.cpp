@@ -7,7 +7,7 @@
 #include <utility>
 #include <string_view>
 
-#include "ipc_bridge.hpp"
+#include "media_request.hpp"
 #include "win_util.hpp"
 #include "playback_options.hpp"
 #include "playlist_model.hpp"

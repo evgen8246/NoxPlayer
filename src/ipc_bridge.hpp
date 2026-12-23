@@ -5,19 +5,11 @@
 #include <atomic>
 #include <mutex>
 #include <optional>
-#include <queue>
 #include <string>
 #include <string_view>
 #include <thread>
 
-struct MediaOpenRequest {
-    std::wstring url;
-    std::wstring title;
-    std::wstring referer;
-    std::wstring origin;
-    std::wstring user_agent;
-    std::wstring cookie;
-};
+#include "media_request.hpp"
 
 class IpcBridge {
 public:
@@ -38,11 +30,10 @@ public:
     void start_server(HWND target_hwnd, UINT notify_msg);
     void stop_server();
 
-    std::optional<MediaOpenRequest> pop_pending_request();
+    std::optional<MediaOpenRequest> take_latest_request();
 
 private:
     static bool send_json_to_pipe(const std::string& utf8_json, bool launch_if_missing);
-    static std::optional<MediaOpenRequest> parse_request_json(const std::string& utf8_json);
 
     void server_loop();
     void receive_request(HANDLE pipe);
@@ -52,6 +43,6 @@ private:
     std::atomic_bool stop_{false};
     std::thread server_thread_;
 
-    std::mutex queue_mtx_;
-    std::queue<MediaOpenRequest> pending_;
+    std::mutex pending_mutex_;
+    std::optional<MediaOpenRequest> pending_;
 };

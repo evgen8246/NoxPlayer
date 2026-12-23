@@ -144,10 +144,7 @@ void MainWindow::load_current_playlist_item() {
 
 void MainWindow::open_pending_streams() {
     if (!initialized_) return;
-    std::optional<MediaOpenRequest> latest;
-    while (auto req = ipc_bridge_.pop_pending_request()) {
-        latest = std::move(req);
-    }
+    auto latest = ipc_bridge_.take_latest_request();
     if (!latest) return;
     if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
     SetForegroundWindow(hwnd_);

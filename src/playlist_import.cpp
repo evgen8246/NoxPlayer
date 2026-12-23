@@ -36,7 +36,7 @@ bool same_path(const std::filesystem::path& a, const std::filesystem::path& b) {
 
 size_t include_siblings(Paths& files, std::stop_token stop) {
     const auto& target = files.front();
-    if (!target.has_parent_path() || parse_http_media_url(target.wstring())) return 0;
+    if (!target.has_parent_path()) return 0;
 
     auto siblings = expand({target.parent_path()}, stop);
     for (size_t i = 0; i < siblings.size(); ++i) {
