@@ -113,6 +113,8 @@ private:
     void set_picture_in_picture(bool enabled, bool show_osd = true);
     void set_always_on_top(bool enabled, bool show_osd = true);
     void toggle_always_on_top();
+    bool should_be_topmost() const;
+    void apply_window_topmost(bool force = false);
     void handle_mouse_wheel(WPARAM wp);
     void show_context_menu(POINT screen_pt);
     void open_file_dialog(bool append_to_playlist);
@@ -143,6 +145,7 @@ private:
 
     bool fullscreen_ = false;
     bool picture_in_picture_ = false;
+    bool window_topmost_ = false;
     WINDOWPLACEMENT pip_restore_{sizeof(WINDOWPLACEMENT)};
     bool fs_restore_maximized_ = false;
     WINDOWPLACEMENT prev_placement_{sizeof(WINDOWPLACEMENT)};

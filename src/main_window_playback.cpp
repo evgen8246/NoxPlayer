@@ -195,6 +195,7 @@ void MainWindow::handle_smtc_action(SmtcAction action) {
 
 void MainWindow::sync_overlay_state() {
     const PlaybackState& s = mpv_.state();
+    apply_window_topmost();
     overlay_.update_state(fullscreen_, IsZoomed(hwnd_) != FALSE);
 
     taskbar_.update(s.has_media, s.paused, s.time_pos, s.duration);

@@ -187,12 +187,22 @@ void MainWindow::hide_hud_and_cursor() {
     }
 }
 
+bool MainWindow::should_be_topmost() const {
+    return picture_in_picture_ || (config_.always_on_top && mpv_.state().has_media);
+}
+
+void MainWindow::apply_window_topmost(bool force) {
+    if (!hwnd_) return;
+    const bool topmost = should_be_topmost();
+    if (!force && topmost == window_topmost_) return;
+    window_topmost_ = topmost;
+    SetWindowPos(hwnd_, topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
+                 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
 void MainWindow::set_always_on_top(bool enabled, bool show_osd) {
     config_.always_on_top = enabled;
-    if (hwnd_) {
-        SetWindowPos(hwnd_, enabled || picture_in_picture_ ? HWND_TOPMOST : HWND_NOTOPMOST,
-                     0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    }
+    apply_window_topmost(true);
     if (show_osd) {
         overlay_.show_osd(enabled ? L"Поверх всех окон: вкл." : L"Поверх всех окон: выкл.");
     }
@@ -261,12 +271,16 @@ void MainWindow::toggle_fullscreen() {
         if (fs_restore_maximized_) {
             fs_restore_maximized_ = false;
             ShowWindow(hwnd_, SW_MAXIMIZE);
-            SetWindowPos(hwnd_, config_.always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
+            const bool topmost = should_be_topmost();
+            window_topmost_ = topmost;
+            SetWindowPos(hwnd_, topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
                          0, 0, 0, 0,
                          SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
         } else {
             const RECT& r = prev_placement_.rcNormalPosition;
-            SetWindowPos(hwnd_, config_.always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
+            const bool topmost = should_be_topmost();
+            window_topmost_ = topmost;
+            SetWindowPos(hwnd_, topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
                          r.left, r.top,
                          r.right - r.left, r.bottom - r.top,
                          SWP_NOOWNERZORDER | SWP_FRAMECHANGED);

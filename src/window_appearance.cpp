@@ -90,21 +90,13 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
     SelectObject(dc, fill);
     SelectObject(dc, outline);
     if (is_toggle) {
-        // Paint the entire interactive row in the same style as the fields.
-        const auto shape_brush = SelectObject(dc, brushes.field_brush);
-        const auto shape_pen = SelectObject(dc, GetStockObject(DC_PEN));
-        SetDCPenColor(dc, border);
-        const int corner = MulDiv(16, GetDpiForWindow(button), 96);
-        RoundRect(dc, 0, 0, r.right, r.bottom, corner, corner);
-        SelectObject(dc, shape_pen);
-        SelectObject(dc, shape_brush);
         const UINT dpi = GetDpiForWindow(button);
         const int track_h = std::min(height - 2, MulDiv(16, dpi, 96));
         const int track_w = MulDiv(30, dpi, 96);
         const int y = (height - track_h) / 2;
         const int inset = MulDiv(3, dpi, 96);
         const int knob = track_h - 2 * inset;
-        const int leading = MulDiv(8, dpi, 96);
+        const int leading = MulDiv(4, dpi, 96);
         RoundRect(dc, leading, y, leading + track_w, y + track_h, track_h, track_h);
         const auto track_brush = SelectObject(dc, GetStockObject(DC_BRUSH));
         const auto track_pen = SelectObject(dc, GetStockObject(NULL_PEN));
