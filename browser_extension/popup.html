@@ -53,7 +53,8 @@
     text-align: left;
     cursor: pointer;
   }
-  .item:hover { background: rgba(255,255,255,.16); }
+  .item:hover:not(:disabled) { background: rgba(255,255,255,.16); }
+  .item:disabled { opacity: .6; cursor: default; }
   .badge {
     flex-shrink: 0;
     padding: 2px 7px;
