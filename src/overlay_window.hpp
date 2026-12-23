@@ -139,6 +139,7 @@ private:
     void draw_glass_surface(const D2D1_RECT_F& rect, float radius, bool is_menu, float alpha);
     void draw_themed_glass(const D2D1_RECT_F& rect, float radius,
                            const design_theme::Glass& glass, float alpha = 1.f);
+    design_theme::Glass hud_glass() const;
     void draw_play_capsule();
     void draw_scrubber_capsule();
     void draw_controls_capsule();
@@ -168,8 +169,6 @@ private:
     static constexpr float kSpeedMenuWidth      = 184.0f;
     static constexpr float kSpeedMenuHeight     = 244.0f;
     static constexpr float kAvMenuWidth         = 232.0f;
-    static constexpr float kAvMenuHeight        = 318.0f;
-    static constexpr float kMenuBottomOffset    = 176.0f;
     static constexpr float kMenuRadius          = 24.0f;
     static constexpr float kPlaylistWidth       = design_theme::playlist_width;
 

@@ -48,9 +48,7 @@ void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
 
     popup_rect_ = D2D1::RectF(left, top, left + mw, bottom);
     if (pip_) {
-        auto g = design_theme::hud;
-        g.opacity = 1.0f - (1.0f - g.opacity) * 0.5f;
-        draw_themed_glass(popup_rect_, kMenuRadius, g, t);
+        draw_themed_glass(popup_rect_, kMenuRadius, hud_glass(), t);
     } else {
         draw_glass_surface(popup_rect_, kMenuRadius, true, t);
     }

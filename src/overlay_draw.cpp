@@ -153,13 +153,17 @@ void OverlayWindow::layout_hud_geometry(float dip_w, float dip_h) {
     vol_track_rect_ = D2D1::RectF(vcx - 2.0f, vol_popover_rect_.top + 14.0f, vcx + 2.0f, vol_popover_rect_.bottom - 14.0f);
 }
 
+design_theme::Glass OverlayWindow::hud_glass() const {
+    auto g = design_theme::hud;
+    if (pip_) g.opacity = 1.0f - (1.0f - g.opacity) * 0.5f;
+    return g;
+}
+
 void OverlayWindow::draw_volume_popover() {
     if ((!vol_hovered_ && !vol_dragging_) || active_popup_ != ActivePopupMenu::None) return;
     if (vol_popover_rect_.right <= vol_popover_rect_.left) return;
 
-    auto g = design_theme::hud;
-    if (pip_) g.opacity = 1.0f - (1.0f - g.opacity) * 0.5f;
-    draw_themed_glass(vol_popover_rect_, (vol_popover_rect_.right - vol_popover_rect_.left) * 0.5f, g);
+    draw_themed_glass(vol_popover_rect_, (vol_popover_rect_.right - vol_popover_rect_.left) * 0.5f, hud_glass());
 
     const float t_left = vol_track_rect_.left;
     const float t_right = vol_track_rect_.right;
@@ -243,9 +247,7 @@ void OverlayWindow::draw_top_bar() {
 
 void OverlayWindow::draw_play_capsule() {
     const float radius = pip_ ? 19.0f : kCapsuleRadius;
-    auto hud_glass = design_theme::hud;
-    if (pip_) hud_glass.opacity = 1.0f - (1.0f - hud_glass.opacity) * 0.5f;
-    draw_themed_glass(play_capsule_rect_, radius, hud_glass);
+    draw_themed_glass(play_capsule_rect_, radius, hud_glass());
     if (pt_in_rect(play_capsule_rect_, cursor_dip_.x, cursor_dip_.y) && glass_hover_) {
         const float inset = pip_ ? 4.0f : 6.0f;
         const D2D1_RECT_F inner{
@@ -284,9 +286,7 @@ void OverlayWindow::draw_play_capsule() {
 }
 
 void OverlayWindow::draw_scrubber_capsule() {
-    auto hud_glass = design_theme::hud;
-    if (pip_) hud_glass.opacity = 1.0f - (1.0f - hud_glass.opacity) * 0.5f;
-    draw_themed_glass(scrub_capsule_rect_, pip_ ? 19.0f : kCapsuleRadius, hud_glass);
+    draw_themed_glass(scrub_capsule_rect_, pip_ ? 19.0f : kCapsuleRadius, hud_glass());
 
     const float t = std::clamp(scrub_thumb_expand_, 0.0f, 1.0f);
     const float track_h = pip_ ? (3.5f + 2.0f * t) : (5.0f + 3.0f * t);
@@ -366,9 +366,7 @@ void OverlayWindow::draw_scrubber_capsule() {
 }
 
 void OverlayWindow::draw_controls_capsule() {
-    auto hud_glass = design_theme::hud;
-    if (pip_) hud_glass.opacity = 1.0f - (1.0f - hud_glass.opacity) * 0.5f;
-    draw_themed_glass(ctl_capsule_rect_, pip_ ? 19.0f : kCapsuleRadius, hud_glass);
+    draw_themed_glass(ctl_capsule_rect_, pip_ ? 19.0f : kCapsuleRadius, hud_glass());
 
     auto draw_ic_bg = [&](const D2D1_RECT_F& r, bool active) {
         const float rad = pip_ ? 16.0f : 26.0f;

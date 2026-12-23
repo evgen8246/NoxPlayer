@@ -25,11 +25,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "NoxPlayer"
             VALUE "FileDescription", "NoxPlayer — минималистичный видеоплеер для Windows"
-            VALUE "FileVersion", "1.6.1.0"
+            VALUE "FileVersion", "1.6.2.0"
             VALUE "InternalName", "NoxPlayer"
             VALUE "OriginalFilename", "NoxPlayer.exe"
             VALUE "ProductName", "NoxPlayer"
-            VALUE "ProductVersion", "1.6.1.0"
+            VALUE "ProductVersion", "1.6.2.0"
         END
     END
     BLOCK "VarFileInfo"

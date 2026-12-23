@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NoxPlayer VERSION 1.6.1 LANGUAGES CXX)
+project(NoxPlayer VERSION 1.6.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -91,6 +91,7 @@ add_executable(NoxPlayer WIN32
     src/overlay_input.cpp
     src/main_window.hpp
     src/main_window.cpp
+    src/main_window_layout.cpp
     src/main_window_playback.cpp
     src/main_window_commands.cpp
     src/main_window_url.cpp

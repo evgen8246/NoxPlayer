@@ -26,10 +26,8 @@ HRESULT bind_mpv_imports() {
 }
 
 bool load_mpv_library() {
-    std::wstring exe(32768, L'\0');
-    const DWORD length = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
-    if (!length || length >= exe.size()) return false;
-    exe.resize(length);
+    const std::wstring exe = current_exe_path();
+    if (exe.empty()) return false;
     const auto dll = std::filesystem::path(exe).parent_path() / L"libmpv-2.dll";
     HMODULE library = LoadLibraryExW(dll.c_str(), nullptr,
         LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);

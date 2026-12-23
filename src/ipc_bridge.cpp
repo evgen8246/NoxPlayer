@@ -129,19 +129,6 @@ std::string extract_json_string(const std::string& json, std::string_view key) {
     return result;
 }
 
-std::wstring get_exe_path() {
-    std::wstring buf(MAX_PATH, L'\0');
-    while (true) {
-        const DWORD n = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
-        if (n == 0) return {};
-        if (n < buf.size() - 1) {
-            buf.resize(n);
-            return buf;
-        }
-        buf.resize(buf.size() * 2);
-    }
-}
-
 std::wstring get_appdata_dir() {
     PWSTR raw = nullptr;
     std::wstring base = L".";
@@ -244,7 +231,7 @@ bool IpcBridge::send_json_to_pipe(const std::string& utf8_json, bool launch_if_m
     HANDLE pipe = try_open();
     if (pipe == INVALID_HANDLE_VALUE && launch_if_missing) {
         // Запускаем основной экземпляр NoxPlayer.exe и ждём поднятия пайпа до 3 сек
-        const std::wstring exe = get_exe_path();
+        const std::wstring exe = current_exe_path();
         if (!exe.empty()) {
             STARTUPINFOW si{sizeof(si)};
             PROCESS_INFORMATION pi{};
@@ -276,7 +263,7 @@ bool IpcBridge::send_json_to_pipe(const std::string& utf8_json, bool launch_if_m
 bool IpcBridge::register_native_messaging_host(std::wstring_view extension_id) {
     if (extension_id.empty()) return false;
 
-    const std::wstring exe = get_exe_path();
+    const std::wstring exe = current_exe_path();
     if (exe.empty()) return false;
 
     const fs::path app_dir(get_appdata_dir());
