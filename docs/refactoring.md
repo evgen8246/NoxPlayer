@@ -18,7 +18,7 @@
 
 ## Направление зависимостей
 
-- `MainWindow` координирует сообщения, очередь, движок, оверлей и интеграцию Windows. Файловые диалоги, контекстное меню и команды мыши находятся в `main_window_commands.cpp`. Диалог URL находится в `main_window_url.cpp`.
+- `MainWindow` координирует сообщения, очередь, движок, оверлей и интеграцию Windows. Геометрия окна, fullscreen и мини-окно (PiP) вынесены в `main_window_layout.cpp`, загрузка медиа и callbacks — в `main_window_playback.cpp`, файловые диалоги, контекстное меню и команды мыши — в `main_window_commands.cpp`, диалоги — в `main_window_url.cpp` и `main_window_settings.cpp`. Актуальная карта модулей — в [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md).
 - `MpvEngine` владеет сеансом libmpv. Изменения состояния, чтение свойств и запись журнала идут из UI-потока. Вызов wakeup из libmpv публикует сообщение и возвращается. `playback_state.hpp` содержит данные для движка и оверлея без зависимости от Windows и libmpv.
 - `OverlayWindow` хранит состояние собственного окна и анимаций. `overlay_input.cpp` обрабатывает сообщения, `overlay_draw.cpp` рассчитывает геометрию и рисует, `overlay_graphics.cpp` управляет DXGI, D3D11, D2D и DirectComposition.
 - `ThumbGenerator` координирует один рабочий поток, запросы и LRU. `thumb_decoder.cpp` управляет ленивым экземпляром libmpv (`MPV_RENDER_API_TYPE_SW`, без внешнего `ffmpeg.exe`). CPU-кадр доступен через неизменяемый shared_ptr, а текстура создаётся в UI-потоке.

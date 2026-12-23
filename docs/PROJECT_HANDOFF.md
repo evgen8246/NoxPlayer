@@ -20,7 +20,7 @@
 - **Установщик и CI:** Inno Setup 6 (`installer.iss`), GitHub Actions (`.github/workflows/windows.yml` на `windows-2022` и `windows-2025`).
 
 ### Жёсткие архитектурные и визуальные правила
-1. **Стиль стекла HUD:** только плоские кэшированные `ID2D1SolidColorBrush` — **без диагональных бликов и без градиентных ободков**.
+1. **Стиль стекла HUD и тема:** цвета, прозрачность, ободки и базовые размеры элементов заданы в [design_theme.hpp](../src/design_theme.hpp) (строго по `noxplayer-theme (8).json` / `design/editor/theme.js`). `draw_glass_surface()` использует кэшированные `ID2D1SolidColorBrush`, а `draw_themed_glass()` — `theme_brush_` и слабый линейный блик `theme_sheen_` (`0.06f`). Диалоги (`IDD_SETTINGS`, `IDD_OPEN_URL`) используют `WS_EX_LAYERED` + `LWA_ALPHA` (`54%` для настроек, `22%` для URL).
 2. **Не парсить Kodik в C++:** ссылки обфусцируются и живут ограниченное время. Перехват `.m3u8`/`.mpd` + заголовков (`Referer`, `Origin`, `User-Agent`, `Cookie`) выполняется в браузерном расширении MV3 через `chrome.webRequest.onBeforeSendHeaders` со `["requestHeaders", "extraHeaders"]`.
 3. **Сброс заголовков на локальных файлах:** `MpvEngine::load_file()` обязан очищать `referrer`, `user-agent`, `http-header-fields` и `force-media-title`, чтобы они не протекали из предыдущего сетевого потока.
 4. **Миниатюры (`ThumbGenerator`):** для сетевых URL (содержащих `://`) генерация миниатюр отключена.
@@ -48,6 +48,10 @@ NoxPlayer/
 │   ├── popup.html / popup.js     # UI списка потоков с логотипом NoxPlayer и защитой от двойного клика
 │   ├── install.bat / install.ps1 # Автоматическая установка и регистрация Native Messaging
 │   └── README.md                 # Установка и регистрация расширения
+├── design/
+│   ├── ui_mockup.html            # Ранний макет HUD
+│   ├── player-home-B.html        # Макет стартовой страницы
+│   └── editor/                   # Интерактивный конструктор дизайна (index.html, theme.js, app.js, style.css)
 ├── docs/
 │   ├── development.md            # Инструкция по сборке, тестам и выпуску
 │   ├── refactoring.md            # Разбор рефакторинга после 1.0.0
@@ -56,7 +60,7 @@ NoxPlayer/
 │   ├── app.ico, app.manifest     # Иконка (16–256 px), PerMonitorV2, longPathAware, version 1.6.2.0
 │   ├── NoxPlayer.rc, resource.h  # VS_VERSION_INFO, IDD_OPEN_URL, IDD_SETTINGS
 ├── scripts/
-│   ├── setup-libmpv.ps1          # Загрузка проверенных по SHA-256 libmpv + FFmpeg, генерация mpv.lib
+│   ├── setup-libmpv.ps1          # Загрузка проверенных по SHA-256 libmpv (и FFmpeg только для CI-тестов), генерация mpv.lib
 │   ├── setup-vulkan-loader.ps1   # Сборка Vulkan Loader из исходников
 │   ├── measure-startup.ps1       # Замеры отклика окна и начала воспроизведения
 │   ├── test-windows.ps1          # E2E-проверки на PowerShell 7 (плейлист, скраб, миниатюры, HTTP/HTTPS URL)
@@ -64,6 +68,8 @@ NoxPlayer/
 ├── src/
 │   ├── main.cpp                  # wWinMain: CLI-флаги --native-host и --register-browser <ID>
 │   ├── app_config.hpp/.cpp       # player.ini и конфигурационный каталог
+│   ├── design_theme.hpp          # Константы цветов, прозрачности и геометрии темы (по theme.js)
+│   ├── window_appearance.hpp/.cpp # Оформление диалогов (тёмные поля, LWA_ALPHA 54%/22%, скругления)
 │   ├── recent.hpp/.cpp           # История недавних локальных видео
 │   ├── player_settings.hpp/.cpp  # Переносимый разбор и запись настроек
 │   ├── playback_options.hpp      # Лимиты и пресеты буфера, скорости, громкости, масштаба
@@ -85,8 +91,9 @@ NoxPlayer/
 │   ├── playback_state.hpp        # Чистые структуры состояния (без Win32/libmpv)
 │   ├── overlay_window.hpp/.cpp   # Жизненный цикл оверлея, анимации, DPI, миниатюра
 │   ├── overlay_graphics.cpp      # D3D11, DXGI, D2D1.1, DirectComposition, кэш кистей
-│   ├── overlay_draw.cpp          # Геометрия HUD, компактная верхняя панель, капсулы, тултипы, OSD
-│   ├── overlay_menus.cpp         # Всплывающие меню и панель плейлиста
+│   ├── overlay_draw.cpp          # Геометрия HUD, компактная верхняя панель, мини-окно, ползунок громкости, тултипы, OSD
+│   ├── overlay_home.cpp          # Стартовая страница, карточки недавних видео и зона перетаскивания
+│   ├── overlay_menus.cpp         # Всплывающие меню (скорость, аудио/субтитры с обрезкой/скроллом) и панель плейлиста
 │   ├── playlist_viewport.hpp     # Диапазон видимых строк и координаты выбора
 │   ├── overlay_input.cpp         # Ввод мыши, скраббинг, ресайз за 8 краёв/углов окна
 │   ├── media_import.hpp/.cpp     # Фоновое сканирование папок с отменой
@@ -107,8 +114,9 @@ NoxPlayer/
     ├── http_media_url.cpp        # Переносимый тест валидации URL
     ├── playback.cpp              # Конец файла, буферизация и позиция
     ├── settings.cpp              # Настройки, пресеты и отображение времени
-    ├── thumbnail_cache.cpp       # LRU, интервалы и запрет сетевых превью
-    └── thumbnails.cpp            # Windows-тест миниатюр libmpv и сброса кэша
+│   ├── thumbnail_cache.cpp       # LRU, интервалы и запрет сетевых превью
+│   ├── recent.cpp                # Windows-тест истории недавних видео (входит в ctest)
+│   └── thumbnails.cpp            # Windows-тест миниатюр libmpv и сброса кэша
 ```
 
 ---
