@@ -28,6 +28,7 @@ public:
 
 private:
     bool ensure_mpv();
+    bool read_video_size();
     bool load_media(const std::wstring& media_path, const std::atomic_bool& stop);
 
     mpv_handle* mpv_ = nullptr;

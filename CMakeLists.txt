@@ -14,6 +14,7 @@ endif()
 find_package(Threads REQUIRED)
 add_library(nox_core STATIC
     src/http_media_url.cpp
+    src/json_text.cpp
     src/media_import.cpp
     src/media_inputs.cpp
     src/playback_format.cpp
@@ -32,6 +33,7 @@ if (BUILD_TESTING)
         add_test(NAME ${name} COMMAND ${name}-test)
     endfunction()
     nox_test(playlist playlist)
+    nox_test(json-text json_text)
     nox_test(scrub scrub_throttle)
     nox_test(http-media-url http_media_url)
     nox_test(settings settings)
@@ -50,16 +52,19 @@ enable_language(RC)
 
 set(MPV_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpv" CACHE PATH "Path to libmpv SDK")
 
+add_library(nox_platform STATIC src/win_util.cpp)
+target_include_directories(nox_platform PUBLIC src)
+
 add_library(nox_thumbnails STATIC src/thumb_generator.cpp src/thumb_decoder.cpp)
 target_include_directories(nox_thumbnails PRIVATE "${MPV_ROOT}/include")
-target_link_libraries(nox_thumbnails PUBLIC nox_core)
+target_link_libraries(nox_thumbnails PUBLIC nox_core PRIVATE nox_platform)
 
 if (BUILD_TESTING)
     add_executable(thumbnails-test tests/thumbnails.cpp)
     target_link_libraries(thumbnails-test PRIVATE nox_thumbnails)
 
-    add_executable(recent-test tests/recent.cpp src/recent.cpp src/app_config.cpp src/win_util.cpp)
-    target_link_libraries(recent-test PRIVATE nox_core shell32 ole32 uuid)
+    add_executable(recent-test tests/recent.cpp src/recent.cpp src/app_config.cpp)
+    target_link_libraries(recent-test PRIVATE nox_core nox_platform shell32 ole32 uuid)
     add_test(NAME recent COMMAND recent-test)
 endif()
 
@@ -68,7 +73,6 @@ add_executable(NoxPlayer WIN32
     src/app_config.hpp
     src/app_config.cpp
     src/win_util.hpp
-    src/win_util.cpp
     src/window_appearance.cpp
     src/taskbar_progress.hpp
     src/taskbar_progress.cpp
@@ -98,6 +102,8 @@ add_executable(NoxPlayer WIN32
     src/main_window_settings.cpp
     src/ipc_bridge.hpp
     src/ipc_bridge.cpp
+    src/browser_registration.hpp
+    src/browser_registration.cpp
     resources/resource.h
     resources/NoxPlayer.rc
 )
@@ -136,6 +142,7 @@ target_link_libraries(NoxPlayer PRIVATE
     comctl32
     nox_thumbnails
     nox_core
+    nox_platform
     runtimeobject
     shell32
     comdlg32

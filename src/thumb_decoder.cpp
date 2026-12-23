@@ -10,16 +10,9 @@
 #include <format>
 #include <string_view>
 
-namespace {
+#include "win_util.hpp"
 
-std::string wide_to_utf8(std::wstring_view w) {
-    if (w.empty()) return {};
-    const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-    if (n <= 0) return {};
-    std::string out(static_cast<size_t>(n), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), out.data(), n, nullptr, nullptr);
-    return out;
-}
+namespace {
 
 struct MpvApi {
     HMODULE module = nullptr;
@@ -36,10 +29,7 @@ struct MpvApi {
 
     bool load() {
         if (module) return true;
-        std::wstring exe(32768, L'\0');
-        const DWORD len = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
-        if (len && len < exe.size()) {
-            exe.resize(len);
+        if (const std::wstring exe = current_exe_path(); !exe.empty()) {
             const auto dll = std::filesystem::path(exe).parent_path() / L"libmpv-2.dll";
             module = LoadLibraryExW(dll.c_str(), nullptr,
                 LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -148,7 +138,7 @@ bool ThumbDecoder::load_media(const std::wstring& media_path, const std::atomic_
     video_w_ = 0;
     video_h_ = 0;
 
-    const std::string utf8 = wide_to_utf8(media_path);
+    const std::string utf8 = utf16_to_utf8(media_path);
     const char* cmd[] = {"loadfile", utf8.c_str(), "replace", nullptr};
     if (api.command(mpv_, cmd) < 0) return false;
 
@@ -163,31 +153,25 @@ bool ThumbDecoder::load_media(const std::wstring& media_path, const std::atomic_
             loaded_path_ = media_path;
         }
         if (ev->event_id == MPV_EVENT_VIDEO_RECONFIG || ev->event_id == MPV_EVENT_PLAYBACK_RESTART) {
-            int64_t dw = 0, dh = 0;
-            if (api.get_property(mpv_, "dwidth", MPV_FORMAT_INT64, &dw) >= 0 &&
-                api.get_property(mpv_, "dheight", MPV_FORMAT_INT64, &dh) >= 0 &&
-                dw > 0 && dh > 0) {
-                video_w_ = static_cast<int>(dw);
-                video_h_ = static_cast<int>(dh);
-                if (loaded) return true;
-            }
+            if (read_video_size() && loaded) return true;
         }
         if (ev->event_id == MPV_EVENT_END_FILE) {
             const auto* end = static_cast<const mpv_event_end_file*>(ev->data);
             if (end && end->reason == MPV_END_FILE_REASON_ERROR) return false;
         }
     }
-    if (loaded) {
-        int64_t dw = 0, dh = 0;
-        if (api.get_property(mpv_, "dwidth", MPV_FORMAT_INT64, &dw) >= 0 &&
-            api.get_property(mpv_, "dheight", MPV_FORMAT_INT64, &dh) >= 0 &&
-            dw > 0 && dh > 0) {
-            video_w_ = static_cast<int>(dw);
-            video_h_ = static_cast<int>(dh);
-            return true;
-        }
-    }
-    return false;
+    return loaded && read_video_size();
+}
+
+bool ThumbDecoder::read_video_size() {
+    auto& api = mpv_api();
+    int64_t width = 0, height = 0;
+    if (api.get_property(mpv_, "dwidth", MPV_FORMAT_INT64, &width) < 0 ||
+        api.get_property(mpv_, "dheight", MPV_FORMAT_INT64, &height) < 0 ||
+        width <= 0 || height <= 0) return false;
+    video_w_ = static_cast<int>(width);
+    video_h_ = static_cast<int>(height);
+    return true;
 }
 
 std::optional<ThumbFrame> ThumbDecoder::decode(

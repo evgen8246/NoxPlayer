@@ -4,8 +4,10 @@
 #include <shlobj.h>
 
 #include <filesystem>
-#include <format>
 #include <fstream>
+#include <sstream>
+
+#include "win_util.hpp"
 
 namespace fs = std::filesystem;
 
@@ -66,16 +68,7 @@ void AppConfig::load() {
 }
 
 void AppConfig::save() const {
-    const fs::path path(config_file_path());
-    const fs::path temp = path.parent_path() / std::format(
-        L"player.{}.{}.tmp", GetCurrentProcessId(), GetTickCount64());
-    std::ofstream out(temp, std::ios::trunc);
-    if (!out.is_open()) return;
-
-    write(out);
-    out.close();
-    if (!out || !MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        std::error_code ec;
-        fs::remove(temp, ec);
-    }
+    std::ostringstream text;
+    write(text);
+    write_file_atomically(config_file_path(), text.str());
 }

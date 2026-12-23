@@ -4,9 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <format>
 #include <fstream>
 #include <iomanip>
+#include <sstream>
 #include <windows.h>
 
 namespace {
@@ -77,16 +77,9 @@ void RecentVideos::remember(const std::wstring& path, double pos, double duratio
         items_.insert(items_.begin(), {path, pos, duration});
     if (items_.size() > 4) items_.resize(4);
 
-    const auto temp = file.parent_path() / std::format(
-        L"recent.{}.{}.tmp", GetCurrentProcessId(), GetTickCount64());
-    std::ofstream out(temp, std::ios::trunc);
-    if (!out.is_open()) return;
-    out << std::setprecision(17);
+    std::ostringstream text;
+    text << std::setprecision(17);
     for (const auto& item : items_)
-        out << item.position << ' ' << item.duration << ' ' << std::quoted(utf16_to_utf8(item.path)) << '\n';
-    out.close();
-    if (!out || !MoveFileExW(temp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        std::error_code error;
-        fs::remove(temp, error);
-    }
+        text << item.position << ' ' << item.duration << ' ' << std::quoted(utf16_to_utf8(item.path)) << '\n';
+    write_file_atomically(file, text.str());
 }

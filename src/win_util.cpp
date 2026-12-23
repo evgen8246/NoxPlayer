@@ -2,6 +2,9 @@
 
 #include <windows.h>
 
+#include <format>
+#include <fstream>
+
 std::string utf16_to_utf8(std::wstring_view wide) {
     if (wide.empty()) return {};
     const int needed = WideCharToMultiByte(
@@ -43,4 +46,19 @@ std::wstring current_exe_path() {
         }
         buf.resize(buf.size() * 2);
     }
+}
+
+bool write_file_atomically(const std::filesystem::path& path, std::string_view text) {
+    const auto temp = path.parent_path() / std::format(L"{}.{}.{}.tmp",
+        path.stem().wstring(), GetCurrentProcessId(), GetTickCount64());
+    std::ofstream out(temp, std::ios::trunc);
+    if (!out.is_open()) return false;
+    out << text;
+    out.close();
+    if (out && MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        return true;
+    }
+    std::error_code error;
+    std::filesystem::remove(temp, error);
+    return false;
 }

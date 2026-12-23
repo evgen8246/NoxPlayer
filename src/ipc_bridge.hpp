@@ -22,7 +22,6 @@ struct MediaOpenRequest {
 class IpcBridge {
 public:
     static constexpr const wchar_t* kPipeName = L"\\\\.\\pipe\\MiniPlayerIpc";
-    static constexpr const wchar_t* kNativeHostName = L"com.miniplayer.bridge";
 
     IpcBridge() = default;
     ~IpcBridge();
@@ -35,11 +34,7 @@ public:
     // и возвращает код выхода процесса.
     static int run_native_host_mode();
 
-    // Режим 2: Вызывается из main.cpp при `NoxPlayer.exe --register-browser <extension_id>`
-    // Создаёт native_host.json в %APPDATA%\MiniPlayer\ и регистрирует HKCU для Chrome и Edge.
-    static bool register_native_messaging_host(std::wstring_view extension_id);
-
-    // Режим 3: Сервер Named Pipe внутри основного окна MainWindow (Single-Instance)
+    // Режим 2: Сервер Named Pipe внутри основного окна MainWindow (Single-Instance)
     void start_server(HWND target_hwnd, UINT notify_msg);
     void stop_server();
 
@@ -50,6 +45,7 @@ private:
     static std::optional<MediaOpenRequest> parse_request_json(const std::string& utf8_json);
 
     void server_loop();
+    void receive_request(HANDLE pipe);
 
     HWND target_hwnd_ = nullptr;
     UINT notify_msg_ = 0;

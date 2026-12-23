@@ -1,146 +1,10 @@
 #include "ipc_bridge.hpp"
+#include "json_text.hpp"
 #include "win_util.hpp"
 
-#include <shlobj.h>
-
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
-#include <vector>
-
-namespace fs = std::filesystem;
 
 namespace {
-
-std::string json_escape(std::string_view s) {
-    std::string out;
-    out.reserve(s.size() + 16);
-    for (char c : s) {
-        switch (c) {
-            case '\\': out += "\\\\"; break;
-            case '"':  out += "\\\""; break;
-            case '\n': out += "\\n";  break;
-            case '\r': out += "\\r";  break;
-            case '\t': out += "\\t";  break;
-            default:   out.push_back(c); break;
-        }
-    }
-    return out;
-}
-
-void append_utf8_codepoint(std::string& out, uint32_t cp) {
-    if (cp <= 0x7F) {
-        out.push_back(static_cast<char>(cp));
-    } else if (cp <= 0x7FF) {
-        out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else if (cp <= 0xFFFF) {
-        out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else if (cp <= 0x10FFFF) {
-        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    }
-}
-
-bool parse_hex4(const std::string& s, size_t pos, uint32_t& value) {
-    if (pos + 4 > s.size()) return false;
-    value = 0;
-    for (size_t i = 0; i < 4; ++i) {
-        const char c = s[pos + i];
-        uint32_t digit = 0;
-        if (c >= '0' && c <= '9') digit = static_cast<uint32_t>(c - '0');
-        else if (c >= 'a' && c <= 'f') digit = static_cast<uint32_t>(10 + c - 'a');
-        else if (c >= 'A' && c <= 'F') digit = static_cast<uint32_t>(10 + c - 'A');
-        else return false;
-        value = (value << 4) | digit;
-    }
-    return true;
-}
-
-// Минимальный безопасный извлекатель строкового поля из плоского JSON-объекта
-std::string extract_json_string(const std::string& json, std::string_view key) {
-    const std::string pattern = "\"" + std::string(key) + "\"";
-    size_t search_from = 0;
-    size_t value_pos = std::string::npos;
-
-    while (search_from < json.size()) {
-        size_t pos = json.find(pattern, search_from);
-        if (pos == std::string::npos) return {};
-        size_t after = pos + pattern.size();
-        while (after < json.size() && (json[after] == ' ' || json[after] == '\t' || json[after] == '\r' || json[after] == '\n')) {
-            ++after;
-        }
-        if (after < json.size() && json[after] == ':') {
-            ++after;
-            while (after < json.size() && (json[after] == ' ' || json[after] == '\t' || json[after] == '\r' || json[after] == '\n')) {
-                ++after;
-            }
-            if (after < json.size() && json[after] == '"') {
-                value_pos = after + 1;
-                break;
-            }
-            return {};
-        }
-        search_from = pos + pattern.size();
-    }
-
-    if (value_pos == std::string::npos) return {};
-    size_t pos = value_pos;
-
-    std::string result;
-    while (pos < json.size()) {
-        const char c = json[pos++];
-        if (c == '"') break;
-        if (c == '\\' && pos < json.size()) {
-            const char esc = json[pos++];
-            switch (esc) {
-                case '"':  result.push_back('"');  break;
-                case '\\': result.push_back('\\'); break;
-                case '/':  result.push_back('/');  break;
-                case 'n':  result.push_back('\n'); break;
-                case 'r':  result.push_back('\r'); break;
-                case 't':  result.push_back('\t'); break;
-                case 'u': {
-                    uint32_t cp = 0;
-                    if (parse_hex4(json, pos, cp)) {
-                        pos += 4;
-                        if (cp >= 0xD800 && cp <= 0xDBFF && pos + 6 <= json.size() &&
-                            json[pos] == '\\' && json[pos + 1] == 'u') {
-                            uint32_t low = 0;
-                            if (parse_hex4(json, pos + 2, low) && low >= 0xDC00 && low <= 0xDFFF) {
-                                pos += 6;
-                                cp = 0x10000 + (((cp - 0xD800) << 10) | (low - 0xDC00));
-                            }
-                        }
-                        append_utf8_codepoint(result, cp);
-                    }
-                    break;
-                }
-                default:   result.push_back(esc);  break;
-            }
-        } else {
-            result.push_back(c);
-        }
-    }
-    return result;
-}
-
-std::wstring get_appdata_dir() {
-    PWSTR raw = nullptr;
-    std::wstring base = L".";
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &raw)) && raw) {
-        base = raw;
-        CoTaskMemFree(raw);
-    }
-    const fs::path dir = fs::path(base) / L"MiniPlayer";
-    std::error_code ec;
-    fs::create_directories(dir, ec);
-    return dir.wstring();
-}
 
 bool read_exact(HANDLE handle, void* buffer, size_t size) {
     if (!handle || handle == INVALID_HANDLE_VALUE) return false;
@@ -172,21 +36,23 @@ bool write_exact(HANDLE handle, const void* buffer, size_t size) {
     return true;
 }
 
-void write_native_response(HANDLE h_out, const std::string& json) {
-    const uint32_t len = static_cast<uint32_t>(json.size());
-    write_exact(h_out, &len, sizeof(len));
-    write_exact(h_out, json.data(), json.size());
+// Native Messaging and the pipe share one framing: u32 length, then UTF-8 JSON.
+constexpr uint32_t kMaxMessageBytes = 1024 * 1024;
+
+enum class FrameError { None, BadLength, Truncated };
+
+FrameError read_message(HANDLE handle, std::string& json) {
+    uint32_t len = 0;
+    if (!read_exact(handle, &len, sizeof(len)) || len == 0 || len > kMaxMessageBytes) {
+        return FrameError::BadLength;
+    }
+    json.assign(len, '\0');
+    return read_exact(handle, json.data(), len) ? FrameError::None : FrameError::Truncated;
 }
 
-bool set_hkcu_default_string(const wchar_t* subkey, const std::wstring& value) {
-    HKEY key = nullptr;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER, subkey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) != ERROR_SUCCESS) {
-        return false;
-    }
-    const DWORD bytes = static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t));
-    const LONG rc = RegSetValueExW(key, nullptr, 0, REG_SZ, reinterpret_cast<const BYTE*>(value.c_str()), bytes);
-    RegCloseKey(key);
-    return rc == ERROR_SUCCESS;
+bool write_message(HANDLE handle, std::string_view json) {
+    const uint32_t len = static_cast<uint32_t>(json.size());
+    return write_exact(handle, &len, sizeof(len)) && write_exact(handle, json.data(), json.size());
 }
 
 } // namespace
@@ -202,24 +68,24 @@ int IpcBridge::run_native_host_mode() {
         return 1;
     }
 
-    uint32_t len = 0;
-    if (!read_exact(h_in, &len, sizeof(len)) || len == 0 || len > 1024 * 1024) {
-        write_native_response(h_out, R"({"ok":false,"error":"invalid_length"})");
-        return 1;
-    }
-
-    std::string payload(len, '\0');
-    if (!read_exact(h_in, payload.data(), len)) {
-        write_native_response(h_out, R"({"ok":false,"error":"incomplete_read"})");
-        return 1;
+    std::string payload;
+    switch (read_message(h_in, payload)) {
+        case FrameError::BadLength:
+            write_message(h_out, R"({"ok":false,"error":"invalid_length"})");
+            return 1;
+        case FrameError::Truncated:
+            write_message(h_out, R"({"ok":false,"error":"incomplete_read"})");
+            return 1;
+        case FrameError::None:
+            break;
     }
 
     if (send_json_to_pipe(payload, true)) {
-        write_native_response(h_out, R"({"ok":true})");
+        write_message(h_out, R"({"ok":true})");
         return 0;
     }
 
-    write_native_response(h_out, R"({"ok":false,"error":"pipe_connect_failed"})");
+    write_message(h_out, R"({"ok":false,"error":"pipe_connect_failed"})");
     return 1;
 }
 
@@ -252,66 +118,23 @@ bool IpcBridge::send_json_to_pipe(const std::string& utf8_json, bool launch_if_m
 
     if (pipe == INVALID_HANDLE_VALUE) return false;
 
-    const uint32_t len = static_cast<uint32_t>(utf8_json.size());
-    const bool ok = write_exact(pipe, &len, sizeof(len)) &&
-                    write_exact(pipe, utf8_json.data(), utf8_json.size());
+    const bool ok = write_message(pipe, utf8_json);
     FlushFileBuffers(pipe);
     CloseHandle(pipe);
     return ok;
 }
 
-bool IpcBridge::register_native_messaging_host(std::wstring_view extension_id) {
-    if (extension_id.empty()) return false;
-
-    const std::wstring exe = current_exe_path();
-    if (exe.empty()) return false;
-
-    const fs::path app_dir(get_appdata_dir());
-    const fs::path manifest_path = app_dir / L"native_host.json";
-    const fs::path bat_path = app_dir / L"native_host.bat";
-
-    // Chrome/Edge Native Messaging запускает файл без аргументов, поэтому создаём мини-обёртку .bat
-    {
-        std::ofstream bat(bat_path, std::ios::binary | std::ios::trunc);
-        if (!bat.is_open()) return false;
-        bat << "@echo off\r\n"
-            << "chcp 65001 >nul\r\n"
-            << "\"" << utf16_to_utf8(exe) << "\" --native-host\r\n";
-    }
-
-    {
-        std::ofstream mf(manifest_path, std::ios::binary | std::ios::trunc);
-        if (!mf.is_open()) return false;
-        mf << "{\n"
-           << "  \"name\": \"" << utf16_to_utf8(kNativeHostName) << "\",\n"
-           << "  \"description\": \"NoxPlayer Native Messaging Bridge\",\n"
-           << "  \"path\": \"" << json_escape(utf16_to_utf8(bat_path.wstring())) << "\",\n"
-           << "  \"type\": \"stdio\",\n"
-           << "  \"allowed_origins\": [\n"
-           << "    \"chrome-extension://" << json_escape(utf16_to_utf8(extension_id)) << "/\"\n"
-           << "  ]\n"
-           << "}\n";
-    }
-
-    const std::wstring mf_str = manifest_path.wstring();
-    const bool ok_chrome = set_hkcu_default_string(
-        L"Software\\Google\\Chrome\\NativeMessagingHosts\\com.miniplayer.bridge", mf_str);
-    const bool ok_edge = set_hkcu_default_string(
-        L"Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.miniplayer.bridge", mf_str);
-    return ok_chrome || ok_edge;
-}
-
 std::optional<MediaOpenRequest> IpcBridge::parse_request_json(const std::string& utf8_json) {
-    const std::string url = extract_json_string(utf8_json, "url");
+    const std::string url = json_text::string_field(utf8_json, "url");
     if (url.empty()) return std::nullopt;
 
     MediaOpenRequest req;
     req.url        = utf8_to_utf16(url);
-    req.title      = utf8_to_utf16(extract_json_string(utf8_json, "title"));
-    req.referer    = utf8_to_utf16(extract_json_string(utf8_json, "referer"));
-    req.origin     = utf8_to_utf16(extract_json_string(utf8_json, "origin"));
-    req.user_agent = utf8_to_utf16(extract_json_string(utf8_json, "user_agent"));
-    req.cookie     = utf8_to_utf16(extract_json_string(utf8_json, "cookie"));
+    req.title      = utf8_to_utf16(json_text::string_field(utf8_json, "title"));
+    req.referer    = utf8_to_utf16(json_text::string_field(utf8_json, "referer"));
+    req.origin     = utf8_to_utf16(json_text::string_field(utf8_json, "origin"));
+    req.user_agent = utf8_to_utf16(json_text::string_field(utf8_json, "user_agent"));
+    req.cookie     = utf8_to_utf16(json_text::string_field(utf8_json, "cookie"));
     return req;
 }
 
@@ -343,6 +166,18 @@ std::optional<MediaOpenRequest> IpcBridge::pop_pending_request() {
     return req;
 }
 
+void IpcBridge::receive_request(HANDLE pipe) {
+    std::string json;
+    if (read_message(pipe, json) != FrameError::None) return;
+    auto request = parse_request_json(json);
+    if (!request) return;
+    {
+        std::lock_guard lock(queue_mtx_);
+        pending_.push(std::move(*request));
+    }
+    if (target_hwnd_) PostMessageW(target_hwnd_, notify_msg_, 0, 0);
+}
+
 void IpcBridge::server_loop() {
     while (!stop_.load(std::memory_order_acquire)) {
         HANDLE pipe = CreateNamedPipeW(
@@ -366,23 +201,7 @@ void IpcBridge::server_loop() {
             break;
         }
         const BOOL connected = ConnectNamedPipe(pipe, nullptr) || (GetLastError() == ERROR_PIPE_CONNECTED);
-        if (connected && !stop_.load(std::memory_order_acquire)) {
-            uint32_t len = 0;
-            if (read_exact(pipe, &len, sizeof(len)) && len > 0 && len <= 1024 * 1024) {
-                std::string json(len, '\0');
-                if (read_exact(pipe, json.data(), len)) {
-                    if (auto req = parse_request_json(json)) {
-                        {
-                            std::lock_guard lock(queue_mtx_);
-                            pending_.push(std::move(*req));
-                        }
-                        if (target_hwnd_) {
-                            PostMessageW(target_hwnd_, notify_msg_, 0, 0);
-                        }
-                    }
-                }
-            }
-        }
+        if (connected && !stop_.load(std::memory_order_acquire)) receive_request(pipe);
 
         DisconnectNamedPipe(pipe);
         CloseHandle(pipe);

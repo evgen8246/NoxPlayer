@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "browser_registration.hpp"
 #include "ipc_bridge.hpp"
 #include "main_window.hpp"
 #include "startup_clock.hpp"
@@ -33,7 +34,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
             break;
         }
         if (args[i] == L"--register-browser" && i + 1 < args.size()) {
-            exit_code = IpcBridge::register_native_messaging_host(args[i + 1]) ? 0 : 1;
+            exit_code = register_browser_host(args[i + 1]) ? 0 : 1;
             handled_cli_mode = true;
             break;
         }
