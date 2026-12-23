@@ -19,8 +19,16 @@
     margin-bottom: 10px;
   }
   .title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-weight: 600;
     font-size: 14px;
+  }
+  .title img {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
   }
   button.clear {
     background: rgba(255,255,255,.10);
@@ -81,7 +89,7 @@
 </head>
 <body>
   <div class="hdr">
-    <div class="title">NoxPlayer Bridge</div>
+    <div class="title"><img src="icon-32.png" alt="">NoxPlayer Bridge</div>
     <button id="clearBtn" class="clear">Очистить</button>
   </div>
   <div id="list"></div>

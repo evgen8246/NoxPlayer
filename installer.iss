@@ -1,5 +1,5 @@
 #define MyAppName "NoxPlayer"
-#define MyAppVersion "1.5.9"
+#define MyAppVersion "1.6.0"
 #define MyAppExeName "NoxPlayer.exe"
 
 [Setup]
@@ -24,6 +24,7 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "browserext"; Description: "Установить расширение для браузера (NoxPlayer Bridge для Chrome/Edge)"; GroupDescription: "Дополнительно:"; Flags: unchecked
 
 [Files]
 Source: "dist\NoxPlayer.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -34,6 +35,7 @@ Source: "dist\MPV-COPYRIGHT"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\mpv.conf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\vulkan-1.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "dist\VULKAN-LOADER-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "browser_extension\*"; DestDir: "{app}\browser_extension"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
 Root: HKLM; Subkey: "Software\Classes\NoxPlayer.Video"; ValueType: string; ValueData: "Видеофайл NoxPlayer"; Flags: uninsdeletekey
@@ -74,7 +76,9 @@ Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueTyp
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\Установить расширение для браузера"; Filename: "{app}\browser_extension\install.bat"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\browser_extension\install.bat"; Description: "Установить расширение NoxPlayer Bridge в браузер"; WorkingDir: "{app}\browser_extension"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: browserext
