@@ -23,7 +23,7 @@
 - **Установщик и CI:** Inno Setup 6 (`installer.iss`), GitHub Actions (`.github/workflows/windows.yml` на `windows-2022` и `windows-2025`).
 
 ### Жёсткие архитектурные и визуальные правила
-1. **Стиль стекла HUD и тема:** цвета, прозрачность, ободки и базовые размеры элементов заданы в [design_theme.hpp](../src/design_theme.hpp) (строго по `noxplayer-theme (8).json` / `design/editor/theme.js`). `draw_glass_surface()` использует кэшированные `ID2D1SolidColorBrush`, а `draw_themed_glass()` — `theme_brush_` и слабый линейный блик `theme_sheen_` (`0.06f`). Диалоги (`IDD_SETTINGS`, `IDD_OPEN_URL`) используют `WS_EX_LAYERED` + `LWA_ALPHA` (`54%` для настроек, `22%` для URL).
+1. **Стиль стекла HUD и тема:** цвета, прозрачность, ободки и базовые размеры элементов заданы в [design_theme.hpp](../src/design_theme.hpp) (строго по `noxplayer-theme (8).json` / `design/editor/theme.js`). `draw_themed_glass()` ([overlay_glass.cpp](../src/overlay_glass.cpp)) повторяет CSS конструктора: размывает и подкрашивает фон, рисует тень, заливку, блик в полную силу темы и ободок. Кадр видео для размытия даёт [backdrop_capture.cpp](../src/backdrop_capture.cpp) (`Windows.Graphics.Capture`, Windows 11). Диалоги (`IDD_SETTINGS`, `IDD_OPEN_URL`) непрозрачны: их фон — готовая картинка из `copy_dialog_backdrop()`, поэтому прозрачность темы (`54%` и `22%`) не затрагивает текст и поля.
 2. **Не парсить Kodik в C++:** ссылки обфусцируются и живут ограниченное время. Перехват `.m3u8`/`.mpd` + заголовков (`Referer`, `Origin`, `User-Agent`, `Cookie`) выполняется в браузерном расширении MV3 через `chrome.webRequest.onBeforeSendHeaders` со `["requestHeaders", "extraHeaders"]`.
 3. **Сброс заголовков на локальных файлах:** `MpvEngine::load_file()` обязан очищать `referrer`, `user-agent`, `http-header-fields` и `force-media-title`, чтобы они не протекали из предыдущего сетевого потока.
 4. **Миниатюры (`ThumbGenerator`):** для сетевых URL (содержащих `://`) генерация миниатюр отключена.
@@ -72,7 +72,9 @@ NoxPlayer/
 │   ├── main.cpp                  # wWinMain: CLI-флаги --native-host и --register-browser <ID>
 │   ├── app_config.hpp/.cpp       # player.ini и конфигурационный каталог
 │   ├── design_theme.hpp          # Константы цветов, прозрачности и геометрии темы (по theme.js)
-│   ├── window_appearance.hpp/.cpp # Оформление диалогов (тёмные поля, LWA_ALPHA 54%/22%, скругления)
+│   ├── window_appearance.hpp/.cpp # Оформление диалогов (размытый фон из оверлея, поля, кнопки, переключатели)
+│   ├── overlay_glass.cpp         # Стекло темы: размытие фона, тени, блик, фон диалогов
+│   ├── backdrop_capture.hpp/.cpp # Кадр видео под HUD (Windows.Graphics.Capture)
 │   ├── recent.hpp/.cpp           # История недавних локальных видео
 │   ├── player_settings.hpp/.cpp  # Переносимый разбор и запись настроек
 │   ├── playback_options.hpp      # Лимиты и пресеты буфера, скорости, громкости, масштаба

@@ -61,21 +61,22 @@ HudLayout player_layout(const HudInput& in) {
     out.settings_btn = button(4);
     for (int i = 0; i < 3; ++i) out.win_buttons[i] = button(3 - i);
 
-    const float bottom = in.height - hud_bottom;
-    const float top = bottom - hud_height;
+    const float capsule = in.width < hud_compact_width ? hud_height : hud_capsule;
+    const float bottom = in.height - hud_bottom + (capsule - hud_height) * 0.5f;
+    const float top = bottom - capsule;
     const float ctl_w = 314.0f;
     const float max_pad = std::clamp(
-        (in.width - hud_height - ctl_w - 2.0f * kCapsuleGap - 100.0f) * 0.5f,
+        (in.width - capsule - ctl_w - 2.0f * kCapsuleGap - 100.0f) * 0.5f,
         12.0f, 160.0f
     );
     float side_pad = std::clamp((in.width - hud_width) * .5f, 12.0f, max_pad);
     if (in.fullscreen) {
-        const float normal_scrub_w = in.width - 2.0f * side_pad - hud_height - ctl_w - 2.0f * kCapsuleGap;
+        const float normal_scrub_w = in.width - 2.0f * side_pad - capsule - ctl_w - 2.0f * kCapsuleGap;
         const float shrunk_scrub_w = std::min(normal_scrub_w, std::max(140.0f, normal_scrub_w * 0.70f));
         side_pad += (normal_scrub_w - shrunk_scrub_w) * 0.5f;
     }
 
-    out.play_capsule = UiRect{side_pad, top, side_pad + hud_height, bottom};
+    out.play_capsule = UiRect{side_pad, top, side_pad + capsule, bottom};
     out.ctl_capsule = UiRect{in.width - side_pad - ctl_w, top, in.width - side_pad, bottom};
     out.scrub_capsule = UiRect{
         out.play_capsule.right + kCapsuleGap,

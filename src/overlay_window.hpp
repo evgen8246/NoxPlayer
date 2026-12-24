@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include "backdrop_capture.hpp"
 #include "recent.hpp"
 #include "playback_state.hpp"
 #include "design_theme.hpp"
@@ -80,6 +81,12 @@ public:
     void finish_scrubbing(bool release_capture);
     void cancel_drag();
     void render();
+
+    // The modal dialog shown over the player, or null. Redraws the overlay.
+    void set_dialog(HWND dialog, const design_theme::Glass& glass);
+    // Fills top-down BGRA rows with the glass that belongs behind the dialog.
+    bool copy_dialog_backdrop(SIZE size, std::uint32_t* pixels);
+    std::function<void()> on_dialog_backdrop;
 
     HWND hwnd() const { return hwnd_; }
 
@@ -150,6 +157,7 @@ private:
     bool create_device_resources();
     bool attach_back_buffer();
     void release_device_resources();
+    void release_window_bitmaps();
     void ensure_glass_brushes();
     void release_glass_brushes();
     void resize_swap_chain(UINT width, UINT height);
@@ -166,7 +174,19 @@ private:
     void load_home_logo();
     D2D1_RECT_F home_file_{}, home_url_{}, home_drop_{}, cards_[4]{};
     void draw_top_bar();
-    void draw_glass_surface(const D2D1_RECT_F& rect, float radius, bool is_menu, float alpha);
+    // Glass (overlay_glass.cpp)
+    bool ensure_glass_resources();
+    bool update_backdrop();
+    void stop_backdrop();
+    void collect_backdrop(const D2D1_RECT_F& area);
+    void fill_backdrop(const D2D1_ROUNDED_RECT& shape, const design_theme::Glass& glass,
+                       float alpha, D2D1_POINT_2F offset);
+    void draw_shadow(const D2D1_ROUNDED_RECT& shape, float size, float drop, const D2D1_COLOR_F& color);
+    void draw_glass_shadow(const D2D1_RECT_F& rect, float radius,
+                           const design_theme::Glass& glass, float alpha);
+    void draw_glass_tint(const D2D1_RECT_F& rect, float radius,
+                         const design_theme::Glass& glass, float alpha);
+    D2D1_RECT_F dialog_rect() const;
     void draw_themed_glass(const D2D1_RECT_F& rect, float radius,
                            const design_theme::Glass& glass, float alpha = 1.f);
     design_theme::Glass hud_glass() const;
@@ -190,6 +210,7 @@ private:
     static constexpr UINT_PTR kTimerPopupAnim   = 41;
     static constexpr UINT_PTR kTimerOsdHide     = 42;
     static constexpr UINT_PTR kTimerVideoClick = 43;
+    static constexpr UINT_PTR kTimerBackdrop    = 44;
     static constexpr UINT     kPopupAnimMs      = 16;
 
     static constexpr float kCapsuleRadius       = 32.0f;
@@ -274,6 +295,21 @@ private:
     Microsoft::WRL::ComPtr<ID2D1Device> d2d_device_;
     Microsoft::WRL::ComPtr<ID2D1DeviceContext> d2d_context_;
     Microsoft::WRL::ComPtr<ID2D1Bitmap1> target_bitmap_;
+    // The overlay is drawn into scene_ so that glass can sample what is already
+    // there. under_ holds that sample together with the video below it.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> scene_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> under_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> video_frame_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> panel_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> panel_copy_;
+    Microsoft::WRL::ComPtr<ID2D1Effect> blur_;
+    Microsoft::WRL::ComPtr<ID2D1Effect> tone_;
+    Microsoft::WRL::ComPtr<ID2D1Effect> shadow_;
+    BackdropCapture capture_;
+    bool capture_failed_ = false;
+    ULONGLONG capture_started_ = 0;
+    HWND dialog_ = nullptr;
+    design_theme::Glass dialog_glass_ = design_theme::settings;
     Microsoft::WRL::ComPtr<ID2D1Bitmap1> home_logo_;
     Microsoft::WRL::ComPtr<IDCompositionDevice> dcomp_device_;
     Microsoft::WRL::ComPtr<IDCompositionTarget> dcomp_target_;
@@ -283,6 +319,7 @@ private:
     Microsoft::WRL::ComPtr<IDWriteTextFormat> title_format_;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> brand_format_;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> badge_format_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> hud_format_;
     std::wstring elapsed_text_;
     Microsoft::WRL::ComPtr<IDWriteTextLayout> elapsed_layout_;
     std::wstring remain_text_;
@@ -295,20 +332,18 @@ private:
     float tooltip_width_ = 0.0f;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> osd_format_;
 
-    // Кэшированные плоские кисти стекла (БЕЗ диагональных бликов и БЕЗ градиентного ободка)
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_capsule_base_;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_menu_base_;
+    // Кэшированные кисти
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_chip_active_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_hover_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_divider_;
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_rim_brush_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> track_bg_brush_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> track_fg_brush_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> thumb_fill_brush_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> text_white_brush_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> text_muted_brush_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> theme_brush_;
-    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> theme_sheen_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> title_sheen_;
+    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> glass_sheen_;
 
     // Кэш миниатюры таймлайна и иконки
     Microsoft::WRL::ComPtr<ID2D1Bitmap1> preview_bitmap_;

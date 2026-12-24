@@ -107,6 +107,9 @@ add_executable(NoxPlayer WIN32
     src/overlay_window.cpp
     src/overlay_graphics.cpp
     src/overlay_draw.cpp
+    src/overlay_glass.cpp
+    src/backdrop_capture.hpp
+    src/backdrop_capture.cpp
     src/overlay_home.cpp
     src/recent.cpp
     src/overlay_menus.cpp
@@ -154,6 +157,8 @@ target_link_libraries(NoxPlayer PRIVATE
     d2d1
     dwrite
     dcomp
+    dxguid
+    gdiplus
     dwmapi
     uxtheme
     windowscodecs

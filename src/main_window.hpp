@@ -21,6 +21,7 @@
 #include "startup_clock.hpp"
 #include "thumb_cache.hpp"
 #include "thumb_generator.hpp"
+#include "window_appearance.hpp"
 
 class MainWindow {
 public:
@@ -97,7 +98,10 @@ private:
             if (was_enabled) EnableWindow(panel, FALSE);
             RECT compact{};
             const bool restore_compact = picture_in_picture_ && GetWindowRect(hwnd_, &compact);
-            const auto result = show();
+            const auto result = [&] {
+                const DialogGlass glass(overlay_);
+                return show();
+            }();
             if (restore_compact && picture_in_picture_) {
                 SetWindowPos(hwnd_, nullptr, compact.left, compact.top,
                              compact.right - compact.left, compact.bottom - compact.top,

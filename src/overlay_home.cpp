@@ -36,6 +36,12 @@ void OverlayWindow::draw_home(float w, float h) {
     };
     glow(.9f*w, 0, 0x4664d2, .4f);
     glow(.18f*w, h, 0xb9507a, .45f);
+    // Blur and shadow shrink together with the start page.
+    auto glass = [&](const D2D1_RECT_F& r, float radius, design_theme::Glass style) {
+        style.blur *= scale;
+        style.shadow *= scale;
+        draw_themed_glass(r, radius * scale, style);
+    };
     ComPtr<ID2D1SolidColorBrush> ink;
     if (FAILED(dc->CreateSolidColorBrush(ColorF(ColorF::White), ink.GetAddressOf()))) return;
     auto white = [&](float alpha = 1.f) {
@@ -75,7 +81,9 @@ void OverlayWindow::draw_home(float w, float h) {
     label(L"Продолжить просмотр", box(64,88,720,44), 32);
     home_url_ = box(880,88,168,44);
     home_file_ = box(1060,88,156,44);
-    draw_themed_glass(home_url_, 22 * scale, design_theme::home_link);
+    glass(home_url_, 22, design_theme::home_link);
+    draw_shadow(RoundedRect(home_file_, 22*scale, 22*scale), design_theme::home_link.shadow * scale,
+                4*scale, ColorF(0x000000, .467f));
     dc->FillRoundedRectangle(RoundedRect(home_file_,22*scale,22*scale),white(hover(home_file_) ? .86f : 1.f));
     label(L"Открыть ссылку",home_url_,14,true);
     label(L"Открыть файл",home_file_,14,true,true);
@@ -90,10 +98,14 @@ void OverlayWindow::draw_home(float w, float h) {
         cards_[i] = box(x,184,270,218);
         const auto r = box(x,184,270,168);
         const auto shape = RoundedRect(r,18*scale,18*scale);
+        // linear-gradient(63deg): from the lower left to the upper right corner.
+        const float length = 270*.89101f + 168*.45399f;
+        const auto reach = Point2F(.89101f*length/2*scale, -.45399f*length/2*scale);
+        const auto mid = Point2F((r.left+r.right)/2, (r.top+r.bottom)/2);
         auto colors = stops(ColorF(first[i]),ColorF(last[i]));
         ComPtr<ID2D1LinearGradientBrush> fill;
         if (colors && SUCCEEDED(dc->CreateLinearGradientBrush(
-                LinearGradientBrushProperties({r.left,r.top},{r.left+86*scale,r.bottom}),
+                LinearGradientBrushProperties({mid.x-reach.x,mid.y-reach.y},{mid.x+reach.x,mid.y+reach.y}),
                 colors.Get(),fill.GetAddressOf())))
             dc->FillRoundedRectangle(shape,fill.Get());
         dc->DrawRoundedRectangle(shape,white(hover(cards_[i]) ? .9f : .16f));
@@ -106,7 +118,7 @@ void OverlayWindow::draw_home(float w, float h) {
               box(x,384,270,17),12);
     }
     home_drop_ = box(64,472,1152,200);
-    draw_themed_glass(home_drop_, 32 * scale, design_theme::home_drop);
+    glass(home_drop_, 32, design_theme::home_drop);
     constexpr D2D1_POINT_2F folder[] = {
         {627,550}, {627,532}, {630,529}, {637,529}, {640,532},
         {651,532}, {654,535}, {654,550}, {651,553}, {630,553}, {627,550}

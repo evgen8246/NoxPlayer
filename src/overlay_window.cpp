@@ -68,11 +68,18 @@ void OverlayWindow::ensure_factories() {
         }
         dwrite_factory_->CreateTextFormat(L"Segoe UI Variable", nullptr, DWRITE_FONT_WEIGHT_MEDIUM,
             DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 12.0f, L"ru-RU", &badge_format_);
+        dwrite_factory_->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
+            DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, design_theme::hud_font, L"ru-RU", &hud_format_);
         dwrite_factory_->CreateTextFormat(L"Segoe UI Variable", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD,
             DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 16.0f, L"ru-RU", &osd_format_);
         if (badge_format_) {
             badge_format_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
             badge_format_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        }
+        if (hud_format_) {
+            hud_format_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+            hud_format_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            hud_format_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         }
         if (osd_format_) {
             osd_format_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -133,7 +140,12 @@ void OverlayWindow::set_dpi(float dpi) {
     dpi_ = dpi;
     invalidate_visual_cache();
     if (d2d_context_) {
+        // Bitmaps carry the DPI they were created with.
+        release_window_bitmaps();
+        video_frame_.Reset();
+        stop_backdrop();
         d2d_context_->SetDpi(dpi_, dpi_);
+        if (swap_chain_ && !attach_back_buffer()) release_device_resources();
     }
     if (window_shown_) render();
 }

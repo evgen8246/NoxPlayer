@@ -233,6 +233,10 @@ bool OverlayWindow::on_timer(UINT_PTR timer) {
             KillTimer(hwnd_, kTimerVideoClick);
             if (!home_ && IsWindowEnabled(hwnd_) && on_toggle_play) on_toggle_play();
             return true;
+        case kTimerBackdrop:
+            KillTimer(hwnd_, kTimerBackdrop);
+            if (window_shown_) render();
+            return true;
         case kTimerOsdHide:
             KillTimer(hwnd_, kTimerOsdHide);
             osd_visible_ = false;

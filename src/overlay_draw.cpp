@@ -8,58 +8,6 @@
 
 using Microsoft::WRL::ComPtr;
 
-void OverlayWindow::draw_glass_surface(const D2D1_RECT_F& rect, float radius,
-                                       bool is_menu, float alpha) {
-    if (!d2d_context_ || alpha <= 0.001f) return;
-    ensure_glass_brushes();
-
-    const D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(rect, radius, radius);
-    ID2D1SolidColorBrush* base = is_menu ? glass_menu_base_.Get() : glass_capsule_base_.Get();
-    if (base) {
-        const float prev_a = base->GetOpacity();
-        base->SetOpacity(prev_a * alpha);
-        d2d_context_->FillRoundedRectangle(rr, base);
-        base->SetOpacity(prev_a);
-    }
-
-    if (glass_rim_brush_) {
-        const float prev_a = glass_rim_brush_->GetOpacity();
-        glass_rim_brush_->SetOpacity(prev_a * alpha);
-        const D2D1_ROUNDED_RECT inner = D2D1::RoundedRect(
-            D2D1::RectF(rect.left + 0.5f, rect.top + 0.5f, rect.right - 0.5f, rect.bottom - 0.5f),
-            std::max(1.0f, radius - 0.5f),
-            std::max(1.0f, radius - 0.5f)
-        );
-        d2d_context_->DrawRoundedRectangle(inner, glass_rim_brush_.Get(), 1.0f);
-        glass_rim_brush_->SetOpacity(prev_a);
-    }
-}
-
-void OverlayWindow::draw_themed_glass(const D2D1_RECT_F& rect, float radius,
-                                      const design_theme::Glass& glass, float alpha) {
-    if (!theme_brush_ || rect.right <= rect.left + 1.f || rect.bottom <= rect.top + 1.f) return;
-    radius = std::min(radius, std::min(rect.right - rect.left, rect.bottom - rect.top) * .5f);
-    const auto shape = D2D1::RoundedRect(rect, radius, radius);
-    theme_brush_->SetColor(D2D1::ColorF(glass.fill, glass.opacity * alpha));
-    d2d_context_->FillRoundedRectangle(shape, theme_brush_.Get());
-    if (theme_sheen_ && glass.shine > 0.f) {
-        theme_sheen_->SetStartPoint({rect.left, rect.top});
-        theme_sheen_->SetEndPoint({rect.right, rect.bottom + (rect.bottom - rect.top)});
-        theme_sheen_->SetOpacity(glass.shine * alpha);
-        d2d_context_->FillRoundedRectangle(shape, theme_sheen_.Get());
-    }
-    const D2D1_RECT_F inside{rect.left + .5f, rect.top + .5f, rect.right - .5f, rect.bottom - .5f};
-    theme_brush_->SetColor(D2D1::ColorF(glass.rim, glass.rim_opacity * alpha));
-    d2d_context_->DrawRoundedRectangle(D2D1::RoundedRect(inside, radius - .5f, radius - .5f),
-                                        theme_brush_.Get(), 1.f);
-}
-
-design_theme::Glass OverlayWindow::hud_glass() const {
-    auto g = design_theme::hud;
-    if (pip_) g.opacity = 1.0f - (1.0f - g.opacity) * 0.5f;
-    return g;
-}
-
 void OverlayWindow::layout_hud(float dip_w, float dip_h) {
     hud_ = compute_hud_layout({dip_w, dip_h, pip_, fullscreen_, maximized_});
 }
@@ -198,8 +146,10 @@ void OverlayWindow::draw_scrubber_capsule() {
     const float cy = (hud_.scrub_capsule.top + hud_.scrub_capsule.bottom) * 0.5f;
     const bool show_times = !pip_ && (hud_.scrub_capsule.right - hud_.scrub_capsule.left >= 210.0f);
     const float side = pip_ ? 14.0f : 20.0f;
-    const float left = hud_.scrub_capsule.left + (show_times ? 72.0f : side);
-    const float right = hud_.scrub_capsule.right - (show_times ? 78.0f : side);
+    // Labels with hours, such as 1:23:45, need wider slots.
+    const float hours = state_.duration >= 3600.0 ? 20.0f : 0.0f;
+    const float left = hud_.scrub_capsule.left + (show_times ? 72.0f + hours : side);
+    const float right = hud_.scrub_capsule.right - (show_times ? 78.0f + hours : side);
     if (right <= left) {
         track_rect_ = {};
         return;
@@ -208,7 +158,7 @@ void OverlayWindow::draw_scrubber_capsule() {
     const double frac = std::clamp(scrubbing_ ? scrub_fraction_ : state_.position_fraction(), 0.0, 1.0);
     const double cur_sec = scrubbing_ ? (frac * state_.duration) : state_.time_pos;
 
-    if (show_times && dwrite_factory_ && badge_format_ && text_white_brush_) {
+    if (show_times && dwrite_factory_ && hud_format_ && text_white_brush_) {
         const std::wstring elapsed = format_media_time(cur_sec);
         const std::wstring remain = format_remaining_time(cur_sec, state_.duration);
         const float el_left = hud_.scrub_capsule.left + 12.0f;
@@ -221,14 +171,14 @@ void OverlayWindow::draw_scrubber_capsule() {
             elapsed_layout_.Reset();
             dwrite_factory_->CreateTextLayout(
                 elapsed_text_.c_str(), static_cast<UINT32>(elapsed_text_.size()),
-                badge_format_.Get(), el_w, 20.0f, &elapsed_layout_);
+                hud_format_.Get(), el_w, 20.0f, &elapsed_layout_);
         }
         if (!remain_layout_ || remain_text_ != remain) {
             remain_text_ = remain;
             remain_layout_.Reset();
             dwrite_factory_->CreateTextLayout(
                 remain_text_.c_str(), static_cast<UINT32>(remain_text_.size()),
-                badge_format_.Get(), rm_w, 20.0f, &remain_layout_);
+                hud_format_.Get(), rm_w, 20.0f, &remain_layout_);
         }
         if (elapsed_layout_) {
             d2d_context_->DrawTextLayout({el_left, cy - 10.0f}, elapsed_layout_.Get(), text_white_brush_.Get());
@@ -266,7 +216,8 @@ void OverlayWindow::draw_scrubber_capsule() {
                 thumb_fill_brush_.Get());
         }
     } else {
-        draw_glass_surface(thumb, thumb_r, false, 0.60f + 0.40f * t);
+        // The expanded thumb is clear glass on the capsule: no blur of its own.
+        draw_glass_tint(thumb, thumb_r, design_theme::hud, 0.60f + 0.40f * t);
     }
 }
 
@@ -310,10 +261,10 @@ void OverlayWindow::draw_controls_capsule() {
         d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(hud_.speed_chip, 19.0f, 19.0f), chip_bg);
     }
 
-    if (badge_format_ && text_white_brush_) {
+    if (hud_format_ && text_white_brush_) {
         const std::wstring sp_lbl = format_speed_chip(state_.speed);
         d2d_context_->DrawTextW(sp_lbl.c_str(), static_cast<UINT32>(sp_lbl.size()),
-                                badge_format_.Get(), hud_.speed_chip, text_white_brush_.Get());
+                                hud_format_.Get(), hud_.speed_chip, text_white_brush_.Get());
     }
 
     draw_ic_bg(hud_.av_btn, active_popup_ == ActivePopupMenu::AudioSubtitles);
@@ -321,15 +272,15 @@ void OverlayWindow::draw_controls_capsule() {
     draw_ic_bg(hud_.vol_btn, false);
     draw_ic_bg(hud_.fs_btn, fullscreen_);
 
-    if (badge_format_ && text_white_brush_) {
-        d2d_context_->DrawTextW(L"CC", 2, badge_format_.Get(), hud_.av_btn, text_white_brush_.Get());
-        d2d_context_->DrawTextW(L"AI", 2, badge_format_.Get(), hud_.ai_btn, text_white_brush_.Get());
+    if (hud_format_ && text_white_brush_) {
+        d2d_context_->DrawTextW(L"CC", 2, hud_format_.Get(), hud_.av_btn, text_white_brush_.Get());
+        d2d_context_->DrawTextW(L"AI", 2, hud_format_.Get(), hud_.ai_btn, text_white_brush_.Get());
         const wchar_t* vol_txt = state_.muted ? L"🔇" : L"🔊";
         d2d_context_->DrawTextW(vol_txt, static_cast<UINT32>(wcslen(vol_txt)),
-                                badge_format_.Get(), hud_.vol_btn, text_white_brush_.Get());
+                                hud_format_.Get(), hud_.vol_btn, text_white_brush_.Get());
         const wchar_t* fs_txt = fullscreen_ ? L"⤡" : L"⛶";
         d2d_context_->DrawTextW(fs_txt, static_cast<UINT32>(wcslen(fs_txt)),
-                                badge_format_.Get(), hud_.fs_btn, text_white_brush_.Get());
+                                hud_format_.Get(), hud_.fs_btn, text_white_brush_.Get());
     }
 }
 
@@ -370,6 +321,8 @@ void OverlayWindow::draw_timeline_tooltip(float dip_w) {
             DWRITE_TEXT_METRICS m{};
             if (SUCCEEDED(hover_label_layout_->GetMetrics(&m))) {
                 hover_label_width_ = std::clamp(m.width + 16.0f, 68.0f, 340.0f);
+                // The text is centred in its layout box, so the box has to fit the card.
+                hover_label_layout_->SetMaxWidth(hover_label_width_);
             }
         }
     }
@@ -396,7 +349,7 @@ void OverlayWindow::draw_timeline_tooltip(float dip_w) {
     const float bottom = hud_.scrub_capsule.top - 12.0f;
     const float top = bottom - card_h;
 
-    draw_glass_surface({left, top, left + card_w, bottom}, 14.0f, true, 1.0f);
+    draw_themed_glass({left, top, left + card_w, bottom}, 14.0f, design_theme::hint);
 
     if (preview_bitmap_) {
         const float ix = left + (card_w - img_w) * 0.5f;
@@ -412,7 +365,7 @@ void OverlayWindow::draw_timeline_tooltip(float dip_w) {
 }
 
 void OverlayWindow::draw_button_tooltip(float dip_w, float dip_h) {
-    if (!d2d_context_ || !dwrite_factory_ || !badge_format_ || !text_white_brush_ || scrubbing_) return;
+    if (!d2d_context_ || !dwrite_factory_ || !badge_format_ || !text_white_brush_ || scrubbing_ || dialog_) return;
 
     enum class Area { Top, Controls, Playlist };
     struct Tip {
@@ -475,7 +428,7 @@ void OverlayWindow::draw_button_tooltip(float dip_w, float dip_h) {
         : std::max(8.0f, active->rect.top - h - 6.0f);
     const D2D1_RECT_F card{left, top, left + w, top + h};
 
-    draw_glass_surface(card, 8.0f, true, 1.0f);
+    draw_themed_glass(card, 8.0f, design_theme::hint);
     d2d_context_->DrawTextLayout({left + pad_x, top}, tooltip_layout_.Get(), text_white_brush_.Get(),
                                  D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
@@ -484,7 +437,7 @@ void OverlayWindow::draw_osd(float dip_w) {
     if (!osd_visible_ || osd_text_.empty() || !osd_format_ || !text_white_brush_) return;
     const float w = std::clamp(static_cast<float>(osd_text_.size()) * 11.0f + 36.0f, 120.0f, 420.0f);
     const D2D1_RECT_F r{(dip_w - w) * 0.5f, 48.0f, (dip_w + w) * 0.5f, 88.0f};
-    draw_glass_surface(r, 20.0f, true, 1.0f);
+    draw_themed_glass(r, 20.0f, design_theme::hint);
     d2d_context_->DrawTextW(osd_text_.c_str(), static_cast<UINT32>(osd_text_.size()),
                             osd_format_.Get(), r, text_white_brush_.Get());
 }
@@ -495,8 +448,11 @@ void OverlayWindow::render() {
     const float dip_w = static_cast<float>(pixel_w_) * 96.0f / dpi_;
     const float dip_h = static_cast<float>(pixel_h_) * 96.0f / dpi_;
     layout_hud(dip_w, dip_h);
+    if (!ensure_glass_resources() || !update_backdrop()) return;
+    ensure_glass_brushes();
 
     d2d_context_->BeginDraw();
+    d2d_context_->SetTarget(scene_.Get());
     d2d_context_->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
 
     if (home_) {
@@ -528,12 +484,18 @@ void OverlayWindow::render() {
         draw_button_tooltip(dip_w, dip_h);
     }
     draw_osd(dip_w);
+    if (dialog_) draw_glass_shadow(dialog_rect(), design_theme::dialog_radius, dialog_glass_, 1.f);
 
+    d2d_context_->SetTarget(target_bitmap_.Get());
+    d2d_context_->DrawImage(scene_.Get(), D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                            D2D1_COMPOSITE_MODE_SOURCE_COPY);
     if (FAILED(d2d_context_->EndDraw())) {
         release_device_resources();
         return;
     }
     if (FAILED(swap_chain_->Present(1, 0))) {
         release_device_resources();
+        return;
     }
+    if (dialog_ && on_dialog_backdrop) on_dialog_backdrop();
 }

@@ -56,7 +56,7 @@ void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
     if (pip_) {
         draw_themed_glass(popup_rect_, kMenuRadius, hud_glass(), t);
     } else {
-        draw_glass_surface(popup_rect_, kMenuRadius, true, t);
+        draw_themed_glass(popup_rect_, kMenuRadius, design_theme::hud_menu, t);
     }
 
     const float clip_top = top + 6.0f;

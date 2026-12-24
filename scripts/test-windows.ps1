@@ -257,9 +257,10 @@ public static class NoxSmokeWindow {
         double scale = GetDpiForWindow(hwnd) / 96.0;
         if (scale <= 0) return false;
         double width = (rect.Right - rect.Left) / scale;
-        double maxPad = Math.Min(160, Math.Max(12, (width - 50 - 314 - 24 - 100) / 2));
+        double capsule = width < 640 ? 50 : 64;
+        double maxPad = Math.Min(160, Math.Max(12, (width - capsule - 314 - 24 - 100) / 2));
         double pad = Math.Min(maxPad, Math.Max(12, (width - 960) / 2));
-        double left = pad + 50 + 12;
+        double left = pad + capsule + 12;
         double right = width - pad - 314 - 12;
         bool showTimes = right - left >= 210;
         left += showTimes ? 72 : 20;

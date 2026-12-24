@@ -83,26 +83,38 @@ void OverlayWindow::begin_graphics(UINT ready_message, const FirstPaint&) {
 }
 
 void OverlayWindow::release_glass_brushes() {
-    glass_capsule_base_.Reset();
-    glass_menu_base_.Reset();
     glass_chip_active_.Reset();
     glass_hover_.Reset();
     glass_divider_.Reset();
-    glass_rim_brush_.Reset();
     track_bg_brush_.Reset();
     track_fg_brush_.Reset();
     thumb_fill_brush_.Reset();
     text_white_brush_.Reset();
     text_muted_brush_.Reset();
     theme_brush_.Reset();
-    theme_sheen_.Reset();
+    title_sheen_.Reset();
+    glass_sheen_.Reset();
+}
+
+// Everything whose size or DPI follows the window.
+void OverlayWindow::release_window_bitmaps() {
+    if (d2d_context_) d2d_context_->SetTarget(nullptr);
+    target_bitmap_.Reset();
+    scene_.Reset();
+    under_.Reset();
+    panel_.Reset();
+    panel_copy_.Reset();
 }
 
 void OverlayWindow::release_device_resources() {
     invalidate_visual_cache();
     release_glass_brushes();
-    if (d2d_context_) d2d_context_->SetTarget(nullptr);
-    target_bitmap_.Reset();
+    stop_backdrop();
+    capture_failed_ = false;
+    release_window_bitmaps();
+    shadow_.Reset();
+    tone_.Reset();
+    blur_.Reset();
     home_logo_.Reset();
     dcomp_visual_.Reset();
     dcomp_target_.Reset();
@@ -208,9 +220,7 @@ void OverlayWindow::resize_swap_chain(UINT width, UINT height) {
     pixel_h_ = height;
     if (!swap_chain_ || !d2d_context_) return;
 
-    d2d_context_->SetTarget(nullptr);
-    target_bitmap_.Reset();
-
+    release_window_bitmaps();
     if (FAILED(swap_chain_->ResizeBuffers(0, pixel_w_, pixel_h_, DXGI_FORMAT_UNKNOWN, 0)) ||
         !attach_back_buffer()) {
         release_device_resources();
@@ -218,26 +228,30 @@ void OverlayWindow::resize_swap_chain(UINT width, UINT height) {
 }
 
 void OverlayWindow::ensure_glass_brushes() {
-    if (!d2d_context_ || glass_capsule_base_) return;
+    if (!d2d_context_ || theme_brush_) return;
 
-    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0x14141c, 0.17f), &glass_capsule_base_);
-    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0x192033, 0.22f), &glass_menu_base_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.22f), &glass_chip_active_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.14f), &glass_hover_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.16f), &glass_divider_);
-    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.20f), &glass_rim_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.30f), &track_bg_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f),  &track_fg_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0.96f, 0.96f, 0.98f, 0.96f), &thumb_fill_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.92f), &text_white_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.72f), &text_muted_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::White), &theme_brush_);
-    const D2D1_GRADIENT_STOP sheen[] = {
-        {0.f, D2D1::ColorF(0xe1ebff, .06f)}, {1.f, D2D1::ColorF(0xe1ebff, 0.f)}
+    // Each element sets the position and the strength of its highlight.
+    const auto fade = [&](UINT32 color) {
+        const D2D1_GRADIENT_STOP stops[] = {{0.f, D2D1::ColorF(color, 1.f)}, {1.f, D2D1::ColorF(color, 0.f)}};
+        ComPtr<ID2D1GradientStopCollection> result;
+        d2d_context_->CreateGradientStopCollection(stops, ARRAYSIZE(stops), &result);
+        return result;
     };
-    ComPtr<ID2D1GradientStopCollection> sheen_stops;
-    if (SUCCEEDED(d2d_context_->CreateGradientStopCollection(sheen, ARRAYSIZE(sheen), &sheen_stops))) {
+    if (const auto stops = fade(0xe1ebff)) {
         d2d_context_->CreateLinearGradientBrush(
-            D2D1::LinearGradientBrushProperties({}, {0.f, 1.f}), sheen_stops.Get(), &theme_sheen_);
+            D2D1::LinearGradientBrushProperties({}, {0.f, 1.f}), stops.Get(), &title_sheen_);
+    }
+    if (const auto stops = fade(0xffffff)) {
+        d2d_context_->CreateRadialGradientBrush(
+            D2D1::RadialGradientBrushProperties({}, {}, 1.f, 1.f), stops.Get(), &glass_sheen_);
     }
 }
