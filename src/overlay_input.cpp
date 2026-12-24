@@ -64,6 +64,9 @@ void OverlayWindow::activate_popup_row(PopupRowHit row) {
         case PopupAction::Upscaler:
             if (on_select_upscaler) on_select_upscaler(static_cast<int>(row.track_id));
             break;
+        case PopupAction::Quality:
+            if (on_select_quality) on_select_quality(static_cast<size_t>(row.track_id));
+            break;
     }
 }
 

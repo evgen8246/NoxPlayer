@@ -21,11 +21,14 @@ void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
     const float bottom = hud_.ctl_capsule.top - 8.0f;
     const int av_rows = static_cast<int>(state_.audio_tracks.size()) +
                         static_cast<int>(state_.sub_tracks.size()) + 2;
+    // Heading, rows and divider of the quality section.
+    const float quality_h = state_.qualities.empty() ? 0.0f
+        : 28.0f + static_cast<float>(state_.qualities.size()) * 34.0f + 13.0f;
     const float available_height = bottom - (pip_ ? 10.0f : 32.0f);
     if (available_height <= 0.0f) return;
     const size_t list_count = is_upscaler ? kUpscalerPresets.size() : kSpeedPresets.size();
     const float list_content_h = 12.0f + hdr_h + list_count * row_h;
-    const float av_content_height = 12.0f + 28.0f * 2.0f + 13.0f + av_rows * 34.0f;
+    const float av_content_height = 12.0f + quality_h + 28.0f * 2.0f + 13.0f + av_rows * 34.0f;
     const float desired_height = is_compact_list
         ? (compact ? list_content_h : (is_upscaler ? list_content_h : kSpeedMenuHeight))
         : std::clamp(av_content_height, 180.0f, 560.0f);
@@ -131,6 +134,19 @@ void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
             draw_row(PopupAction::Upscaler, 0, preset.id, preset.label, L"", active);
         }
     } else {
+        if (!state_.qualities.empty()) {
+            draw_header(L"Качество");
+            for (size_t i = 0; i < state_.qualities.size(); ++i) {
+                const auto& option = state_.qualities[i];
+                draw_row(PopupAction::Quality, 0, static_cast<int64_t>(i), option.label, L"",
+                         option.selected);
+            }
+            if (glass_divider_) {
+                d2d_context_->FillRectangle({left + 16.0f, y + 6.0f, left + mw - 16.0f, y + 7.0f},
+                                            glass_divider_.Get());
+            }
+            y += 13.0f;
+        }
         draw_header(L"Аудио");
         for (const auto& tr : state_.audio_tracks) {
             draw_row(PopupAction::Audio, 0, tr.id, tr.title, tr.channels, tr.selected);

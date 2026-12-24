@@ -32,7 +32,7 @@ enum class ActivePopupMenu : uint8_t {
     Upscaler
 };
 
-enum class PopupAction { Speed, Audio, Subtitles, AddSubtitle, Upscaler };
+enum class PopupAction { Speed, Audio, Subtitles, AddSubtitle, Upscaler, Quality };
 
 struct PopupRowHit {
     PopupAction action;
@@ -91,6 +91,7 @@ public:
     std::function<void(int64_t id)> on_select_sub;
     std::function<void()> on_add_sub_file;
     std::function<void(int preset)> on_select_upscaler;
+    std::function<void(size_t index)> on_select_quality;
     RecentVideos recent;
     std::function<void(const std::wstring&)> on_recent;
     std::function<void()> on_open_file;

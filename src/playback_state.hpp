@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "quality.hpp"
+
 struct TrackInfo {
     int64_t id = 0;
     std::wstring type;     // "audio" / "sub"
@@ -34,6 +36,7 @@ struct PlaybackState {
     std::vector<TrackInfo> audio_tracks;
     std::vector<TrackInfo> sub_tracks;
     std::vector<ChapterInfo> chapters;
+    std::vector<QualityOption> qualities;
 
     double position_fraction() const {
         return duration > 0 ? std::clamp(time_pos / duration, 0.0, 1.0) : 0.0;

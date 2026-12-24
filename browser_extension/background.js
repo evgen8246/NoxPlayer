@@ -55,6 +55,26 @@ function rememberRequestHeaders(requestId, requestHeaders) {
   pendingRequestHeaders.set(requestId, extractHeaders(requestHeaders));
 }
 
+// Streams of one tab are updated one at a time, so that parallel requests do not
+// overwrite each other's read-modify-write of the list.
+let storageQueue = Promise.resolve();
+
+function queued(task) {
+  storageQueue = storageQueue.then(task).catch(() => {});
+  return storageQueue;
+}
+
+// Media segments are pieces of a stream, never something to open on their own.
+function isSegmentUrl(url) {
+  const path = url.toLowerCase().split(/[?#]/, 1)[0];
+  return /\.(ts|m4s|m4f|m4a|m4v|cmfv|cmfa|aac|vtt|srt)$/.test(path);
+}
+
+function isManifest(entry) {
+  return !/\.(mp4|webm)$/i.test(entry.url.split(/[?#]/, 1)[0]) &&
+    entry.type !== "MP4" && entry.type !== "WEBM";
+}
+
 function takeRequestHeaders(requestId) {
   const headers = pendingRequestHeaders.get(requestId);
   if (headers) pendingRequestHeaders.delete(requestId);
@@ -158,11 +178,18 @@ async function recordStream(tabId, url, headersObj, fallbackTag) {
 
   const list = [...(await getStreams(tabId))];
   const existingIdx = list.findIndex((item) => item.url === url);
-  const headers = headersObj || { referer: "", origin: "", userAgent: "", cookie: "" };
+  const headers = { referer: "", origin: "", userAgent: "", cookie: "", ...headersObj };
+  const previous = list[existingIdx];
+  if (previous) {
+    // A later sighting without some header must not erase the one we have.
+    for (const key of Object.keys(headers)) headers[key] ||= previous[key] || "";
+  }
+  const type = fallbackTag || previous?.type || "";
   const entry = {
     url,
     ...headers,
-    quality: detectQualityTag(url, fallbackTag),
+    type,
+    quality: detectQualityTag(url, type),
     timestamp: Date.now()
   };
 
@@ -171,7 +198,10 @@ async function recordStream(tabId, url, headersObj, fallbackTag) {
   }
   list.unshift(entry);
   if (list.length > MAX_STREAMS_PER_TAB) {
-    list.length = MAX_STREAMS_PER_TAB;
+    // Drop the oldest plain file first: a playlist must not be pushed out.
+    let victim = list.length - 1;
+    while (victim > 0 && isManifest(list[victim])) victim--;
+    list.splice(victim > 0 ? victim : list.length - 1, 1);
   }
 
   await saveStreams(tabId, list);
@@ -182,10 +212,11 @@ async function recordStream(tabId, url, headersObj, fallbackTag) {
 chrome.webRequest.onBeforeSendHeaders.addListener(
   (details) => {
     if (details.tabId < 0) return;
+    // Kept until the response arrives, also for URLs recorded right away.
+    rememberRequestHeaders(details.requestId, details.requestHeaders);
     if (isMediaManifestUrl(details.url)) {
-      recordStream(details.tabId, details.url, extractHeaders(details.requestHeaders));
-    } else {
-      rememberRequestHeaders(details.requestId, details.requestHeaders);
+      const headers = extractHeaders(details.requestHeaders);
+      queued(() => recordStream(details.tabId, details.url, headers));
     }
   },
   {
@@ -200,10 +231,9 @@ chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
     if (details.tabId < 0) return;
     const tag = isMediaContentType(details.responseHeaders);
-    if (tag && details.url && /^https?:\/\//i.test(details.url)) {
-      recordStream(details.tabId, details.url, takeRequestHeaders(details.requestId), tag);
-    } else {
-      pendingRequestHeaders.delete(details.requestId);
+    const headers = takeRequestHeaders(details.requestId);
+    if (tag && /^https?:\/\//i.test(details.url) && !isSegmentUrl(details.url)) {
+      queued(() => recordStream(details.tabId, details.url, headers, tag));
     }
   },
   {
@@ -214,12 +244,12 @@ chrome.webRequest.onHeadersReceived.addListener(
 );
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  clearStreams(tabId);
+  queued(() => clearStreams(tabId));
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "loading" && changeInfo.url) {
-    clearStreams(tabId);
+    queued(() => clearStreams(tabId));
   }
 });
 
@@ -253,16 +283,35 @@ function sendNativeStream(payload) {
   });
 }
 
+// Addresses that differ only in the resolution are one video. Returns them as
+// "720p<TAB>url" lines, or "" when there is nothing to choose between.
+const QUALITY_IN_PATH = /\/(2160|1440|1080|720|480|360|240)p?(?=[./_:]|$)/i;
+
+function qualityVariants(chosen, streams) {
+  const shape = (url) => url.split(/[?#]/, 1)[0].replace(QUALITY_IN_PATH, "/*");
+  if (!QUALITY_IN_PATH.test(chosen.url.split(/[?#]/, 1)[0])) return "";
+
+  const byQuality = new Map();
+  for (const stream of [chosen, ...streams]) {
+    const match = stream.url.split(/[?#]/, 1)[0].match(QUALITY_IN_PATH);
+    if (match && shape(stream.url) === shape(chosen.url) && !byQuality.has(match[1])) {
+      byQuality.set(match[1], stream.url);
+    }
+  }
+  if (byQuality.size < 2) return "";
+  return [...byQuality].map(([quality, url]) => `${quality}p\t${url}`).join("\n");
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg || typeof msg !== "object") return false;
 
   if (msg.type === "GET_STREAMS") {
-    getStreams(msg.tabId).then((streams) => sendResponse({ streams }));
+    storageQueue.then(() => getStreams(msg.tabId)).then((streams) => sendResponse({ streams }));
     return true;
   }
 
   if (msg.type === "CLEAR_STREAMS") {
-    clearStreams(msg.tabId).then(() => sendResponse({ ok: true }));
+    queued(() => clearStreams(msg.tabId)).then(() => sendResponse({ ok: true }));
     return true;
   }
 
@@ -276,7 +325,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         referer: msg.stream.referer || "",
         origin: msg.stream.origin || "",
         user_agent: msg.stream.userAgent || "",
-        cookie: msg.stream.cookie || ""
+        cookie: msg.stream.cookie || "",
+        variants: qualityVariants(msg.stream, await getStreams(msg.tabId))
       };
       sendResponse(await sendNativeStream(payload));
     })();

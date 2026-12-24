@@ -17,5 +17,6 @@ std::optional<MediaOpenRequest> parse_media_request(
     request.origin = field("origin");
     request.user_agent = field("user_agent");
     request.cookie = field("cookie");
+    request.variants = parse_variants(field("variants"));
     return request;
 }

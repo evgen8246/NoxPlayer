@@ -20,4 +20,8 @@ int main() {
     const auto long_url = "http://example.org/" + std::string(9000, 'a');
     const auto stream = parse_media_request(R"({"url":")" + long_url + R"("})", ascii);
     assert(stream && stream->url == ascii(long_url) && stream->cookie.empty());
+    const auto many = parse_media_request(
+        R"({"url":"https://e.org/720","variants":"720p\thttps://e.org/720\n360p\thttps://e.org/360"})", ascii);
+    assert(many && many->variants.size() == 2 && many->variants[1].label == L"360p");
+    assert(many->variants[1].url == L"https://e.org/360");
 }

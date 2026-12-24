@@ -3,6 +3,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
+
+#include "quality.hpp"
 
 struct MediaOpenRequest {
     std::wstring url;
@@ -11,6 +14,7 @@ struct MediaOpenRequest {
     std::wstring origin;
     std::wstring user_agent;
     std::wstring cookie;
+    std::vector<StreamVariant> variants;
 };
 
 std::optional<MediaOpenRequest> parse_media_request(

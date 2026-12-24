@@ -1,0 +1,92 @@
+// Run: node tests/extension_background.test.js
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '../browser_extension/background.js'), 'utf8');
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+function load() {
+  const on = {};
+  const store = {};
+  const sent = [];
+  const event = (name) => ({ addListener: (listener) => { on[name] = listener; } });
+  const chrome = {
+    webRequest: { onBeforeSendHeaders: event('send'), onHeadersReceived: event('receive') },
+    tabs: { onRemoved: event('removed'), onUpdated: event('updated') },
+    runtime: {
+      onMessage: event('message'),
+      sendNativeMessage: (host, payload, done) => { sent.push(payload); done({ ok: true }); },
+    },
+    scripting: { executeScript: async () => {} },
+    action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
+    storage: { session: {
+      get: async (key) => ({ [key]: store[key] }),
+      set: async (values) => Object.assign(store, values),
+      remove: async (key) => { delete store[key]; },
+    } },
+  };
+  vm.runInNewContext(source, { chrome });
+  let id = 0;
+  return {
+    open: (stream) => new Promise((resolve) => on.message(
+      { type: 'OPEN_IN_NOXPLAYER', tabId: 1, stream }, null, () => resolve(sent.at(-1)))),
+    streams: () => new Promise((resolve) =>
+      on.message({ type: 'GET_STREAMS', tabId: 1 }, null, (reply) => resolve(reply.streams))),
+    clear: () => new Promise((resolve) => on.message({ type: 'CLEAR_STREAMS', tabId: 1 }, null, resolve)),
+    request(url, contentType) {
+      const requestId = String(++id);
+      on.send({ tabId: 1, requestId, url, requestHeaders: [
+        { name: 'Referer', value: 'https://site/' }, { name: 'Cookie', value: 's=1' }] });
+      return () => on.receive({ tabId: 1, requestId, url,
+        responseHeaders: [{ name: 'Content-Type', value: contentType }] });
+    },
+  };
+}
+
+(async () => {
+  // The response must not erase the headers captured with the request.
+  let bridge = load();
+  const respond = bridge.request('https://cdn/master.m3u8', 'application/vnd.apple.mpegurl');
+  await settle();
+  respond();
+  let list = await bridge.streams();
+  assert.strictEqual(list.length, 1);
+  assert.strictEqual(list[0].referer, 'https://site/');
+  assert.strictEqual(list[0].cookie, 's=1');
+
+  // Segments are not streams.
+  for (const name of ['a.m4s', 'b.ts?x=1', 'c.cmfv']) bridge.request(`https://cdn/${name}`, 'video/mp4')();
+  assert.strictEqual((await bridge.streams()).length, 1);
+
+  // Extensionless requests still come through by Content-Type, with headers.
+  bridge.request('https://cdn/stream?id=7', 'application/x-mpegurl')();
+  list = await bridge.streams();
+  assert.strictEqual(list[0].cookie, 's=1');
+  assert.strictEqual(list.length, 2);
+
+  // Many plain files never push a playlist out, including an extensionless one.
+  for (let i = 0; i < 40; i++) bridge.request(`https://cdn/part${i}.mp4`, 'video/mp4')();
+  list = await bridge.streams();
+  assert.strictEqual(list.length, 20);
+  assert.ok(list.some((s) => s.url.endsWith('master.m3u8')));
+  assert.ok(list.some((s) => s.url.endsWith('stream?id=7')));
+  assert.strictEqual(list[0].url, 'https://cdn/part39.mp4');
+
+  await bridge.clear();
+  assert.strictEqual((await bridge.streams()).length, 0);
+
+  // The same video in several resolutions travels to the player as one list.
+  for (const url of ['https://cdn/a/360.mp4:hls:manifest.m3u8?t=1',
+    'https://cdn/a/720.mp4:hls:manifest.m3u8?t=2', 'https://cdn/b/480.mp4:hls:manifest.m3u8']) {
+    bridge.request(url, 'application/x-mpegurl')();
+  }
+  list = await bridge.streams();
+  const payload = await bridge.open(list.find((s) => s.url.includes('/a/720')));
+  assert.deepStrictEqual(payload.variants.split('\n'), [
+    '720p\thttps://cdn/a/720.mp4:hls:manifest.m3u8?t=2',
+    '360p\thttps://cdn/a/360.mp4:hls:manifest.m3u8?t=1']);
+  assert.strictEqual((await bridge.open(list.find((s) => s.url.includes('/b/')))).variants, '');
+  console.log('extension background: ok');
+})().catch((error) => { console.error(error); process.exit(1); });

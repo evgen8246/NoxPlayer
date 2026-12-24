@@ -67,6 +67,12 @@ void MainWindow::wire_callbacks() {
     overlay_.on_select_audio = [this](int64_t id) { mpv_.select_audio_track(id); };
     overlay_.on_select_sub = [this](int64_t id) { mpv_.select_sub_track(id); };
     overlay_.on_add_sub_file = [this]() { open_subtitle_dialog(); };
+    overlay_.on_select_quality = [this](size_t index) {
+        const auto& qualities = mpv_.state().qualities;
+        if (index >= qualities.size()) return;
+        overlay_.show_osd(L"Качество: " + qualities[index].label);
+        mpv_.select_quality(index);
+    };
     overlay_.on_select_upscaler = [this](int preset) {
         const int clamped = clamp_upscaler_preset(preset);
         config_.upscaler = clamped;

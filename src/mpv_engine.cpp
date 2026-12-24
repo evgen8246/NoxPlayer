@@ -176,6 +176,7 @@ void MpvEngine::clear_media_state() {
     state_.audio_tracks.clear();
     state_.sub_tracks.clear();
     state_.chapters.clear();
+    state_.qualities.clear();
 }
 
 bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
@@ -222,6 +223,7 @@ void MpvEngine::load_file(const PlaylistItem& item, bool disk_cache) {
     if (!mpv_ || item.path.empty()) return;
     // Reset per-stream headers/title so they never leak into subsequent local files or plain URLs.
     clear_stream_properties(mpv_);
+    stream_ = {};
 
     const std::string utf8 = utf16_to_utf8(item.path);
     const char* local[] = {"loadfile", utf8.c_str(), "replace", nullptr};
@@ -276,12 +278,18 @@ void MpvEngine::load_stream(const MediaOpenRequest& req) {
         mpv_set_property(mpv_, "http-header-fields", MPV_FORMAT_NODE, &arr);
     }
 
-    const std::string url_u8 = utf16_to_utf8(req.url);
-    const char* cmd[] = {
-        "loadfile", url_u8.c_str(), "replace", "-1",
-        "cache=yes,cache-on-disk=no,demuxer-seekable-cache=yes,hr-seek=no,tls-verify=yes",
-        nullptr
-    };
+    stream_ = req;
+    start_stream(0.0, 0);
+}
+
+// `position` resumes after a quality switch; `hls_bitrate` picks a variant of a
+// master playlist (0 keeps mpv's default, the best one).
+void MpvEngine::start_stream(double position, int64_t hls_bitrate) {
+    const std::string url_u8 = utf16_to_utf8(stream_.url);
+    std::string options = "cache=yes,cache-on-disk=no,demuxer-seekable-cache=yes,hr-seek=no,tls-verify=yes";
+    if (position > 0.0) options += std::format(",start={:.3f}", position);
+    if (hls_bitrate > 0) options += std::format(",hls-bitrate={}", hls_bitrate);
+    const char* cmd[] = {"loadfile", url_u8.c_str(), "replace", "-1", options.c_str(), nullptr};
     const int result = mpv_command_async(mpv_, 0, cmd);
     if (result < 0) {
         clear_stream_properties(mpv_);
@@ -293,5 +301,24 @@ void MpvEngine::load_stream(const MediaOpenRequest& req) {
     clear_media_state();
     remote_media_ = true;
     log_disk_cache_pending_ = false;
-    state_.media_title = display_title;
+    state_.media_title = stream_.title.empty() ? stream_.url : stream_.title;
+}
+
+void MpvEngine::select_quality(size_t index) {
+    if (!mpv_ || index >= state_.qualities.size()) return;
+    const QualityOption choice = state_.qualities[index];
+    if (choice.selected) return;
+    // Live streams have no duration and resume at the live edge.
+    const double position = state_.duration > 0.0 ? state_.time_pos : 0.0;
+
+    if (!choice.url.empty()) {
+        stream_.url = choice.url;
+        start_stream(position, 0);
+    } else if (choice.bitrate > 0 && !stream_.url.empty()) {
+        // Reopening selects the matching audio too and stops the old download.
+        start_stream(position, choice.bitrate);
+    } else {
+        int64_t id = choice.video_id;
+        mpv_set_property_async(mpv_, 0, "vid", MPV_FORMAT_INT64, &id);
+    }
 }

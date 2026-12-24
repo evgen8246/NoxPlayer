@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NoxPlayer Bridge",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Перехватывает HLS (.m3u8), DASH (.mpd), MP4/WebM и потоки по Content-Type со страниц (включая Kodik и Yummy) и открывает их напрямую в NoxPlayer.",
   "permissions": [
     "webRequest",

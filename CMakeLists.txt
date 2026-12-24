@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NoxPlayer VERSION 1.6.7 LANGUAGES CXX)
+project(NoxPlayer VERSION 1.6.8 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,6 +20,7 @@ add_library(nox_core STATIC
     src/media_import.cpp
     src/media_inputs.cpp
     src/media_request.cpp
+    src/quality.cpp
     src/playback_format.cpp
     src/player_settings.cpp
     src/playlist_import.cpp
@@ -36,6 +37,7 @@ if (BUILD_TESTING)
         target_link_libraries(${name}-test PRIVATE nox_core)
         add_test(NAME ${name} COMMAND ${name}-test)
     endfunction()
+    nox_test(quality quality)
     nox_test(playlist playlist)
     nox_test(hud-layout hud_layout)
     nox_test(json-text json_text)

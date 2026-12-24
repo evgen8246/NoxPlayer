@@ -68,9 +68,23 @@ void MpvEngine::refresh_tracks() {
     state_.audio_tracks.clear();
     state_.sub_tracks.clear();
     const NodeProperty tracks(mpv_, "track-list");
+    std::vector<VideoTrack> video;
     for (const auto& item : tracks.elements()) {
         TrackInfo track;
         track.type = text_field(item, "type");
+        if (track.type == L"video") {
+            const auto* art = field(item, "albumart", MPV_FORMAT_FLAG);
+            const auto number = [&](const char* name) -> int64_t {
+                const auto* value = field(item, name, MPV_FORMAT_INT64);
+                return value ? value->u.int64 : 0;
+            };
+            const auto* selected = field(item, "selected", MPV_FORMAT_FLAG);
+            if (!art || !art->u.flag) {
+                video.push_back({number("id"), static_cast<int>(number("demux-h")),
+                                 number("hls-bitrate"), selected && selected->u.flag});
+            }
+            continue;
+        }
         if (track.type != L"audio" && track.type != L"sub") continue;
         if (const auto* id = field(item, "id", MPV_FORMAT_INT64)) track.id = id->u.int64;
         if (const auto* selected = field(item, "selected", MPV_FORMAT_FLAG)) track.selected = selected->u.flag != 0;
@@ -85,6 +99,7 @@ void MpvEngine::refresh_tracks() {
         auto& destination = track.type == L"audio" ? state_.audio_tracks : state_.sub_tracks;
         destination.push_back(std::move(track));
     }
+    state_.qualities = quality_options(stream_.variants, stream_.url, video);
 }
 
 void MpvEngine::refresh_chapters() {
