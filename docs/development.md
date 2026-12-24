@@ -1,6 +1,6 @@
 # Разработка NoxPlayer
 
-> Описание архитектуры и история выпусков по `1.6.4` находятся в [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md). Стабильная версия проекта — 1.6.4.
+> Описание архитектуры и история выпусков по `1.6.8` находятся в [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md), реестр функций — в [FEATURES.md](FEATURES.md). Стабильная версия проекта — 1.6.8.
 
 ## Сборка Windows x64
 
@@ -30,7 +30,7 @@ ctest --test-dir build-release -C Release --output-on-failure
 | [single_instance.cpp](../src/single_instance.cpp), [launch_inputs.cpp](../src/launch_inputs.cpp) | Передача файлов из Проводника работающему плееру с тем же каталогом настроек. |
 | [browser_registration.cpp](../src/browser_registration.cpp), [json_text.cpp](../src/json_text.cpp) | Регистрация в реестре HKCU для Chrome/Edge; разбор и экранирование JSON (переносимый) |
 | [hud_layout.hpp](../src/hud_layout.hpp), [hud_layout.cpp](../src/hud_layout.cpp) | Чистая геометрия HUD и мини-окна, покрыта тестом |
-| [browser_extension/](../browser_extension/) | Расширение Manifest V3 `NoxPlayer Bridge` v1.1.0 (`chrome.storage.session`, фильтр `webRequest`, автоустановщик `install.bat`) |
+| [browser_extension/](../browser_extension/) | Расширение Manifest V3 `NoxPlayer Bridge` v1.3.0 (`chrome.storage.session`, `onBeforeSendHeaders` + `onHeadersReceived`, выбор качества, автоустановщик `install.bat`) |
 | [mpv_engine.cpp](../src/mpv_engine.cpp), [playback_state.hpp](../src/playback_state.hpp) | Сеанс libmpv, открытие медиа и обработка событий |
 | [mpv_commands.cpp](../src/mpv_commands.cpp), [mpv_metadata.cpp](../src/mpv_metadata.cpp), [mpv_log.cpp](../src/mpv_log.cpp) | Управление воспроизведением, чтение свойств и освобождение узлов libmpv, журнал |
 | [playback_events.hpp](../src/playback_events.hpp), [playback_options.hpp](../src/playback_options.hpp), [playback_format.cpp](../src/playback_format.cpp) | Автопереход, буферизация, общие лимиты и форматирование |
@@ -90,7 +90,7 @@ cmake --build build-tests
 ctest --test-dir build-tests --output-on-failure
 ```
 
-[Windows CI](../.github/workflows/windows.yml) собирает Release x64 на Windows Server 2022 и 2025. Тесты охватывают распакованный портативный пакет, установленную копию, двойной клик для входа и выхода из полного экрана, кнопку плейлиста в развёрнутом окне, миниатюры через `libmpv`, перемотку и возобновление просмотра. Диалог URL проверяется на локальном HTTP-видео, HTTP 404 и HTTPS с недоверенным сертификатом. Также проверяются запись и удаление временного кэша, чистая установка, удаление и обновление с 1.1.0 на Server 2022. Скрипт `scripts/test-windows.ps1` запускается через **PowerShell 7 (`pwsh`)**. [Сборки по тегу v1.6.4](https://github.com/evgen8246/NoxPlayer/actions/workflows/windows.yml?query=branch%3Av1.6.4)
+[Windows CI](../.github/workflows/windows.yml) собирает Release x64 на Windows Server 2022 и 2025. Тесты охватывают распакованный портативный пакет, установленную копию, двойной клик для входа и выхода из полного экрана, кнопку плейлиста в развёрнутом окне, миниатюры через `libmpv`, перемотку и возобновление просмотра. Диалог URL проверяется на локальном HTTP-видео, HTTP 404 и HTTPS с недоверенным сертификатом. Также проверяются запись и удаление временного кэша, чистая установка, удаление и обновление с 1.1.0 на Server 2022. Скрипт `scripts/test-windows.ps1` запускается через **PowerShell 7 (`pwsh`)**. [Сборки по тегу v1.6.8](https://github.com/evgen8246/NoxPlayer/actions/workflows/windows.yml?query=branch%3Av1.6.8)
 
 Для ручного QA на физических ПК остаются аппаратные медиакнопки, видеокарты, мониторы с разным DPI, дорожки и внешние субтитры. Сканирование папок отменяется между файловыми операциями. Если сетевой вызов завис в ОС, закрытие может ждать его возврата.
 

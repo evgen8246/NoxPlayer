@@ -37,15 +37,15 @@
 
 ```text
 NoxPlayer/
-├── CMakeLists.txt                # Проект CMake (v1.6.4), переносимые тесты + NoxPlayer WIN32
+├── CMakeLists.txt                # Проект CMake (v1.6.8), переносимые тесты + NoxPlayer WIN32
 ├── build_release.bat             # Сборка Release x64 и упаковка dist/
 ├── installer.iss                 # Inno Setup 6 установщик (out_installer/, включает browser_extension/)
 ├── mpv.conf                      # Базовый конфиг libmpv + HLS/RAM-буфер + reconnect
 ├── README.md                     # Пользовательское руководство
-├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.6.4)
+├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.6.8)
 ├── HANDOFF_FULL.md               # Исторический handoff MiniPlayer v3
 ├── .github/workflows/windows.yml # CI: windows-2022, windows-2025, publish по тегу vX.Y.Z
-├── browser_extension/            # Расширение Chrome/Edge NoxPlayer Bridge v1.1.0 (MV3)
+├── browser_extension/            # Расширение Chrome/Edge NoxPlayer Bridge v1.3.0 (MV3)
 │   ├── manifest.json             # permissions: webRequest, tabs, scripting, nativeMessaging, storage
 │   ├── background.js             # Перехват .m3u8/.mpd, chrome.storage.session, фильтр типов webRequest
 │   ├── popup.html / popup.js     # UI списка потоков с логотипом NoxPlayer и защитой от двойного клика
@@ -60,7 +60,7 @@ NoxPlayer/
 │   ├── refactoring.md            # Разбор рефакторинга после 1.0.0
 │   └── PROJECT_HANDOFF.md        # Этот документ
 ├── resources/
-│   ├── app.ico, app.manifest     # Иконка (16–256 px), PerMonitorV2, longPathAware, version 1.6.4.0
+│   ├── app.ico, app.manifest     # Иконка (16–256 px), PerMonitorV2, longPathAware, version 1.6.8.0
 │   ├── NoxPlayer.rc, resource.h  # VS_VERSION_INFO, IDD_OPEN_URL, IDD_SETTINGS
 ├── scripts/
 │   ├── setup-libmpv.ps1          # Загрузка проверенных по SHA-256 libmpv (и FFmpeg только для CI-тестов), генерация mpv.lib
