@@ -89,6 +89,8 @@ public static class NoxSmokeWindow {
     public static bool ExerciseResize(IntPtr hwnd) {
         double scale = GetDpiForWindow(hwnd) / 96.0;
         if (scale <= 0) return false;
+        IntPtr overlay = FindOverlay(hwnd);
+        if (overlay == IntPtr.Zero) return false;
         // Asynchronous changes keep a hung UI from blocking the test process.
         const uint flags = 0x4000 | 0x0010 | 0x0004 | 0x0002;
         for (int i = 0; i < 12; ++i) {
@@ -99,13 +101,16 @@ public static class NoxSmokeWindow {
             for (int attempt = 0; attempt < 100; ++attempt) {
                 System.Threading.Thread.Sleep(20);
                 if (GetWindowRect(hwnd, out Rect bounds) &&
-                    bounds.Right - bounds.Left == width && bounds.Bottom - bounds.Top == height) {
+                    bounds.Right - bounds.Left == width && bounds.Bottom - bounds.Top == height &&
+                    GetClientRect(hwnd, out Rect client) && GetWindowRect(overlay, out Rect hud) &&
+                    hud.Right - hud.Left == client.Right && hud.Bottom - hud.Top == client.Bottom) {
                     resized = true;
                     break;
                 }
             }
             if (!resized) return false;
-            if (PingWindow(hwnd, 0, UIntPtr.Zero, IntPtr.Zero, 2, 5000, out _) == IntPtr.Zero)
+            if (PingWindow(hwnd, 0, UIntPtr.Zero, IntPtr.Zero, 2, 5000, out _) == IntPtr.Zero ||
+                PingWindow(overlay, 0, UIntPtr.Zero, IntPtr.Zero, 2, 5000, out _) == IntPtr.Zero)
                 return false;
         }
         return true;

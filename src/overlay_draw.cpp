@@ -451,8 +451,9 @@ void OverlayWindow::render() {
 }
 
 void OverlayWindow::render_frame() {
-    const auto geometry = frame_.take_geometry();
-    if (geometry.dpi > 0) apply_dpi(geometry.dpi);
+    if (const float dpi = frame_.take_dpi(); dpi > 0) apply_dpi(dpi);
+    // DPI changes may have delivered another WM_SIZE during capture shutdown.
+    const auto geometry = frame_.take_size();
     if (geometry.width) resize_swap_chain(geometry.width, geometry.height);
     if (!ensure_device_resources()) return;
     const bool backdrop_ready = update_backdrop();

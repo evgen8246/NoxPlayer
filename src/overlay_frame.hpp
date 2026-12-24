@@ -25,20 +25,21 @@ public:
         return std::exchange(repaint_, false);
     }
 
-    bool defer_size(unsigned width, unsigned height, bool changed) {
-        pending_.width = active_ && changed ? width : 0;
-        pending_.height = active_ && changed ? height : 0;
-        if (pending_.width) repaint_ = true;
-        return active_;
+    void queue_size(unsigned width, unsigned height) {
+        pending_.width = width;
+        pending_.height = height;
+        if (active_ && width) repaint_ = true;
     }
 
-    bool defer_dpi(float dpi, bool changed) {
-        pending_.dpi = active_ && changed ? dpi : 0;
-        if (pending_.dpi) repaint_ = true;
-        return active_;
+    void queue_dpi(float dpi) {
+        pending_.dpi = dpi;
+        if (active_ && dpi > 0) repaint_ = true;
     }
 
-    Geometry take_geometry() { return std::exchange(pending_, Geometry{}); }
+    float take_dpi() { return std::exchange(pending_.dpi, 0.0f); }
+    Geometry take_size() {
+        return {std::exchange(pending_.width, 0u), std::exchange(pending_.height, 0u)};
+    }
     bool geometry_changed() const { return pending_.width || pending_.dpi; }
 
 private:
