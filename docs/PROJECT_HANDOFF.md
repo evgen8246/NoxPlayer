@@ -1,8 +1,8 @@
 # NoxPlayer — описание проекта, история стадий и handoff для разработки
 
-> **Актуальная версия:** `1.6.3` ([релиз v1.6.3](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.3))<br>
+> **Актуальная версия:** `1.6.4` ([релиз v1.6.4](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.4))<br>
 
-В изменениях после 1.6.3 открытие файлов из Проводника использует работающий плеер с тем же каталогом настроек. Сервер Named Pipe отменяет ожидание клиента при закрытии окна.
+В версии 1.6.4 открытие файлов из Проводника использует работающий плеер с тем же каталогом настроек. Сервер Named Pipe отменяет ожидание клиента при закрытии окна.
 > **Репозиторий:** https://github.com/evgen8246/NoxPlayer  
 > **Назначение документа:** полная техническая точка входа для любого разработчика или AI-агента, продолжающего работу над NoxPlayer без контекста прошлых сессий.
 
@@ -36,12 +36,12 @@
 
 ```text
 NoxPlayer/
-├── CMakeLists.txt                # Проект CMake (v1.6.3), переносимые тесты + NoxPlayer WIN32
+├── CMakeLists.txt                # Проект CMake (v1.6.4), переносимые тесты + NoxPlayer WIN32
 ├── build_release.bat             # Сборка Release x64 и упаковка dist/
 ├── installer.iss                 # Inno Setup 6 установщик (out_installer/, включает browser_extension/)
 ├── mpv.conf                      # Базовый конфиг libmpv + HLS/RAM-буфер + reconnect
 ├── README.md                     # Пользовательское руководство
-├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.6.3)
+├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.6.4)
 ├── HANDOFF_FULL.md               # Исторический handoff MiniPlayer v3
 ├── .github/workflows/windows.yml # CI: windows-2022, windows-2025, publish по тегу vX.Y.Z
 ├── browser_extension/            # Расширение Chrome/Edge NoxPlayer Bridge v1.1.0 (MV3)
@@ -59,7 +59,7 @@ NoxPlayer/
 │   ├── refactoring.md            # Разбор рефакторинга после 1.0.0
 │   └── PROJECT_HANDOFF.md        # Этот документ
 ├── resources/
-│   ├── app.ico, app.manifest     # Иконка (16–256 px), PerMonitorV2, longPathAware, version 1.6.3.0
+│   ├── app.ico, app.manifest     # Иконка (16–256 px), PerMonitorV2, longPathAware, version 1.6.4.0
 │   ├── NoxPlayer.rc, resource.h  # VS_VERSION_INFO, IDD_OPEN_URL, IDD_SETTINGS
 ├── scripts/
 │   ├── setup-libmpv.ps1          # Загрузка проверенных по SHA-256 libmpv (и FFmpeg только для CI-тестов), генерация mpv.lib
@@ -147,6 +147,7 @@ NoxPlayer/
 | **Авто-мини-окно и громкость** | `1.6.1` | Мини-окно при перекрытии ≥ 70% (`DWMWA_EXTENDED_FRAME_BOUNDS` + `CombineRgn`) или сворачивании во время воспроизведения; компактная мини-панель (`×`, скорость, громкость, `⤢`), ползунок громкости при наведении, выравнивание попапов над кнопками и строгая прозрачность диалогов (`54%` / `22%`). |
 | **Архитектурный рефакторинг** | **`1.6.2`** | Вынесен `src/main_window_layout.cpp` (−274 строки в `main_window.cpp`), унифицированы `enter_auto_pip()` / `exit_pip()`, добавлены `current_exe_path()` и `OverlayWindow::hud_glass()`, удалены мёртвые константы `kMenuBottomOffset` и `kAvMenuHeight`. |
 | **Импорт и оконные режимы** | **`1.6.3`** | Подготовка плейлиста в фоновом потоке, отдельный разбор запросов браузера, исправления мини-окна, полноэкранного режима и выбора файла. |
+| **Открытие файлов из Проводника** | `1.6.4` | Передача файлов работающему плееру, сохранение положения окна и отменяемое ожидание клиента Named Pipe. |
 
 ---
 
