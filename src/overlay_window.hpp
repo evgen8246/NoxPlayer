@@ -82,6 +82,7 @@ public:
     void finish_scrubbing(bool release_capture);
     void render();
     void render_frame();
+    void apply_dpi(float dpi);
 
     // The modal dialog shown over the player, or null. Redraws the overlay.
     void set_dialog(HWND dialog, const design_theme::Glass& glass);
@@ -221,6 +222,10 @@ private:
     HWND hwnd_ = nullptr;
     HWND owner_hwnd_ = nullptr;
     float dpi_ = 96.0f;
+    // A capture call can dispatch resize and DPI messages during a frame.
+    UINT pending_width_ = 0;
+    UINT pending_height_ = 0;
+    float pending_dpi_ = 0;
     UINT pixel_w_ = 1;
     UINT pixel_h_ = 1;
     struct DecodedLogo {

@@ -130,12 +130,31 @@ void OverlayWindow::sync_bounds_to_owner() {
         // Keep input hit testing valid even while the GPU driver is loading.
         layout_hud(w * 96.0f / dpi_, h * 96.0f / dpi_);
     }
+    if (rendering_) {
+        pending_width_ = static_cast<UINT>(w);
+        pending_height_ = static_cast<UINT>(h);
+        render_again_ = true;
+        return;
+    }
+    pending_width_ = pending_height_ = 0;
     resize_swap_chain(static_cast<UINT>(w), static_cast<UINT>(h));
     if (window_shown_ && resized) render();
 }
 
 void OverlayWindow::set_dpi(float dpi) {
-    if (dpi <= 0.0f || std::abs(dpi - dpi_) < 0.5f) return;
+    if (dpi <= 0.0f) return;
+    if (rendering_) {
+        pending_dpi_ = dpi;
+        render_again_ = true;
+        return;
+    }
+    pending_dpi_ = 0;
+    if (std::abs(dpi - dpi_) < 0.5f) return;
+    apply_dpi(dpi);
+    if (window_shown_) render();
+}
+
+void OverlayWindow::apply_dpi(float dpi) {
     dpi_ = dpi;
     invalidate_visual_cache();
     if (d2d_context_) {
@@ -146,7 +165,6 @@ void OverlayWindow::set_dpi(float dpi) {
         d2d_context_->SetDpi(dpi_, dpi_);
         if (swap_chain_ && !attach_back_buffer()) release_device_resources();
     }
-    if (window_shown_) render();
 }
 
 void OverlayWindow::update_state(bool fullscreen, bool maximized, bool pip) {

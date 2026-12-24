@@ -82,6 +82,26 @@ public static class NoxSmokeWindow {
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
 
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+    private static extern IntPtr PingWindow(IntPtr hwnd, uint message, UIntPtr wp, IntPtr lp,
+                                           uint flags, uint timeout, out UIntPtr result);
+
+    public static bool ExerciseResize(IntPtr hwnd) {
+        double scale = GetDpiForWindow(hwnd) / 96.0;
+        if (scale <= 0) return false;
+        // Asynchronous changes keep a hung UI from blocking the test process.
+        const uint flags = 0x4000 | 0x0010 | 0x0004 | 0x0002;
+        for (int i = 0; i < 12; ++i) {
+            int width = (int)Math.Round((i % 2 == 0 ? 720 : 620) * scale);
+            int height = (int)Math.Round((i % 2 == 0 ? 480 : 450) * scale);
+            if (!SetWindowPos(hwnd, IntPtr.Zero, 0, 0, width, height, flags)) return false;
+            System.Threading.Thread.Sleep(80);
+            if (PingWindow(hwnd, 0, UIntPtr.Zero, IntPtr.Zero, 2, 5000, out _) == IntPtr.Zero)
+                return false;
+        }
+        return true;
+    }
+
     public static bool MoveAndResize(IntPtr hwnd) {
         if (!GetWindowRect(hwnd, out Rect rect)) return false;
         const uint noZOrderOrActivation = 0x0004 | 0x0010;
@@ -290,6 +310,9 @@ public static class NoxSmokeWindow {
         throw 'Could not post Page Down to the player.'
     }
     Wait-ForPlayback '10.mkv' 2
+    if (![NoxSmokeWindow]::ExerciseResize($process.MainWindowHandle)) {
+        throw 'Player failed repeated resizing or stopped responding during playback.'
+    }
     $watchLater = Join-Path $config 'watch_later'
     # libmpv may already have saved the previous playlist item.
     $previousEntries = @(Get-ChildItem -LiteralPath $watchLater -File | ForEach-Object Name)

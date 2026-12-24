@@ -453,14 +453,22 @@ void OverlayWindow::render() {
     rendering_ = true;
     render_frame();
     rendering_ = false;
-    if (std::exchange(render_again_, false)) InvalidateRect(hwnd_, nullptr, FALSE);
+    if (std::exchange(render_again_, false) && hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void OverlayWindow::render_frame() {
+    // Consume the last requested geometry before touching the capture pool.
+    if (const float dpi = std::exchange(pending_dpi_, 0.0f); dpi > 0 && std::abs(dpi - dpi_) >= 0.5f) {
+        apply_dpi(dpi);
+    }
+    if (pending_width_) {
+        const UINT width = std::exchange(pending_width_, 0u);
+        const UINT height = std::exchange(pending_height_, 0u);
+        resize_swap_chain(width, height);
+    }
     if (!ensure_device_resources()) return;
     const bool backdrop_ready = update_backdrop();
-    // The window may have been resized while the capture was waiting.
-    if (!ensure_device_resources()) return;
+    if (pending_width_ || pending_dpi_ > 0 || !hwnd_) return;
 
     const float dip_w = static_cast<float>(pixel_w_) * 96.0f / dpi_;
     const float dip_h = static_cast<float>(pixel_h_) * 96.0f / dpi_;
