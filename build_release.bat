@@ -37,6 +37,11 @@ if exist "third_party\mpv\bin\vulkan-1.dll" (
     copy /y "third_party\mpv\bin\VULKAN-LOADER-LICENSE.txt" "%DIST_DIR%\" >nul || exit /b 1
 )
 
+if exist "shaders" (
+    mkdir "%DIST_DIR%\shaders" >nul 2>&1
+    xcopy /e /i /y /q "shaders\*" "%DIST_DIR%\shaders\" >nul || exit /b 1
+)
+
 echo.
 echo [OK] Release ready in "%DIST_DIR%".
 endlocal

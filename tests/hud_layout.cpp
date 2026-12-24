@@ -22,7 +22,7 @@ int main() {
             for (const bool fullscreen : {false, true}) {
                 const auto hud = compute_hud_layout({width, height, false, fullscreen});
                 for (const auto& r : {hud.play_capsule, hud.scrub_capsule, hud.ctl_capsule,
-                                      hud.speed_chip, hud.av_btn, hud.vol_btn, hud.fs_btn}) {
+                                      hud.speed_chip, hud.av_btn, hud.ai_btn, hud.vol_btn, hud.fs_btn}) {
                     assert(!empty(r) && inside(r, width, height));
                 }
                 assert(hud.play_capsule.right < hud.scrub_capsule.left);
@@ -32,7 +32,7 @@ int main() {
         }
     }
     const auto mini = compute_hud_layout({480.f, 270.f, true});
-    assert(empty(mini.top_bar) && empty(mini.av_btn) && !empty(mini.pip_close_btn));
+    assert(empty(mini.top_bar) && empty(mini.av_btn) && empty(mini.ai_btn) && !empty(mini.pip_close_btn));
     assert(mini.play_capsule.right < mini.scrub_capsule.left);
     assert(mini.scrub_capsule.right < mini.ctl_capsule.left);
 }

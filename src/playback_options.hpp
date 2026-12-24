@@ -41,3 +41,24 @@ inline double clamp_volume(double volume) {
 inline double clamp_zoom(double zoom) {
     return std::isfinite(zoom) ? std::clamp(zoom, -1.0, 2.0) : 0.0;
 }
+
+struct UpscalerPreset {
+    int id;
+    const wchar_t* label;
+};
+
+inline constexpr std::array kUpscalerPresets{
+    UpscalerPreset{0, L"Выкл."},
+    UpscalerPreset{1, L"Быстро"},
+    UpscalerPreset{2, L"Баланс"},
+    UpscalerPreset{3, L"Качество"},
+    UpscalerPreset{4, L"Максимум"},
+};
+
+inline constexpr int clamp_upscaler_preset(int preset) {
+    return std::clamp(preset, 0, static_cast<int>(kUpscalerPresets.size()) - 1);
+}
+
+inline constexpr const wchar_t* upscaler_preset_label(int preset) {
+    return kUpscalerPresets[static_cast<size_t>(clamp_upscaler_preset(preset))].label;
+}

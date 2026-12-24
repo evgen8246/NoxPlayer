@@ -61,6 +61,9 @@ void OverlayWindow::activate_popup_row(PopupRowHit row) {
         case PopupAction::AddSubtitle:
             if (on_add_sub_file) on_add_sub_file();
             break;
+        case PopupAction::Upscaler:
+            if (on_select_upscaler) on_select_upscaler(static_cast<int>(row.track_id));
+            break;
     }
 }
 
@@ -144,6 +147,7 @@ int OverlayWindow::hover_target_id(float x, float y) const {
     if (pt_in_rect(hud_.play_capsule, x, y)) return 60;
     if (pt_in_rect(hud_.speed_chip, x, y)) return 61;
     if (pt_in_rect(hud_.av_btn, x, y)) return 62;
+    if (pt_in_rect(hud_.ai_btn, x, y)) return 66;
     if (pt_in_rect(hud_.vol_btn, x, y)) return 63;
     if (pt_in_rect(hud_.fs_btn, x, y)) return 64;
     if (pt_in_rect(hud_.pip_close_btn, x, y)) return 65;
@@ -340,7 +344,8 @@ void OverlayWindow::on_button_down(D2D1_POINT_2F point) {
 
     // A click outside an open menu closes it and still reaches what is below.
     if (active_popup_ != ActivePopupMenu::None &&
-        !pt_in_rect(hud_.speed_chip, x, y) && !pt_in_rect(hud_.av_btn, x, y)) {
+        !pt_in_rect(hud_.speed_chip, x, y) && !pt_in_rect(hud_.av_btn, x, y) &&
+        !pt_in_rect(hud_.ai_btn, x, y)) {
         set_popup_menu(ActivePopupMenu::None);
     }
 
@@ -438,6 +443,8 @@ bool OverlayWindow::click_controls(float x, float y) {
         set_popup_menu(ActivePopupMenu::Speed);
     } else if (pt_in_rect(hud_.av_btn, x, y)) {
         set_popup_menu(ActivePopupMenu::AudioSubtitles);
+    } else if (pt_in_rect(hud_.ai_btn, x, y)) {
+        set_popup_menu(ActivePopupMenu::Upscaler);
     } else if (pt_in_rect(hud_.vol_btn, x, y)) {
         if (on_toggle_mute) on_toggle_mute();
     } else if (pt_in_rect(hud_.fs_btn, x, y)) {

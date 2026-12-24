@@ -11,24 +11,27 @@ void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
     if (active_popup_ == ActivePopupMenu::None || popup_anim_progress_ <= 0.01f) return;
 
     const bool is_speed = (active_popup_ == ActivePopupMenu::Speed);
+    const bool is_upscaler = (active_popup_ == ActivePopupMenu::Upscaler);
+    const bool is_compact_list = is_speed || is_upscaler;
     const bool compact = is_speed && pip_;
     const float row_h = compact ? 26.0f : 34.0f;
     const float hdr_h = compact ? 22.0f : 28.0f;
-    const float mw = compact ? 128.0f : (is_speed ? kSpeedMenuWidth : kAvMenuWidth);
+    const float mw = compact ? 128.0f : (is_compact_list ? kSpeedMenuWidth : kAvMenuWidth);
 
     const float bottom = hud_.ctl_capsule.top - 8.0f;
     const int av_rows = static_cast<int>(state_.audio_tracks.size()) +
                         static_cast<int>(state_.sub_tracks.size()) + 2;
     const float available_height = bottom - (pip_ ? 10.0f : 32.0f);
     if (available_height <= 0.0f) return;
-    const float speed_content_h = 12.0f + hdr_h + kSpeedPresets.size() * row_h;
+    const size_t list_count = is_upscaler ? kUpscalerPresets.size() : kSpeedPresets.size();
+    const float list_content_h = 12.0f + hdr_h + list_count * row_h;
     const float av_content_height = 12.0f + 28.0f * 2.0f + 13.0f + av_rows * 34.0f;
-    const float desired_height = is_speed
-        ? (compact ? speed_content_h : kSpeedMenuHeight)
+    const float desired_height = is_compact_list
+        ? (compact ? list_content_h : (is_upscaler ? list_content_h : kSpeedMenuHeight))
         : std::clamp(av_content_height, 180.0f, 560.0f);
     const float mh = std::min(desired_height, available_height);
 
-    const D2D1_RECT_F& btn_rect = is_speed ? hud_.speed_chip : hud_.av_btn;
+    const D2D1_RECT_F& btn_rect = is_speed ? hud_.speed_chip : (is_upscaler ? hud_.ai_btn : hud_.av_btn);
     const float anchor_cx = (btn_rect.left + btn_rect.right) * 0.5f;
     const float left = std::clamp(anchor_cx - mw * 0.5f, 12.0f, std::max(12.0f, dip_w - mw - 12.0f));
     const float top = bottom - mh;
@@ -55,7 +58,7 @@ void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
 
     const float clip_top = top + 6.0f;
     const float clip_bottom = bottom - 6.0f;
-    const float content_h = is_speed ? (hdr_h + kSpeedPresets.size() * row_h) : (av_content_height - 12.0f);
+    const float content_h = is_compact_list ? (hdr_h + list_count * row_h) : (av_content_height - 12.0f);
     const float max_scroll = std::max(0.0f, content_h - (clip_bottom - clip_top));
     popup_scroll_y_ = std::clamp(popup_scroll_y_, 0.0f, max_scroll);
 
@@ -120,6 +123,12 @@ void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
         for (double sp : kSpeedPresets) {
             const bool active = std::abs(state_.speed - sp) < 0.01;
             draw_row(PopupAction::Speed, sp, 0, format_speed_menu_label(sp), L"", active);
+        }
+    } else if (is_upscaler) {
+        draw_header(L"Апскейлер (GPU)");
+        for (const auto& preset : kUpscalerPresets) {
+            const bool active = (upscaler_preset_ == preset.id);
+            draw_row(PopupAction::Upscaler, 0, preset.id, preset.label, L"", active);
         }
     } else {
         draw_header(L"Аудио");

@@ -63,7 +63,7 @@ HudLayout player_layout(const HudInput& in) {
 
     const float bottom = in.height - hud_bottom;
     const float top = bottom - hud_height;
-    const float ctl_w = 258.0f;
+    const float ctl_w = 314.0f;
     const float max_pad = std::clamp(
         (in.width - hud_height - ctl_w - 2.0f * kCapsuleGap - 100.0f) * 0.5f,
         12.0f, 160.0f
@@ -71,7 +71,7 @@ HudLayout player_layout(const HudInput& in) {
     float side_pad = std::clamp((in.width - hud_width) * .5f, 12.0f, max_pad);
     if (in.fullscreen) {
         const float normal_scrub_w = in.width - 2.0f * side_pad - hud_height - ctl_w - 2.0f * kCapsuleGap;
-        const float shrunk_scrub_w = std::max(140.0f, normal_scrub_w * 0.70f);
+        const float shrunk_scrub_w = std::min(normal_scrub_w, std::max(140.0f, normal_scrub_w * 0.70f));
         side_pad += (normal_scrub_w - shrunk_scrub_w) * 0.5f;
     }
 
@@ -94,6 +94,7 @@ HudLayout player_layout(const HudInput& in) {
         x += 56.0f;
     };
     make_ic(out.av_btn);
+    make_ic(out.ai_btn);
     make_ic(out.vol_btn);
     make_ic(out.fs_btn);
     place_volume_popover(out, 38.0f, 124.0f);

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NoxPlayer VERSION 1.6.5 LANGUAGES CXX)
+project(NoxPlayer VERSION 1.6.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -174,6 +174,14 @@ add_custom_command(TARGET NoxPlayer POST_BUILD
         "${CMAKE_CURRENT_SOURCE_DIR}/mpv.conf"
         "$<TARGET_FILE_DIR:NoxPlayer>/mpv.conf"
 )
+
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
+    add_custom_command(TARGET NoxPlayer POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+            "$<TARGET_FILE_DIR:NoxPlayer>/shaders"
+    )
+endif()
 
 foreach(runtime IN ITEMS libmpv-2.dll vulkan-1.dll)
     if (EXISTS "${MPV_ROOT}/bin/${runtime}")

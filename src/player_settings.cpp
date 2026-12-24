@@ -54,6 +54,7 @@ void PlayerSettings::read(std::istream& input) {
             else if (key == "win_w") win_w = std::clamp(number, 480, 7680);
             else if (key == "win_h") win_h = std::clamp(number, 320, 4320);
             else if (key == "ram_cache_mb") ram_cache_mb = ram_cache_preset(number).total_mb;
+            else if (key == "upscaler") upscaler = clamp_upscaler_preset(number);
         }
     }
 }
@@ -68,6 +69,7 @@ void PlayerSettings::write(std::ostream& out) const {
     out << std::format("auto_next={}\n", auto_next ? 1 : 0);
     out << std::format("network_disk_cache={}\n", network_disk_cache ? 1 : 0);
     out << std::format("ram_cache_mb={}\n", ram_cache_preset(ram_cache_mb).total_mb);
+    out << std::format("upscaler={}\n", clamp_upscaler_preset(upscaler));
     out << std::format("volume={:.1f}\n", clamp_volume(volume));
     out << std::format("speed={:.2f}\n", clamp_playback_speed(speed));
 }

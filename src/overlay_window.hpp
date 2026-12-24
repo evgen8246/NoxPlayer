@@ -28,10 +28,11 @@ struct FirstPaint;
 enum class ActivePopupMenu : uint8_t {
     None = 0,
     Speed,
-    AudioSubtitles
+    AudioSubtitles,
+    Upscaler
 };
 
-enum class PopupAction { Speed, Audio, Subtitles, AddSubtitle };
+enum class PopupAction { Speed, Audio, Subtitles, AddSubtitle, Upscaler };
 
 struct PopupRowHit {
     PopupAction action;
@@ -59,6 +60,7 @@ public:
     void set_dpi(float dpi);
 
     void update_state(bool fullscreen, bool maximized, bool pip = false);
+    void set_upscaler_preset(int preset) { upscaler_preset_ = preset; }
     void set_hud_visible(bool visible);
     void set_home(bool visible);
     bool is_home() const { return home_; }
@@ -88,6 +90,7 @@ public:
     std::function<void(int64_t id)> on_select_audio;
     std::function<void(int64_t id)> on_select_sub;
     std::function<void()> on_add_sub_file;
+    std::function<void(int preset)> on_select_upscaler;
     RecentVideos recent;
     std::function<void(const std::wstring&)> on_recent;
     std::function<void()> on_open_file;
@@ -224,6 +227,7 @@ private:
     bool fullscreen_ = false;
     bool maximized_ = false;
     bool pip_ = false;
+    int upscaler_preset_ = 0;
 
     bool scrubbing_ = false;
     bool progress_hovered_ = false;

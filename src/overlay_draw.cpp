@@ -317,11 +317,13 @@ void OverlayWindow::draw_controls_capsule() {
     }
 
     draw_ic_bg(hud_.av_btn, active_popup_ == ActivePopupMenu::AudioSubtitles);
+    draw_ic_bg(hud_.ai_btn, active_popup_ == ActivePopupMenu::Upscaler || upscaler_preset_ > 0);
     draw_ic_bg(hud_.vol_btn, false);
     draw_ic_bg(hud_.fs_btn, fullscreen_);
 
     if (badge_format_ && text_white_brush_) {
         d2d_context_->DrawTextW(L"CC", 2, badge_format_.Get(), hud_.av_btn, text_white_brush_.Get());
+        d2d_context_->DrawTextW(L"AI", 2, badge_format_.Get(), hud_.ai_btn, text_white_brush_.Get());
         const wchar_t* vol_txt = state_.muted ? L"🔇" : L"🔊";
         d2d_context_->DrawTextW(vol_txt, static_cast<UINT32>(wcslen(vol_txt)),
                                 badge_format_.Get(), hud_.vol_btn, text_white_brush_.Get());
@@ -429,6 +431,7 @@ void OverlayWindow::draw_button_tooltip(float dip_w, float dip_h) {
         {hud_.play_capsule,       state_.paused ? L"Воспроизвести (Пробел)" : L"Пауза (Пробел)", Area::Controls},
         {hud_.speed_chip,         L"Скорость воспроизведения",                         Area::Controls},
         {hud_.av_btn,             L"Аудио и субтитры",                                 Area::Controls},
+        {hud_.ai_btn,             L"Апскейлер (GPU)",                                  Area::Controls},
         {hud_.vol_btn,            state_.muted ? L"Включить звук (M)" : L"Выключить звук (M)", Area::Controls},
         {hud_.fs_btn,             pip_ ? L"Развернуть плеер" : (fullscreen_ ? L"Обычный режим (F)" : L"Во весь экран (F)"), Area::Controls},
         {hud_.pip_close_btn,      L"Закрыть мини-окно",                                Area::Top},

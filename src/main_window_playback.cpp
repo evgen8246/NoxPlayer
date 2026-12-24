@@ -10,6 +10,8 @@ void MainWindow::apply_playback_settings() {
     mpv_.set_volume(config_.volume);
     mpv_.set_speed(config_.speed);
     mpv_.set_ram_cache_mb(config_.ram_cache_mb);
+    mpv_.set_upscaler_preset(config_.upscaler);
+    overlay_.set_upscaler_preset(config_.upscaler);
 }
 
 void MainWindow::wire_callbacks() {
@@ -65,6 +67,14 @@ void MainWindow::wire_callbacks() {
     overlay_.on_select_audio = [this](int64_t id) { mpv_.select_audio_track(id); };
     overlay_.on_select_sub = [this](int64_t id) { mpv_.select_sub_track(id); };
     overlay_.on_add_sub_file = [this]() { open_subtitle_dialog(); };
+    overlay_.on_select_upscaler = [this](int preset) {
+        const int clamped = clamp_upscaler_preset(preset);
+        config_.upscaler = clamped;
+        overlay_.set_upscaler_preset(clamped);
+        mpv_.set_upscaler_preset(clamped);
+        config_.save();
+        overlay_.show_osd(std::format(L"Апскейлер: {}", upscaler_preset_label(clamped)));
+    };
     overlay_.on_toggle_mute = [this]() { mpv_.toggle_mute(); };
     overlay_.on_set_volume = [this](double vol) {
         if (mpv_.state().muted && vol > 0.5) mpv_.toggle_mute();

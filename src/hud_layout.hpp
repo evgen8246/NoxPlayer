@@ -29,6 +29,7 @@ struct HudLayout {
     UiRect ctl_capsule{};
     UiRect speed_chip{};
     UiRect av_btn{};
+    UiRect ai_btn{};
     UiRect vol_btn{};
     UiRect fs_btn{};
     UiRect pip_close_btn{};
