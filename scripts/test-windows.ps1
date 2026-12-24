@@ -95,7 +95,16 @@ public static class NoxSmokeWindow {
             int width = (int)Math.Round((i % 2 == 0 ? 720 : 620) * scale);
             int height = (int)Math.Round((i % 2 == 0 ? 480 : 450) * scale);
             if (!SetWindowPos(hwnd, IntPtr.Zero, 0, 0, width, height, flags)) return false;
-            System.Threading.Thread.Sleep(80);
+            bool resized = false;
+            for (int attempt = 0; attempt < 100; ++attempt) {
+                System.Threading.Thread.Sleep(20);
+                if (GetWindowRect(hwnd, out Rect bounds) &&
+                    bounds.Right - bounds.Left == width && bounds.Bottom - bounds.Top == height) {
+                    resized = true;
+                    break;
+                }
+            }
+            if (!resized) return false;
             if (PingWindow(hwnd, 0, UIntPtr.Zero, IntPtr.Zero, 2, 5000, out _) == IntPtr.Zero)
                 return false;
         }

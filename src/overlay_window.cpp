@@ -130,26 +130,15 @@ void OverlayWindow::sync_bounds_to_owner() {
         // Keep input hit testing valid even while the GPU driver is loading.
         layout_hud(w * 96.0f / dpi_, h * 96.0f / dpi_);
     }
-    if (rendering_) {
-        pending_width_ = static_cast<UINT>(w);
-        pending_height_ = static_cast<UINT>(h);
-        render_again_ = true;
-        return;
-    }
-    pending_width_ = pending_height_ = 0;
+    if (frame_.defer_size(static_cast<UINT>(w), static_cast<UINT>(h), resized)) return;
     resize_swap_chain(static_cast<UINT>(w), static_cast<UINT>(h));
     if (window_shown_ && resized) render();
 }
 
 void OverlayWindow::set_dpi(float dpi) {
     if (dpi <= 0.0f) return;
-    if (rendering_) {
-        pending_dpi_ = dpi;
-        render_again_ = true;
-        return;
-    }
-    pending_dpi_ = 0;
-    if (std::abs(dpi - dpi_) < 0.5f) return;
+    const bool changed = std::abs(dpi - dpi_) >= 0.5f;
+    if (frame_.defer_dpi(dpi, changed) || !changed) return;
     apply_dpi(dpi);
     if (window_shown_) render();
 }

@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <utility>
 
 #include "playback_format.hpp"
 
@@ -446,29 +445,18 @@ void OverlayWindow::draw_osd(float dip_w) {
 // Resizing the capture waits for another process, and Windows delivers paint
 // messages during that wait. A nested frame would deadlock on the capture.
 void OverlayWindow::render() {
-    if (rendering_) {
-        render_again_ = true;
-        return;
-    }
-    rendering_ = true;
+    if (!frame_.begin()) return;
     render_frame();
-    rendering_ = false;
-    if (std::exchange(render_again_, false) && hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
+    if (frame_.finish() && hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void OverlayWindow::render_frame() {
-    // Consume the last requested geometry before touching the capture pool.
-    if (const float dpi = std::exchange(pending_dpi_, 0.0f); dpi > 0 && std::abs(dpi - dpi_) >= 0.5f) {
-        apply_dpi(dpi);
-    }
-    if (pending_width_) {
-        const UINT width = std::exchange(pending_width_, 0u);
-        const UINT height = std::exchange(pending_height_, 0u);
-        resize_swap_chain(width, height);
-    }
+    const auto geometry = frame_.take_geometry();
+    if (geometry.dpi > 0) apply_dpi(geometry.dpi);
+    if (geometry.width) resize_swap_chain(geometry.width, geometry.height);
     if (!ensure_device_resources()) return;
     const bool backdrop_ready = update_backdrop();
-    if (pending_width_ || pending_dpi_ > 0 || !hwnd_) return;
+    if (frame_.geometry_changed() || !hwnd_) return;
 
     const float dip_w = static_cast<float>(pixel_w_) * 96.0f / dpi_;
     const float dip_h = static_cast<float>(pixel_h_) * 96.0f / dpi_;

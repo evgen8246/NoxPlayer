@@ -21,6 +21,7 @@
 #include "playback_state.hpp"
 #include "design_theme.hpp"
 #include "hud_layout.hpp"
+#include "overlay_frame.hpp"
 #include "playlist_model.hpp"
 #include "playlist_viewport.hpp"
 #include "scrub_throttle.hpp"
@@ -222,10 +223,7 @@ private:
     HWND hwnd_ = nullptr;
     HWND owner_hwnd_ = nullptr;
     float dpi_ = 96.0f;
-    // A capture call can dispatch resize and DPI messages during a frame.
-    UINT pending_width_ = 0;
-    UINT pending_height_ = 0;
-    float pending_dpi_ = 0;
+    OverlayFrame frame_;
     UINT pixel_w_ = 1;
     UINT pixel_h_ = 1;
     struct DecodedLogo {
@@ -270,8 +268,6 @@ private:
     float           popup_scroll_y_     = 0.0f;
     int             hovered_popup_row_  = -1;
     bool            animating_          = false;
-    bool            rendering_          = false;
-    bool            render_again_       = false;
     // Time of the last animation frame; empty until the first one is drawn.
     std::optional<std::chrono::steady_clock::time_point> animation_time_;
     float           scrub_thumb_expand_ = 0.0f;
