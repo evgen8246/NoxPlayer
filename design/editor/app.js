@@ -526,7 +526,7 @@ pick('#reset').onclick = () => {
   for (const name of Object.keys(state)) apply(name);
   drawControls();
   save();
-  status.textContent = 'Восстановлены настройки актуального релиза (1.6.2).';
+  status.textContent = 'Восстановлены исходные настройки темы.';
 };
 pick('#export').onclick = () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], {type:'application/json'}));

@@ -21,7 +21,6 @@ enum class PlaylistChange { EmptyInput, Appended, OpenCurrent };
 class PlaylistModel {
 public:
     PlaylistChange apply(PlaylistBatch batch);
-    bool remove_at(size_t index);
     void clear();
 
     bool select(size_t index);

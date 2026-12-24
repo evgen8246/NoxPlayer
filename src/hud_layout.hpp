@@ -14,7 +14,6 @@ struct HudInput {
     bool pip = false;
     bool fullscreen = false;
     bool maximized = false;
-    float speed_chip_width = 70.f;
 };
 
 // Controls that the current mode does not show stay empty.

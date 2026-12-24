@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <functional>
 
 #include "playback_format.hpp"
 #include "../resources/resource.h"
@@ -15,7 +16,7 @@ namespace {
 struct SettingsDialogState {
     AppConfig config;
     bool picture_in_picture = false;
-    bool open_log_requested = false;
+    std::function<void()> open_log;
 };
 
 INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
@@ -66,7 +67,7 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
 
     switch (LOWORD(wp)) {
         case IDC_SETTINGS_OPEN_LOG:
-            state->open_log_requested = true;
+            state->open_log();
             return TRUE;
 
         case IDOK: {
@@ -111,6 +112,7 @@ void MainWindow::open_settings_dialog() {
     SettingsDialogState state{};
     state.config = config_;
     state.picture_in_picture = picture_in_picture_;
+    state.open_log = [this] { open_mpv_log(); };
     if (initialized_) {
         state.config.volume = mpv_.state().volume;
         state.config.speed = clamp_playback_speed(mpv_.state().speed);
@@ -123,9 +125,6 @@ void MainWindow::open_settings_dialog() {
     if (result == -1) {
         overlay_.show_osd(L"Не удалось открыть окно настроек");
         return;
-    }
-    if (state.open_log_requested) {
-        open_mpv_log();
     }
     if (result != IDOK) return;
 

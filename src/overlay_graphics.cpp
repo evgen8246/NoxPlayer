@@ -1,5 +1,4 @@
 #include "overlay_window.hpp"
-#include "startup_clock.hpp"
 #include "resource.h"
 
 #include <algorithm>
@@ -71,7 +70,7 @@ bool decode_home_logo(UINT& out_w, UINT& out_h, std::vector<BYTE>& out_bgra) {
 }
 }
 
-void OverlayWindow::begin_graphics(UINT ready_message, const FirstPaint&) {
+void OverlayWindow::begin_graphics(UINT ready_message) {
     // Start D3D11 device creation and PNG logo decode immediately so they
     // overlap with ShowWindow, UpdateWindow, D2D1CreateFactory and DWrite init.
     device_worker_ = std::thread([this, owner = owner_hwnd_, ready_message] {
@@ -128,20 +127,8 @@ void OverlayWindow::release_device_resources() {
 
 void OverlayWindow::load_home_logo() {
     if (!d2d_context_) return;
-    if (!prepared_logo_.bgra.empty() && prepared_logo_.width > 0 && prepared_logo_.height > 0) {
-        const auto props = D2D1::BitmapProperties1(
-            D2D1_BITMAP_OPTIONS_NONE,
-            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
-            dpi_, dpi_
-        );
-        d2d_context_->CreateBitmap(
-            D2D1::SizeU(prepared_logo_.width, prepared_logo_.height),
-            prepared_logo_.bgra.data(), prepared_logo_.width * 4, &props, home_logo_.GetAddressOf());
-        return;
-    }
-    UINT w = 0, h = 0;
-    std::vector<BYTE> pixels;
-    if (!decode_home_logo(w, h, pixels)) return;
+    auto& [w, h, pixels] = prepared_logo_;
+    if (pixels.empty() && !decode_home_logo(w, h, pixels)) return;
     const auto props = D2D1::BitmapProperties1(
         D2D1_BITMAP_OPTIONS_NONE,
         D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),

@@ -479,7 +479,7 @@ void OverlayWindow::render() {
         draw_controls_capsule();
         draw_volume_popover();
         draw_timeline_tooltip(dip_w);
-        draw_popup_menus(dip_w, dip_h);
+        draw_popup_menus(dip_w);
         draw_playlist_drawer(dip_w, dip_h);
         draw_button_tooltip(dip_w, dip_h);
     }

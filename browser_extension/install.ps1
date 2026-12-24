@@ -20,69 +20,69 @@ function Find-NoxPlayerExe {
     return $null
 }
 
-function Get-InstalledBrowsers {
-    $catalog = @(
-        @{
-            Name = 'Google Chrome'
-            Url  = 'chrome://extensions'
-            UserData = (Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data')
-            Paths = @(
-                (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
-                (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe'),
-                (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe')
-            )
-        },
-        @{
-            Name = 'Microsoft Edge'
-            Url  = 'edge://extensions'
-            UserData = (Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\User Data')
-            Paths = @(
-                (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
-                (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')
-            )
-        },
-        @{
-            Name = 'Brave'
-            Url  = 'brave://extensions'
-            UserData = (Join-Path $env:LOCALAPPDATA 'BraveSoftware\Brave-Browser\User Data')
-            Paths = @(
-                (Join-Path $env:ProgramFiles 'BraveSoftware\Brave-Browser\Application\brave.exe'),
-                (Join-Path ${env:ProgramFiles(x86)} 'BraveSoftware\Brave-Browser\Application\brave.exe'),
-                (Join-Path $env:LOCALAPPDATA 'BraveSoftware\Brave-Browser\Application\brave.exe')
-            )
-        },
-        @{
-            Name = 'Yandex Browser'
-            Url  = 'browser://extensions'
-            UserData = (Join-Path $env:LOCALAPPDATA 'Yandex\YandexBrowser\User Data')
-            Paths = @(
-                (Join-Path $env:LOCALAPPDATA 'Yandex\YandexBrowser\Application\browser.exe'),
-                (Join-Path $env:ProgramFiles 'Yandex\YandexBrowser\Application\browser.exe'),
-                (Join-Path ${env:ProgramFiles(x86)} 'Yandex\YandexBrowser\Application\browser.exe')
-            )
-        },
-        @{
-            Name = 'Vivaldi'
-            Url  = 'vivaldi://extensions'
-            UserData = (Join-Path $env:LOCALAPPDATA 'Vivaldi\User Data')
-            Paths = @(
-                (Join-Path $env:LOCALAPPDATA 'Vivaldi\Application\vivaldi.exe'),
-                (Join-Path $env:ProgramFiles 'Vivaldi\Application\vivaldi.exe')
-            )
-        },
-        @{
-            Name = 'Opera'
-            Url  = 'opera://extensions'
-            UserData = (Join-Path $env:APPDATA 'Opera Software\Opera Stable')
-            Paths = @(
-                (Join-Path $env:LOCALAPPDATA 'Programs\Opera\opera.exe'),
-                (Join-Path $env:ProgramFiles 'Opera\opera.exe')
-            )
-        }
-    )
+$browserCatalog = @(
+    @{
+        Name = 'Google Chrome'
+        Url  = 'chrome://extensions'
+        UserData = (Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data')
+        Paths = @(
+            (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe'),
+            (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe')
+        )
+    },
+    @{
+        Name = 'Microsoft Edge'
+        Url  = 'edge://extensions'
+        UserData = (Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\User Data')
+        Paths = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
+            (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')
+        )
+    },
+    @{
+        Name = 'Brave'
+        Url  = 'brave://extensions'
+        UserData = (Join-Path $env:LOCALAPPDATA 'BraveSoftware\Brave-Browser\User Data')
+        Paths = @(
+            (Join-Path $env:ProgramFiles 'BraveSoftware\Brave-Browser\Application\brave.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'BraveSoftware\Brave-Browser\Application\brave.exe'),
+            (Join-Path $env:LOCALAPPDATA 'BraveSoftware\Brave-Browser\Application\brave.exe')
+        )
+    },
+    @{
+        Name = 'Yandex Browser'
+        Url  = 'browser://extensions'
+        UserData = (Join-Path $env:LOCALAPPDATA 'Yandex\YandexBrowser\User Data')
+        Paths = @(
+            (Join-Path $env:LOCALAPPDATA 'Yandex\YandexBrowser\Application\browser.exe'),
+            (Join-Path $env:ProgramFiles 'Yandex\YandexBrowser\Application\browser.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Yandex\YandexBrowser\Application\browser.exe')
+        )
+    },
+    @{
+        Name = 'Vivaldi'
+        Url  = 'vivaldi://extensions'
+        UserData = (Join-Path $env:LOCALAPPDATA 'Vivaldi\User Data')
+        Paths = @(
+            (Join-Path $env:LOCALAPPDATA 'Vivaldi\Application\vivaldi.exe'),
+            (Join-Path $env:ProgramFiles 'Vivaldi\Application\vivaldi.exe')
+        )
+    },
+    @{
+        Name = 'Opera'
+        Url  = 'opera://extensions'
+        UserData = (Join-Path $env:APPDATA 'Opera Software\Opera Stable')
+        Paths = @(
+            (Join-Path $env:LOCALAPPDATA 'Programs\Opera\opera.exe'),
+            (Join-Path $env:ProgramFiles 'Opera\opera.exe')
+        )
+    }
+)
 
+function Get-InstalledBrowsers {
     $found = @()
-    foreach ($b in $catalog) {
+    foreach ($b in $browserCatalog) {
         foreach ($p in $b.Paths) {
             if ($p -and (Test-Path -LiteralPath $p)) {
                 $found += [PSCustomObject]@{
@@ -136,17 +136,8 @@ function Find-InstalledExtensionId {
         [string]$PreferredUserData
     )
     $normalized = $TargetPath.TrimEnd('\').ToLowerInvariant()
-    $profileRoots = @()
-    if ($PreferredUserData) { $profileRoots += $PreferredUserData }
-    $profileRoots += @(
-        (Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data'),
-        (Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\User Data'),
-        (Join-Path $env:LOCALAPPDATA 'BraveSoftware\Brave-Browser\User Data'),
-        (Join-Path $env:LOCALAPPDATA 'Yandex\YandexBrowser\User Data'),
-        (Join-Path $env:LOCALAPPDATA 'Vivaldi\User Data'),
-        (Join-Path $env:APPDATA 'Opera Software\Opera Stable')
-    )
-    $profileRoots = $profileRoots | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique
+    # Сначала профиль выбранного браузера, затем остальных.
+    $profileRoots = @($PreferredUserData) + @($browserCatalog | ForEach-Object { $_.UserData }) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique
 
     foreach ($root in $profileRoots) {
         $dirs = @($root) + @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
@@ -254,7 +245,8 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # 5. Проверяем результат
-$manifest = Join-Path $env:APPDATA 'MiniPlayer\native_host.json'
+$configDir = if ($env:NOXPLAYER_CONFIG_DIR) { $env:NOXPLAYER_CONFIG_DIR } else { Join-Path $env:APPDATA 'MiniPlayer' }
+$manifest = Join-Path $configDir 'native_host.json'
 $chromeKey = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.miniplayer.bridge'
 $edgeKey   = 'HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\com.miniplayer.bridge'
 

@@ -48,13 +48,8 @@ try {
     if ($ThumbnailTest) {
         $compareRelease = $env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_REF_TYPE -ne 'tag'
         & (Join-Path $PSScriptRoot 'measure-startup.ps1') -Player $Player -Video $first -CompareRelease:$compareRelease -IncludeSpaced:$compareRelease
-        $prevPath = $env:PATH
-        $env:PATH = (Split-Path $Player) + ';' + $prevPath
-        try {
-            & $ThumbnailTest $first (Join-Path $folder.FullName '10.mkv')
-            if ($LASTEXITCODE -ne 0) { throw 'Thumbnail worker regression test failed.' }
-        }
-        finally { $env:PATH = $prevPath }
+        & $ThumbnailTest $first (Join-Path $folder.FullName '10.mkv')
+        if ($LASTEXITCODE -ne 0) { throw 'Thumbnail worker regression test failed.' }
     }
 
     Add-Type -TypeDefinition @'

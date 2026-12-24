@@ -1,19 +1,14 @@
 #include "media_inputs.hpp"
 
 #include <algorithm>
-#include <array>
 #include <string_view>
 
 namespace fs = std::filesystem;
 
 namespace {
 bool video(const fs::path& file) {
-    static constexpr std::array extensions{
-        u8".mp4", u8".mkv", u8".avi", u8".mov", u8".webm", u8".ts", u8".m4v",
-        u8".mpg", u8".mpeg", u8".m2ts", u8".wmv", u8".flv", u8".ogv", u8".vob"
-    };
     const auto ext = file.extension().native();
-    return std::any_of(extensions.begin(), extensions.end(), [&](std::u8string_view allowed) {
+    return std::ranges::any_of(media::video_extensions, [&](std::u8string_view allowed) {
         return std::equal(ext.begin(), ext.end(), allowed.begin(), allowed.end(), [](auto c, auto d) {
             if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
             return c == d;

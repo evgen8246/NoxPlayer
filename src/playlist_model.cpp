@@ -16,19 +16,6 @@ PlaylistChange PlaylistModel::apply(PlaylistBatch batch) {
     return PlaylistChange::OpenCurrent;
 }
 
-bool PlaylistModel::remove_at(size_t index) {
-    if (index >= items_.size()) return false;
-    items_.erase(items_.begin() + static_cast<ptrdiff_t>(index));
-    if (items_.empty()) {
-        current_index_ = 0;
-    } else if (current_index_ >= items_.size()) {
-        current_index_ = items_.size() - 1;
-    } else if (index < current_index_) {
-        --current_index_;
-    }
-    return true;
-}
-
 void PlaylistModel::clear() {
     items_.clear();
     current_index_ = 0;

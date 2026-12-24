@@ -1,6 +1,11 @@
 #define MyAppName "NoxPlayer"
-#define MyAppVersion "1.6.8"
 #define MyAppExeName "NoxPlayer.exe"
+#define PlayerExe AddBackslash(SourcePath) + "dist\" + MyAppExeName
+#if !FileExists(PlayerExe)
+  #error dist\NoxPlayer.exe is missing. Run build_release.bat first.
+#endif
+; The version comes from the built player: 1.2.3.0 without the last part.
+#define MyAppVersion RemoveFileExt(GetVersionNumbersString(PlayerExe))
 
 [Setup]
 AppId={{8F6A2C9D-4A9E-4B1E-9B0A-45D1C8E7A201}
@@ -46,34 +51,14 @@ Root: HKLM; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueN
 Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Воспроизведение видеофайлов в NoxPlayer"
 Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: """{app}\{#MyAppExeName}"",0"
-Root: HKLM; Subkey: "Software\Classes\.mp4\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mp4"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.mkv\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mkv"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.avi\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".avi"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.mov\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mov"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.webm\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".webm"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.ts\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".ts"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.m4v\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".m4v"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.mpg\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mpg"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.mpeg\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mpeg"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.m2ts\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".m2ts"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.wmv\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".wmv"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.flv\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".flv"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.ogv\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".ogv"; ValueData: "NoxPlayer.Video"
-Root: HKLM; Subkey: "Software\Classes\.vob\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: ".vob"; ValueData: "NoxPlayer.Video"
+; The same list as media::video_extensions in src/media_inputs.hpp.
+#dim VideoExtensions[14] {".mp4", ".mkv", ".avi", ".mov", ".webm", ".ts", ".m4v", ".mpg", ".mpeg", ".m2ts", ".wmv", ".flv", ".ogv", ".vob"}
+#define Index
+#sub RegisterVideoExtension
+Root: HKLM; Subkey: "Software\Classes\{#VideoExtensions[Index]}\OpenWithProgids"; ValueType: string; ValueName: "NoxPlayer.Video"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueType: string; ValueName: "{#VideoExtensions[Index]}"; ValueData: "NoxPlayer.Video"
+#endsub
+#for {Index = 0; Index < DimOf(VideoExtensions); Index++} RegisterVideoExtension
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

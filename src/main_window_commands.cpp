@@ -10,6 +10,7 @@
 #include <format>
 #include <fstream>
 
+#include "media_inputs.hpp"
 #include "playback_format.hpp"
 
 namespace fs = std::filesystem;
@@ -37,6 +38,19 @@ std::vector<std::wstring> parse_multi_select_dialog_buffer(const wchar_t* buf) {
         next += fname.size() + 1;
     }
     return out;
+}
+
+// Pairs of a label and its patterns, each ending with a null character.
+std::wstring video_file_filter() {
+    using namespace std::string_literals;
+    std::wstring filter = L"Видеофайлы\0"s;
+    for (const auto extension : media::video_extensions) {
+        filter += L'*';
+        filter.append(extension.begin(), extension.end());
+        filter += L';';
+    }
+    filter.back() = L'\0';
+    return filter + L"Все файлы\0*.*\0"s;
 }
 
 } // namespace
@@ -160,10 +174,11 @@ void MainWindow::run_menu_command(UINT cmd) {
 
 void MainWindow::open_file_dialog(bool append_to_playlist) {
     std::vector<wchar_t> buf(32768, L'\0');
+    const std::wstring filter = video_file_filter();
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = hwnd_;
-    ofn.lpstrFilter = L"Видеофайлы\0*.mp4;*.mkv;*.avi;*.mov;*.webm;*.ts;*.m4v;*.mpg;*.mpeg;*.m2ts;*.wmv;*.flv;*.ogv;*.vob\0Все файлы\0*.*\0";
+    ofn.lpstrFilter = filter.c_str();
     ofn.lpstrFile = buf.data();
     ofn.nMaxFile = static_cast<DWORD>(buf.size());
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_ALLOWMULTISELECT | OFN_EXPLORER;

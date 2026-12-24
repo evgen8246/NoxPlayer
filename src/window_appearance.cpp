@@ -18,16 +18,17 @@ using std::min;
 }
 #include <gdiplus.h>
 
-void set_window_corners(HWND window, int radius_dip) {
+void set_window_corners(HWND window, bool rounded) {
+    constexpr int kRadiusDip = 16;
     RECT bounds{};
     if (!GetWindowRect(window, &bounds)) return;
     HRGN current = CreateRectRgn(0, 0, 0, 0);
     const bool clipped = current && GetWindowRgn(window, current) != ERROR;
-    if (radius_dip == 0) {
+    if (!rounded) {
         if (clipped) SetWindowRgn(window, nullptr, TRUE);
     } else {
         const UINT dpi = GetDpiForWindow(window);
-        const int diameter = MulDiv(2 * radius_dip, dpi ? dpi : 96, 96);
+        const int diameter = MulDiv(2 * kRadiusDip, dpi ? dpi : 96, 96);
         HRGN region = CreateRoundRectRgn(0, 0, bounds.right - bounds.left + 1,
                                         bounds.bottom - bounds.top + 1, diameter, diameter);
         if (region && ((clipped && EqualRgn(current, region)) || !SetWindowRgn(window, region, TRUE)))

@@ -163,7 +163,6 @@ private:
 
     StartupTimings startup_;
     bool initialized_ = false;
-    bool engine_started_ = false;
     bool startup_failed_ = false;
     bool modal_dialog_open_ = false;
     BufferingNotice buffering_notice_;

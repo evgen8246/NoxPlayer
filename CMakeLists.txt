@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NoxPlayer VERSION 1.6.8 LANGUAGES CXX)
+project(NoxPlayer VERSION 1.6.9 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,6 +8,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 if (MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8;/EHsc>")
+    if (CMAKE_GENERATOR MATCHES "Visual Studio")
+        add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/MP>") # Files of one target in parallel.
+    endif()
     add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
 
@@ -48,6 +51,12 @@ if (BUILD_TESTING)
     nox_test(settings settings)
     nox_test(playback playback)
     nox_test(thumbnail-cache thumbnail_cache)
+
+    find_program(NODE_EXECUTABLE node)
+    if (NODE_EXECUTABLE)
+        add_test(NAME extension-background
+            COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extension_background.test.js")
+    endif()
 endif()
 
 option(BUILD_PLAYER "Build the native Windows player" ${WIN32})
@@ -60,21 +69,34 @@ endif()
 enable_language(RC)
 
 set(MPV_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpv" CACHE PATH "Path to libmpv SDK")
+find_library(MPV_LIBRARY
+    NAMES mpv libmpv libmpv-2
+    HINTS "${MPV_ROOT}/lib" "${MPV_ROOT}/bin"
+)
+if (NOT MPV_LIBRARY OR NOT EXISTS "${MPV_ROOT}/include/mpv/client.h"
+    OR NOT EXISTS "${MPV_ROOT}/bin/libmpv-2.dll")
+    message(FATAL_ERROR "Incomplete libmpv SDK under ${MPV_ROOT}. See third_party/mpv/README.txt.")
+endif()
+
+# The DLL loads on first use, so the window appears without waiting for it.
+add_library(nox_mpv INTERFACE)
+target_include_directories(nox_mpv INTERFACE "${MPV_ROOT}/include")
+target_link_libraries(nox_mpv INTERFACE "${MPV_LIBRARY}" delayimp)
+target_link_options(nox_mpv INTERFACE "/DELAYLOAD:libmpv-2.dll")
 
 add_library(nox_platform STATIC src/win_util.cpp src/single_instance.cpp)
 target_include_directories(nox_platform PUBLIC src)
 target_link_libraries(nox_platform PUBLIC nox_core user32)
 
 add_library(nox_thumbnails STATIC src/thumb_generator.cpp src/thumb_decoder.cpp)
-target_include_directories(nox_thumbnails PRIVATE "${MPV_ROOT}/include")
-target_link_libraries(nox_thumbnails PUBLIC nox_core PRIVATE nox_platform)
+target_link_libraries(nox_thumbnails PUBLIC nox_core PRIVATE nox_platform nox_mpv)
 
 if (BUILD_TESTING)
     add_executable(thumbnails-test tests/thumbnails.cpp)
     target_link_libraries(thumbnails-test PRIVATE nox_thumbnails)
 
     add_executable(recent-test tests/recent.cpp src/recent.cpp src/app_config.cpp)
-    target_link_libraries(recent-test PRIVATE nox_core nox_platform shell32 ole32 uuid)
+    target_link_libraries(recent-test PRIVATE nox_platform shell32 ole32)
     add_test(NAME recent COMMAND recent-test)
 
     add_executable(single-instance-test tests/single_instance.cpp)
@@ -82,75 +104,58 @@ if (BUILD_TESTING)
     add_test(NAME single-instance COMMAND single-instance-test)
 
     add_executable(ipc-bridge-test tests/ipc_bridge.cpp src/ipc_bridge.cpp)
-    target_link_libraries(ipc-bridge-test PRIVATE nox_core nox_platform)
+    target_link_libraries(ipc-bridge-test PRIVATE nox_platform)
     add_test(NAME ipc-bridge COMMAND ipc-bridge-test)
 endif()
 
+# Resources take the version from project() above, installer.iss from the EXE.
+set(NOX_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated")
+configure_file(resources/version.h.in "${NOX_GENERATED}/version.h" @ONLY)
+configure_file(resources/app.manifest.in "${NOX_GENERATED}/app.manifest" @ONLY)
+
 add_executable(NoxPlayer WIN32
     src/main.cpp
-    src/app_config.hpp
     src/app_config.cpp
-    src/win_util.hpp
     src/window_appearance.cpp
-    src/taskbar_progress.hpp
     src/taskbar_progress.cpp
-    src/smtc_controller.hpp
     src/smtc_controller.cpp
-    src/playback_state.hpp
-    src/mpv_engine.hpp
     src/mpv_engine.cpp
     src/mpv_startup.cpp
     src/mpv_commands.cpp
     src/mpv_metadata.cpp
     src/mpv_log.cpp
-    src/overlay_window.hpp
     src/overlay_window.cpp
     src/overlay_graphics.cpp
     src/overlay_draw.cpp
     src/overlay_glass.cpp
-    src/backdrop_capture.hpp
     src/backdrop_capture.cpp
     src/overlay_home.cpp
     src/recent.cpp
     src/overlay_menus.cpp
     src/overlay_input.cpp
-    src/main_window.hpp
     src/main_window.cpp
     src/main_window_layout.cpp
     src/main_window_playback.cpp
     src/main_window_commands.cpp
     src/main_window_url.cpp
     src/main_window_settings.cpp
-    src/ipc_bridge.hpp
     src/ipc_bridge.cpp
-    src/browser_registration.hpp
     src/browser_registration.cpp
-    resources/resource.h
     resources/NoxPlayer.rc
 )
 
 target_include_directories(NoxPlayer PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/resources"
-    "${MPV_ROOT}/include"
+    "${NOX_GENERATED}"
 )
 target_compile_definitions(NoxPlayer PRIVATE NOXPLAYER_VERSION=L"${PROJECT_VERSION}")
-
-target_link_options(NoxPlayer PRIVATE "/DELAYLOAD:libmpv-2.dll" "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/resources/app.manifest")
-
-find_library(MPV_LIBRARY
-    NAMES mpv libmpv libmpv-2
-    HINTS "${MPV_ROOT}/lib" "${MPV_ROOT}/bin"
-)
-
-if (NOT MPV_LIBRARY OR NOT EXISTS "${MPV_ROOT}/include/mpv/client.h"
-    OR NOT EXISTS "${MPV_ROOT}/bin/libmpv-2.dll")
-    message(FATAL_ERROR "Incomplete libmpv SDK under ${MPV_ROOT}. See third_party/mpv/README.txt.")
-endif()
-target_link_libraries(NoxPlayer PRIVATE "${MPV_LIBRARY}")
+target_link_options(NoxPlayer PRIVATE "/MANIFESTINPUT:${NOX_GENERATED}/app.manifest")
 
 target_link_libraries(NoxPlayer PRIVATE
-    delayimp
+    nox_mpv
+    nox_thumbnails
+    nox_platform
     uuid
     d3d11
     dxgi
@@ -161,16 +166,11 @@ target_link_libraries(NoxPlayer PRIVATE
     gdiplus
     dwmapi
     uxtheme
-    windowscodecs
     comctl32
-    nox_thumbnails
-    nox_core
-    nox_platform
     runtimeobject
     shell32
     comdlg32
     ole32
-    shlwapi
     advapi32
     user32
     gdi32

@@ -5,10 +5,21 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
-#include <initializer_list>
 
 #include "playback_options.hpp"
 #include "win_util.hpp"
+
+namespace {
+// One row per entry of kUpscalerPresets, in the order the shaders run.
+constexpr const wchar_t* kUpscalerShaders[kUpscalerPresets.size()][6] = {
+    {},
+    {L"Anime4K_Clamp_Highlights.glsl", L"Anime4K_Upscale_CNN_x2_M.glsl"},
+    {L"Anime4K_Clamp_Highlights.glsl", L"Anime4K_Restore_CNN_M.glsl", L"Anime4K_Upscale_CNN_x2_M.glsl"},
+    {L"Anime4K_Clamp_Highlights.glsl", L"Anime4K_Restore_CNN_VL.glsl", L"Anime4K_Upscale_CNN_x2_VL.glsl"},
+    {L"Anime4K_Clamp_Highlights.glsl", L"Anime4K_Restore_CNN_VL.glsl", L"Anime4K_Upscale_CNN_x2_VL.glsl",
+     L"Anime4K_AutoDownscalePre_x2.glsl", L"Anime4K_AutoDownscalePre_x4.glsl", L"Anime4K_Upscale_CNN_x2_M.glsl"},
+};
+} // namespace
 
 void MpvEngine::toggle_pause() {
     set_pause(!state_.paused);
@@ -84,63 +95,19 @@ void MpvEngine::set_ram_cache_mb(int total_mb) {
 void MpvEngine::set_upscaler_preset(int preset) {
     if (!mpv_) return;
     const int p = clamp_upscaler_preset(preset);
-    if (p == 0) {
-        mpv_set_property_string(mpv_, "glsl-shaders", "");
-        return;
-    }
-
     const std::wstring exe = current_exe_path();
     if (exe.empty()) return;
     const std::filesystem::path shader_dir = std::filesystem::path(exe).parent_path() / L"shaders";
 
-    auto join_shaders = [&](std::initializer_list<const wchar_t*> names) {
-        std::string list;
-        for (const wchar_t* name : names) {
-            const auto path = shader_dir / name;
-            std::error_code ec;
-            if (!std::filesystem::exists(path, ec)) continue;
-            if (!list.empty()) list.push_back(';');
-            list += utf16_to_utf8(path.wstring());
-        }
-        return list;
-    };
-
     std::string shaders;
-    switch (p) {
-        case 1: // Быстро
-            shaders = join_shaders({
-                L"Anime4K_Clamp_Highlights.glsl",
-                L"Anime4K_Upscale_CNN_x2_M.glsl",
-            });
-            break;
-        case 2: // Баланс
-            shaders = join_shaders({
-                L"Anime4K_Clamp_Highlights.glsl",
-                L"Anime4K_Restore_CNN_M.glsl",
-                L"Anime4K_Upscale_CNN_x2_M.glsl",
-            });
-            break;
-        case 3: // Качество
-            shaders = join_shaders({
-                L"Anime4K_Clamp_Highlights.glsl",
-                L"Anime4K_Restore_CNN_VL.glsl",
-                L"Anime4K_Upscale_CNN_x2_VL.glsl",
-            });
-            break;
-        case 4: // Максимум
-            shaders = join_shaders({
-                L"Anime4K_Clamp_Highlights.glsl",
-                L"Anime4K_Restore_CNN_VL.glsl",
-                L"Anime4K_Upscale_CNN_x2_VL.glsl",
-                L"Anime4K_AutoDownscalePre_x2.glsl",
-                L"Anime4K_AutoDownscalePre_x4.glsl",
-                L"Anime4K_Upscale_CNN_x2_M.glsl",
-            });
-            break;
-        default:
-            break;
+    for (const wchar_t* name : kUpscalerShaders[p]) {
+        if (!name) break;
+        const auto path = shader_dir / name;
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec)) continue;
+        if (!shaders.empty()) shaders.push_back(';');
+        shaders += utf16_to_utf8(path.wstring());
     }
-
     mpv_set_property_string(mpv_, "glsl-shaders", shaders.c_str());
 }
 

@@ -6,7 +6,7 @@
 
 #include "playback_format.hpp"
 
-void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
+void OverlayWindow::draw_popup_menus(float dip_w) {
     popup_rows_.clear();
     if (active_popup_ == ActivePopupMenu::None || popup_anim_progress_ <= 0.01f) return;
 
@@ -30,7 +30,7 @@ void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
     const float list_content_h = 12.0f + hdr_h + list_count * row_h;
     const float av_content_height = 12.0f + quality_h + 28.0f * 2.0f + 13.0f + av_rows * 34.0f;
     const float desired_height = is_compact_list
-        ? (compact ? list_content_h : (is_upscaler ? list_content_h : kSpeedMenuHeight))
+        ? (compact || is_upscaler ? list_content_h : kSpeedMenuHeight)
         : std::clamp(av_content_height, 180.0f, 560.0f);
     const float mh = std::min(desired_height, available_height);
 
@@ -78,6 +78,14 @@ void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
                                     text_muted_brush_.Get());
         }
         y += hdr_h;
+    };
+
+    auto draw_divider = [&] {
+        if (glass_divider_) {
+            d2d_context_->FillRectangle({left + 16.0f, y + 6.0f, left + mw - 16.0f, y + 7.0f},
+                                        glass_divider_.Get());
+        }
+        y += 13.0f;
     };
 
     auto draw_row = [&](PopupAction action, double speed, int64_t track_id,
@@ -141,22 +149,13 @@ void OverlayWindow::draw_popup_menus(float dip_w, float /*dip_h*/) {
                 draw_row(PopupAction::Quality, 0, static_cast<int64_t>(i), option.label, L"",
                          option.selected);
             }
-            if (glass_divider_) {
-                d2d_context_->FillRectangle({left + 16.0f, y + 6.0f, left + mw - 16.0f, y + 7.0f},
-                                            glass_divider_.Get());
-            }
-            y += 13.0f;
+            draw_divider();
         }
         draw_header(L"Аудио");
         for (const auto& tr : state_.audio_tracks) {
             draw_row(PopupAction::Audio, 0, tr.id, tr.title, tr.channels, tr.selected);
         }
-
-        if (glass_divider_) {
-            d2d_context_->FillRectangle({left + 16.0f, y + 6.0f, left + mw - 16.0f, y + 7.0f},
-                                        glass_divider_.Get());
-        }
-        y += 13.0f;
+        draw_divider();
 
         draw_header(L"Субтитры");
         bool any_sub_selected = false;

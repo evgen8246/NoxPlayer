@@ -46,13 +46,31 @@ async function clearStreams(tabId) {
 const pendingRequestHeaders = new Map();
 const MAX_PENDING_HEADERS = 200;
 
+// Request headers the player needs, and their names in a stream entry.
+const HEADER_FIELDS = { referer: "referer", origin: "origin", "user-agent": "userAgent", cookie: "cookie" };
+const NO_HEADERS = { referer: "", origin: "", userAgent: "", cookie: "" };
+
+function extractHeaders(requestHeaders) {
+  const headers = { ...NO_HEADERS };
+  for (const { name, value } of requestHeaders || []) {
+    const field = HEADER_FIELDS[(name || "").toLowerCase()];
+    if (field) headers[field] = value || "";
+  }
+  return headers;
+}
+
 function rememberRequestHeaders(requestId, requestHeaders) {
   if (!requestId) return;
   if (pendingRequestHeaders.size >= MAX_PENDING_HEADERS) {
-    const oldestKey = pendingRequestHeaders.keys().next().value;
-    if (oldestKey !== undefined) pendingRequestHeaders.delete(oldestKey);
+    pendingRequestHeaders.delete(pendingRequestHeaders.keys().next().value);
   }
   pendingRequestHeaders.set(requestId, extractHeaders(requestHeaders));
+}
+
+function takeRequestHeaders(requestId) {
+  const headers = pendingRequestHeaders.get(requestId);
+  pendingRequestHeaders.delete(requestId);
+  return headers || NO_HEADERS;
 }
 
 // Streams of one tab are updated one at a time, so that parallel requests do not
@@ -64,76 +82,47 @@ function queued(task) {
   return storageQueue;
 }
 
+function urlPath(url) {
+  return url.split(/[?#]/, 1)[0];
+}
+
 // Media segments are pieces of a stream, never something to open on their own.
 function isSegmentUrl(url) {
-  const path = url.toLowerCase().split(/[?#]/, 1)[0];
-  return /\.(ts|m4s|m4f|m4a|m4v|cmfv|cmfa|aac|vtt|srt)$/.test(path);
+  return /\.(ts|m4s|m4f|m4a|m4v|cmfv|cmfa|aac|vtt|srt)$/i.test(urlPath(url));
 }
 
 function isManifest(entry) {
-  return !/\.(mp4|webm)$/i.test(entry.url.split(/[?#]/, 1)[0]) &&
+  return !/\.(mp4|webm)$/i.test(urlPath(entry.url)) &&
     entry.type !== "MP4" && entry.type !== "WEBM";
 }
 
-function takeRequestHeaders(requestId) {
-  const headers = pendingRequestHeaders.get(requestId);
-  if (headers) pendingRequestHeaders.delete(requestId);
-  return headers || { referer: "", origin: "", userAgent: "", cookie: "" };
+function isHttpUrl(url) {
+  return /^https?:\/\//i.test(url || "");
 }
 
-function isMediaManifestUrl(url) {
-  if (!url || !/^https?:\/\//i.test(url)) return false;
-  const lower = url.toLowerCase();
-  const path = lower.split(/[?#]/, 1)[0];
-
-  // Ignore individual segments and non-manifest assets.
-  if (
-    path.endsWith(".ts") ||
-    path.endsWith(".m4s") ||
-    path.endsWith(".vtt") ||
-    path.endsWith(".srt") ||
-    path.endsWith(".jpg") ||
-    path.endsWith(".jpeg") ||
-    path.endsWith(".png") ||
-    path.endsWith(".webp") ||
-    path.endsWith(".css") ||
-    path.endsWith(".js")
-  ) {
-    return false;
-  }
-
-  return (
-    path.endsWith(".m3u8") ||
-    path.endsWith(".mpd") ||
-    path.endsWith(".mp4") ||
-    path.endsWith(".webm") ||
-    lower.includes(".m3u8?") ||
-    lower.includes(".mpd?") ||
-    lower.includes(".mp4?") ||
-    lower.includes(".webm?") ||
-    lower.includes(":hls:manifest")
-  );
+function isStreamUrl(url) {
+  if (!isHttpUrl(url)) return false;
+  const path = urlPath(url);
+  // Segments and page assets, whatever their query mentions.
+  if (/\.(ts|m4s|vtt|srt|jpe?g|png|webp|css|js)$/i.test(path)) return false;
+  // The second pattern also finds an address passed inside another one.
+  return /\.(m3u8|mpd|mp4|webm)$/i.test(path) || /\.(m3u8|mpd|mp4|webm)\?|:hls:manifest/i.test(url);
 }
 
-function isMediaContentType(responseHeaders) {
-  if (!Array.isArray(responseHeaders)) return "";
-  for (const h of responseHeaders) {
-    const name = (h.name || "").toLowerCase();
-    if (name !== "content-type") continue;
-    const val = (h.value || "").toLowerCase().split(";", 1)[0].trim();
-    if (
-      val === "application/vnd.apple.mpegurl" ||
-      val === "application/x-mpegurl" ||
-      val === "audio/mpegurl" ||
-      val === "audio/x-mpegurl"
-    ) {
-      return "HLS";
-    }
-    if (val === "application/dash+xml") return "DASH";
-    if (val === "video/mp4") return "MP4";
-    if (val === "video/webm") return "WEBM";
-  }
-  return "";
+const STREAM_CONTENT_TYPES = {
+  "application/vnd.apple.mpegurl": "HLS",
+  "application/x-mpegurl": "HLS",
+  "audio/mpegurl": "HLS",
+  "audio/x-mpegurl": "HLS",
+  "application/dash+xml": "DASH",
+  "video/mp4": "MP4",
+  "video/webm": "WEBM"
+};
+
+function streamTypeOf(responseHeaders) {
+  const header = (responseHeaders || []).find((h) => (h.name || "").toLowerCase() === "content-type");
+  const type = (header?.value || "").toLowerCase().split(";", 1)[0].trim();
+  return STREAM_CONTENT_TYPES[type] || "";
 }
 
 function detectQualityTag(url, fallbackTag) {
@@ -155,30 +144,10 @@ function updateBadge(tabId, count) {
   }
 }
 
-function extractHeaders(requestHeaders) {
-  let referer = "";
-  let origin = "";
-  let userAgent = "";
-  let cookie = "";
-
-  if (Array.isArray(requestHeaders)) {
-    for (const h of requestHeaders) {
-      const name = (h.name || "").toLowerCase();
-      if (name === "referer") referer = h.value || "";
-      else if (name === "origin") origin = h.value || "";
-      else if (name === "user-agent") userAgent = h.value || "";
-      else if (name === "cookie") cookie = h.value || "";
-    }
-  }
-  return { referer, origin, userAgent, cookie };
-}
-
-async function recordStream(tabId, url, headersObj, fallbackTag) {
-  if (tabId < 0) return;
-
+async function recordStream(tabId, url, requestHeaders, fallbackTag) {
   const list = [...(await getStreams(tabId))];
   const existingIdx = list.findIndex((item) => item.url === url);
-  const headers = { referer: "", origin: "", userAgent: "", cookie: "", ...headersObj };
+  const headers = { ...requestHeaders };
   const previous = list[existingIdx];
   if (previous) {
     // A later sighting without some header must not erase the one we have.
@@ -208,21 +177,20 @@ async function recordStream(tabId, url, headersObj, fallbackTag) {
   updateBadge(tabId, list.length);
 }
 
-// Listen to request types that can carry HLS/DASH/MP4/WebM streams (including nested iframes).
+// Request types that can carry HLS/DASH/MP4/WebM streams (including nested iframes).
+const STREAM_REQUESTS = { urls: ["<all_urls>"], types: ["xmlhttprequest", "media", "other"] };
+
 chrome.webRequest.onBeforeSendHeaders.addListener(
   (details) => {
     if (details.tabId < 0) return;
     // Kept until the response arrives, also for URLs recorded right away.
     rememberRequestHeaders(details.requestId, details.requestHeaders);
-    if (isMediaManifestUrl(details.url)) {
+    if (isStreamUrl(details.url)) {
       const headers = extractHeaders(details.requestHeaders);
       queued(() => recordStream(details.tabId, details.url, headers));
     }
   },
-  {
-    urls: ["<all_urls>"],
-    types: ["xmlhttprequest", "media", "other"]
-  },
+  STREAM_REQUESTS,
   ["requestHeaders", "extraHeaders"]
 );
 
@@ -230,16 +198,13 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
 chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
     if (details.tabId < 0) return;
-    const tag = isMediaContentType(details.responseHeaders);
+    const tag = streamTypeOf(details.responseHeaders);
     const headers = takeRequestHeaders(details.requestId);
-    if (tag && /^https?:\/\//i.test(details.url) && !isSegmentUrl(details.url)) {
+    if (tag && isHttpUrl(details.url) && !isSegmentUrl(details.url)) {
       queued(() => recordStream(details.tabId, details.url, headers, tag));
     }
   },
-  {
-    urls: ["<all_urls>"],
-    types: ["xmlhttprequest", "media", "other"]
-  },
+  STREAM_REQUESTS,
   ["responseHeaders"]
 );
 
@@ -288,12 +253,12 @@ function sendNativeStream(payload) {
 const QUALITY_IN_PATH = /\/(2160|1440|1080|720|480|360|240)p?(?=[./_:]|$)/i;
 
 function qualityVariants(chosen, streams) {
-  const shape = (url) => url.split(/[?#]/, 1)[0].replace(QUALITY_IN_PATH, "/*");
-  if (!QUALITY_IN_PATH.test(chosen.url.split(/[?#]/, 1)[0])) return "";
+  const shape = (url) => urlPath(url).replace(QUALITY_IN_PATH, "/*");
+  if (!QUALITY_IN_PATH.test(urlPath(chosen.url))) return "";
 
   const byQuality = new Map();
   for (const stream of [chosen, ...streams]) {
-    const match = stream.url.split(/[?#]/, 1)[0].match(QUALITY_IN_PATH);
+    const match = urlPath(stream.url).match(QUALITY_IN_PATH);
     if (match && shape(stream.url) === shape(chosen.url) && !byQuality.has(match[1])) {
       byQuality.set(match[1], stream.url);
     }

@@ -103,7 +103,8 @@ int main() {
     assert(queue.next());
     queue.apply(media::prepare_import({L"", L"c"}, true));
     assert(queue.current()->path == L"b" && queue.size() == 3);
-    assert(queue.remove_at(0) && queue.current()->path == L"b");
+    assert(queue.prev() && queue.current()->path == L"a" && !queue.prev());
+    assert(queue.next() && queue.current()->path == L"b");
     assert(queue.next() && !queue.next() && queue.current()->path == L"c");
     queue.clear();
     assert(!queue.current() && !queue.prev());
@@ -111,7 +112,7 @@ int main() {
     queue.apply(media::prepare_import({L"", L"https://example.org/episode.m3u8?token=test", L"folder/next.mkv"}, false));
     assert(queue.current()->remote && queue.current()->title == L"episode.m3u8");
     assert(queue.next() && !queue.current()->remote && queue.current()->title == L"next.mkv");
-    assert(queue.remove_at(1) && queue.current_index() == 0 && !queue.next());
+    assert(!queue.next() && queue.prev() && queue.current_index() == 0);
 
     const PlaylistViewport partial(78, 146, 100000, 48);
     assert(partial.first() == 1 && partial.end() == 4);

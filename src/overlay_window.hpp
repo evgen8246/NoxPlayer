@@ -24,7 +24,6 @@
 #include "scrub_throttle.hpp"
 #include "thumb_cache.hpp"
 
-struct FirstPaint;
 
 enum class ActivePopupMenu : uint8_t {
     None = 0,
@@ -53,7 +52,7 @@ public:
     OverlayWindow& operator=(const OverlayWindow&) = delete;
 
     bool create(HINSTANCE hInstance, HWND owner_hwnd);
-    void begin_graphics(UINT ready_message, const FirstPaint& paint);
+    void begin_graphics(UINT ready_message);
     void finish_graphics();
     void ensure_factories();
     void destroy();
@@ -79,7 +78,6 @@ public:
     void clear_preview_thumbnail();
     void invalidate_visual_cache();
     void finish_scrubbing(bool release_capture);
-    void cancel_drag();
     void render();
 
     // The modal dialog shown over the player, or null. Redraws the overlay.
@@ -197,7 +195,7 @@ private:
     double volume_from_y(float dip_y) const;
     bool over_volume_area(float dip_x, float dip_y) const;
     void draw_timeline_tooltip(float dip_w);
-    void draw_popup_menus(float dip_w, float dip_h);
+    void draw_popup_menus(float dip_w);
     void draw_playlist_drawer(float dip_w, float dip_h);
     void draw_button_tooltip(float dip_w, float dip_h);
     void draw_osd(float dip_w);
@@ -347,7 +345,6 @@ private:
 
     // Кэш миниатюры таймлайна и иконки
     Microsoft::WRL::ComPtr<ID2D1Bitmap1> preview_bitmap_;
-    Microsoft::WRL::ComPtr<ID2D1Bitmap1> app_icon_bitmap_;
     ThumbFramePtr preview_frame_;
     float preview_aspect_ = 16.0f / 9.0f;
 };

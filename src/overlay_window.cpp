@@ -126,7 +126,7 @@ void OverlayWindow::sync_bounds_to_owner() {
     const int h = std::max(1, static_cast<int>(br.y - tl.y));
     const bool resized = static_cast<UINT>(w) != pixel_w_ || static_cast<UINT>(h) != pixel_h_;
     SetWindowPos(hwnd_, HWND_TOP, tl.x, tl.y, w, h, SWP_NOACTIVATE);
-    set_window_corners(hwnd_, fullscreen_ || IsZoomed(owner_hwnd_) ? 0 : kPlayerCornerRadiusDip);
+    set_window_corners(hwnd_, !fullscreen_ && !IsZoomed(owner_hwnd_));
     if (!window_shown_) {
         // Keep input hit testing valid even while the GPU driver is loading.
         layout_hud(w * 96.0f / dpi_, h * 96.0f / dpi_);
@@ -244,7 +244,6 @@ void OverlayWindow::clear_preview_thumbnail() {
 
 void OverlayWindow::invalidate_visual_cache() {
     clear_preview_thumbnail();
-    app_icon_bitmap_.Reset();
     elapsed_text_.clear();
     elapsed_layout_.Reset();
     remain_text_.clear();
@@ -263,10 +262,6 @@ void OverlayWindow::finish_scrubbing(bool release_capture) {
     }
     clear_preview_thumbnail();
     start_animation_timer();
-}
-
-void OverlayWindow::cancel_drag() {
-    finish_scrubbing(true);
 }
 
 void OverlayWindow::refresh_preview_thumbnail() {

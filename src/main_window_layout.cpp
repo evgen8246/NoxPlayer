@@ -7,13 +7,11 @@
 #include "window_appearance.hpp"
 
 namespace {
-constexpr DWORD kDwmExtendedFrameBounds = 9;
-constexpr DWORD kDwmCloaked = 14;
 constexpr double kAutoPipOcclusionThreshold = 0.70;
 
 RECT visible_window_rect(HWND w) {
     RECT rc{};
-    if (FAILED(DwmGetWindowAttribute(w, kDwmExtendedFrameBounds, &rc, sizeof(rc))) ||
+    if (FAILED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &rc, sizeof(rc))) ||
         rc.right <= rc.left || rc.bottom <= rc.top) {
         GetWindowRect(w, &rc);
     }
@@ -36,7 +34,7 @@ double window_occluded_fraction(HWND target, HWND overlay) {
         if (w == overlay || !IsWindowVisible(w) || IsIconic(w)) continue;
 
         DWORD cloaked = 0;
-        if (SUCCEEDED(DwmGetWindowAttribute(w, kDwmCloaked, &cloaked, sizeof(cloaked))) && cloaked != 0) {
+        if (SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked != 0) {
             continue;
         }
 
@@ -284,7 +282,7 @@ void MainWindow::toggle_fullscreen() {
         SetWindowPos(hwnd_, z_order, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     }
-    set_window_corners(hwnd_, fullscreen_ || IsZoomed(hwnd_) ? 0 : kPlayerCornerRadiusDip);
+    set_window_corners(hwnd_, !fullscreen_ && !IsZoomed(hwnd_));
     sync_overlay_state();
     overlay_.sync_bounds_to_owner();
 }

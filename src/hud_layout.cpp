@@ -9,6 +9,7 @@ namespace {
 using namespace design_theme;
 
 constexpr float kCapsuleGap = 12.0f;
+constexpr float kSpeedChipWidth = 70.0f;
 
 void place_volume_popover(HudLayout& out, float width, float height) {
     const float center = (out.vol_btn.left + out.vol_btn.right) * 0.5f;
@@ -87,7 +88,7 @@ HudLayout player_layout(const HudInput& in) {
 
     float x = out.ctl_capsule.left + 8.0f;
     const float cy = (top + bottom) * 0.5f;
-    out.speed_chip = UiRect{x, cy - 19.0f, x + in.speed_chip_width, cy + 19.0f};
+    out.speed_chip = UiRect{x, cy - 19.0f, x + kSpeedChipWidth, cy + 19.0f};
     x = out.speed_chip.right + 4.0f;
 
     auto make_ic = [&](UiRect& r) {

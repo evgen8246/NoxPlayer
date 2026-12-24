@@ -66,6 +66,15 @@ function load() {
   assert.strictEqual(list[0].cookie, 's=1');
   assert.strictEqual(list.length, 2);
 
+  // A stream address inside another address counts; page assets do not.
+  bridge.request('https://proxy/get?u=https://cdn/nested.mpd?x=1', 'text/plain')();
+  for (const name of ['a.js?u=b.m3u8?x', 'poster.jpg', 'c.vtt', 'page.html']) {
+    bridge.request(`https://cdn/${name}`, 'text/plain')();
+  }
+  list = await bridge.streams();
+  assert.strictEqual(list.length, 3);
+  assert.strictEqual(list[0].quality, 'DASH');
+
   // Many plain files never push a playlist out, including an extensionless one.
   for (let i = 0; i < 40; i++) bridge.request(`https://cdn/part${i}.mp4`, 'video/mp4')();
   list = await bridge.streams();

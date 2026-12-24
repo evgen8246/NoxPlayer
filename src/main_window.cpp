@@ -12,12 +12,6 @@
 #include "playback_options.hpp"
 #include "../resources/resource.h"
 
-namespace {
-constexpr DWORD kDwmImmersiveDarkMode = 20;
-constexpr DWORD kDwmBorderColor = 34;
-constexpr DWORD kDwmColorNone = 0xFFFFFFFE;
-}
-
 MainWindow::~MainWindow() {
     if (hwnd_) DestroyWindow(hwnd_);
 }
@@ -57,9 +51,9 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     startup_.owner = startup_ms();
 
     const BOOL dark_mode = TRUE;
-    DwmSetWindowAttribute(hwnd_, kDwmImmersiveDarkMode, &dark_mode, sizeof(dark_mode));
-    const DWORD no_border = kDwmColorNone;
-    DwmSetWindowAttribute(hwnd_, kDwmBorderColor, &no_border, sizeof(no_border));
+    DwmSetWindowAttribute(hwnd_, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_mode, sizeof(dark_mode));
+    const DWORD no_border = DWMWA_COLOR_NONE;
+    DwmSetWindowAttribute(hwnd_, DWMWA_BORDER_COLOR, &no_border, sizeof(no_border));
     const MARGINS margins{0, 0, 0, 0};
     DwmExtendFrameIntoClientArea(hwnd_, &margins);
     SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
@@ -69,16 +63,13 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     if (!overlay_.create(hInstance, hwnd_)) return false;
     startup_.overlay = startup_ms();
     wire_callbacks();
-    std::promise<void> shown;
-    const FirstPaint paint{shown.get_future().share()};
-    overlay_.begin_graphics(kMsgGraphicsReady, paint);
+    overlay_.begin_graphics(kMsgGraphicsReady);
     startup_.workers = startup_ms();
     ShowWindow(hwnd_, config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
-    set_window_corners(hwnd_, IsZoomed(hwnd_) ? 0 : kPlayerCornerRadiusDip);
+    set_window_corners(hwnd_, !IsZoomed(hwnd_));
     startup_.shown = startup_ms();
     UpdateWindow(hwnd_);
     startup_.window = startup_ms();
-    shown.set_value();
     if (config_.always_on_top) set_always_on_top(true, false);
     overlay_.sync_bounds_to_owner();
 
@@ -122,7 +113,7 @@ void MainWindow::finish_engine_startup() {
         return;
     }
     initialized_ = true;
-    if (startup_.hud >= 0) mpv_.log_startup(startup_);
+    mpv_.log_startup(startup_);
     apply_playback_settings();
 
     // A folder import or URL dialog can finish before the engine. Play only
@@ -286,13 +277,9 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             overlay_.finish_graphics();
             startup_.hud = startup_ms();
             show_hud_temporarily();
-            if (!engine_started_) {
-                engine_started_ = true;
-                std::promise<void> ready;
-                ready.set_value();
-                mpv_.begin_init(hwnd_, kMsgEngineReady, {ready.get_future().share()});
-            }
-            if (initialized_) mpv_.log_startup(startup_);
+            // The interface comes first: loading libmpv would compete with
+            // the graphics driver for the Windows loader lock.
+            mpv_.begin_init(hwnd_, kMsgEngineReady);
             return 0;
 
         case kMsgSystemMedia:
@@ -397,7 +384,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             if (wp != SIZE_MINIMIZED) {
                 const bool maximized = IsZoomed(hwnd_) != FALSE;
                 overlay_.update_state(fullscreen_, maximized, picture_in_picture_);
-                set_window_corners(hwnd_, fullscreen_ || maximized ? 0 : kPlayerCornerRadiusDip);
+                set_window_corners(hwnd_, !fullscreen_ && !maximized);
             }
             [[fallthrough]];
         case WM_MOVE:
@@ -414,7 +401,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                              suggested->bottom - suggested->top,
                              SWP_NOZORDER | SWP_NOACTIVATE);
             }
-            set_window_corners(hwnd_, fullscreen_ || IsZoomed(hwnd_) ? 0 : kPlayerCornerRadiusDip);
+            set_window_corners(hwnd_, !fullscreen_ && !IsZoomed(hwnd_));
             overlay_.set_dpi(new_dpi);
             overlay_.sync_bounds_to_owner();
             return 0;

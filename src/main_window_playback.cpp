@@ -178,7 +178,7 @@ void MainWindow::prepare_media(std::wstring_view path) {
     current_local_.clear();
     overlay_.set_home(false);
     show_hud_temporarily();
-    overlay_.cancel_drag();
+    overlay_.finish_scrubbing(true);
     overlay_.clear_preview_thumbnail();
     thumb_gen_.set_media(path);
 }
