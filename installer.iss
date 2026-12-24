@@ -1,5 +1,5 @@
 #define MyAppName "NoxPlayer"
-#define MyAppVersion "1.6.4"
+#define MyAppVersion "1.6.5"
 #define MyAppExeName "NoxPlayer.exe"
 
 [Setup]

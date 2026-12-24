@@ -20,24 +20,142 @@ function Find-NoxPlayerExe {
     return $null
 }
 
+function Get-InstalledBrowsers {
+    $catalog = @(
+        @{
+            Name = 'Google Chrome'
+            Url  = 'chrome://extensions'
+            UserData = (Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data')
+            Paths = @(
+                (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
+                (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe'),
+                (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe')
+            )
+        },
+        @{
+            Name = 'Microsoft Edge'
+            Url  = 'edge://extensions'
+            UserData = (Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\User Data')
+            Paths = @(
+                (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
+                (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')
+            )
+        },
+        @{
+            Name = 'Brave'
+            Url  = 'brave://extensions'
+            UserData = (Join-Path $env:LOCALAPPDATA 'BraveSoftware\Brave-Browser\User Data')
+            Paths = @(
+                (Join-Path $env:ProgramFiles 'BraveSoftware\Brave-Browser\Application\brave.exe'),
+                (Join-Path ${env:ProgramFiles(x86)} 'BraveSoftware\Brave-Browser\Application\brave.exe'),
+                (Join-Path $env:LOCALAPPDATA 'BraveSoftware\Brave-Browser\Application\brave.exe')
+            )
+        },
+        @{
+            Name = 'Yandex Browser'
+            Url  = 'browser://extensions'
+            UserData = (Join-Path $env:LOCALAPPDATA 'Yandex\YandexBrowser\User Data')
+            Paths = @(
+                (Join-Path $env:LOCALAPPDATA 'Yandex\YandexBrowser\Application\browser.exe'),
+                (Join-Path $env:ProgramFiles 'Yandex\YandexBrowser\Application\browser.exe'),
+                (Join-Path ${env:ProgramFiles(x86)} 'Yandex\YandexBrowser\Application\browser.exe')
+            )
+        },
+        @{
+            Name = 'Vivaldi'
+            Url  = 'vivaldi://extensions'
+            UserData = (Join-Path $env:LOCALAPPDATA 'Vivaldi\User Data')
+            Paths = @(
+                (Join-Path $env:LOCALAPPDATA 'Vivaldi\Application\vivaldi.exe'),
+                (Join-Path $env:ProgramFiles 'Vivaldi\Application\vivaldi.exe')
+            )
+        },
+        @{
+            Name = 'Opera'
+            Url  = 'opera://extensions'
+            UserData = (Join-Path $env:APPDATA 'Opera Software\Opera Stable')
+            Paths = @(
+                (Join-Path $env:LOCALAPPDATA 'Programs\Opera\opera.exe'),
+                (Join-Path $env:ProgramFiles 'Opera\opera.exe')
+            )
+        }
+    )
+
+    $found = @()
+    foreach ($b in $catalog) {
+        foreach ($p in $b.Paths) {
+            if ($p -and (Test-Path -LiteralPath $p)) {
+                $found += [PSCustomObject]@{
+                    Name     = $b.Name
+                    Exe      = $p
+                    Url      = $b.Url
+                    UserData = $b.UserData
+                }
+                break
+            }
+        }
+    }
+    return $found
+}
+
+function Select-Browser {
+    param([array]$Browsers)
+    Write-Host ''
+    Write-Host 'Выберите браузер для установки расширения:' -ForegroundColor Cyan
+    for ($i = 0; $i -lt $Browsers.Count; $i++) {
+        Write-Host ("  [{0}] {1} ({2})" -f ($i + 1), $Browsers[$i].Name, $Browsers[$i].Exe)
+    }
+    Write-Host '  [0] Указать путь к другому браузеру вручную'
+
+    while ($true) {
+        $choice = (Read-Host 'Номер браузера').Trim()
+        if ($choice -eq '0') {
+            $custom = (Read-Host 'Полный путь к .exe браузера').Trim('"').Trim()
+            if ($custom -and (Test-Path -LiteralPath $custom)) {
+                return [PSCustomObject]@{
+                    Name     = [IO.Path]::GetFileNameWithoutExtension($custom)
+                    Exe      = (Resolve-Path -LiteralPath $custom).Path
+                    Url      = 'chrome://extensions'
+                    UserData = $null
+                }
+            }
+            Write-Host 'Файл не найден. Попробуйте снова.' -ForegroundColor Red
+            continue
+        }
+        $idx = 0
+        if ([int]::TryParse($choice, [ref]$idx) -and $idx -ge 1 -and $idx -le $Browsers.Count) {
+            return $Browsers[$idx - 1]
+        }
+        Write-Host ("Введите число от 0 до {0}." -f $Browsers.Count) -ForegroundColor Yellow
+    }
+}
+
 function Find-InstalledExtensionId {
-    param([string]$TargetPath)
+    param(
+        [string]$TargetPath,
+        [string]$PreferredUserData
+    )
     $normalized = $TargetPath.TrimEnd('\').ToLowerInvariant()
-    $profileRoots = @(
+    $profileRoots = @()
+    if ($PreferredUserData) { $profileRoots += $PreferredUserData }
+    $profileRoots += @(
         (Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data'),
         (Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\User Data'),
         (Join-Path $env:LOCALAPPDATA 'BraveSoftware\Brave-Browser\User Data'),
-        (Join-Path $env:LOCALAPPDATA 'Yandex\YandexBrowser\User Data')
+        (Join-Path $env:LOCALAPPDATA 'Yandex\YandexBrowser\User Data'),
+        (Join-Path $env:LOCALAPPDATA 'Vivaldi\User Data'),
+        (Join-Path $env:APPDATA 'Opera Software\Opera Stable')
     )
+    $profileRoots = $profileRoots | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique
+
     foreach ($root in $profileRoots) {
-        if (!(Test-Path -LiteralPath $root)) { continue }
-        $prefFiles = Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
-            ForEach-Object {
-                @(
-                    (Join-Path $_.FullName 'Secure Preferences'),
-                    (Join-Path $_.FullName 'Preferences')
-                )
-            } | Where-Object { Test-Path -LiteralPath $_ }
+        $dirs = @($root) + @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+        $prefFiles = $dirs | ForEach-Object {
+            @(
+                (Join-Path $_ 'Secure Preferences'),
+                (Join-Path $_ 'Preferences')
+            )
+        } | Where-Object { Test-Path -LiteralPath $_ }
 
         foreach ($pref in $prefFiles) {
             try {
@@ -55,22 +173,6 @@ function Find-InstalledExtensionId {
             } catch {
                 # Повреждённый или занятый файл профиля — пропускаем
             }
-        }
-    }
-    return $null
-}
-
-function Find-BrowserExe {
-    $candidates = @(
-        (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
-        (Join-Path ${env:ProgramFiles(x86)} 'Google\Chrome\Application\chrome.exe'),
-        (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe'),
-        (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\Edge\Application\msedge.exe'),
-        (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')
-    )
-    foreach ($c in $candidates) {
-        if ($c -and (Test-Path -LiteralPath $c)) {
-            return $c
         }
     }
     return $null
@@ -94,8 +196,13 @@ if (-not $exe) {
 }
 Write-Host "Найден NoxPlayer: $exe" -ForegroundColor Green
 
-# 2. Пробуем найти уже загруженное расширение в Chrome/Edge
-$extId = Find-InstalledExtensionId -TargetPath $extDir
+# 2. Выбор браузера
+$browsers = @(Get-InstalledBrowsers)
+$selectedBrowser = Select-Browser -Browsers $browsers
+Write-Host "Выбран браузер: $($selectedBrowser.Name)" -ForegroundColor Green
+
+# 3. Пробуем найти уже загруженное расширение в выбранном браузере
+$extId = Find-InstalledExtensionId -TargetPath $extDir -PreferredUserData $selectedBrowser.UserData
 if ($extId) {
     Write-Host "Расширение уже найдено в браузере! ID: $extId" -ForegroundColor Green
 } else {
@@ -104,13 +211,11 @@ if ($extId) {
     Write-Host 'но путь к папке уже скопирован в буфер обмена.' -ForegroundColor Yellow
     try { Set-Clipboard -Value $extDir } catch {}
 
-    $browser = Find-BrowserExe
-    if ($browser) {
-        $extUrl = if ($browser -match 'msedge\.exe$') { 'edge://extensions' } else { 'chrome://extensions' }
-        Write-Host "Открываю $extUrl ..."
-        Start-Process -FilePath $browser -ArgumentList $extUrl | Out-Null
-    } else {
-        Write-Host 'Откройте chrome://extensions или edge://extensions вручную.'
+    Write-Host "Открываю $($selectedBrowser.Url) в $($selectedBrowser.Name) ..."
+    try {
+        Start-Process -FilePath $selectedBrowser.Exe -ArgumentList $selectedBrowser.Url | Out-Null
+    } catch {
+        Write-Host "Не удалось автоматически открыть браузер. Откройте $($selectedBrowser.Url) вручную." -ForegroundColor Yellow
     }
 
     Write-Host ''
@@ -123,7 +228,7 @@ if ($extId) {
     while (-not $extId) {
         $raw = (Read-Host 'Вставьте ID расширения (или Enter для автопоиска)').Trim()
         if ([string]::IsNullOrWhiteSpace($raw)) {
-            $extId = Find-InstalledExtensionId -TargetPath $extDir
+            $extId = Find-InstalledExtensionId -TargetPath $extDir -PreferredUserData $selectedBrowser.UserData
             if ($extId) {
                 Write-Host "Найден ID: $extId" -ForegroundColor Green
                 break
@@ -139,7 +244,7 @@ if ($extId) {
     }
 }
 
-# 3. Регистрируем Native Messaging Host
+# 4. Регистрируем Native Messaging Host
 Write-Host ''
 Write-Host "Регистрация Native Messaging для ID: $extId ..."
 & $exe --register-browser $extId
@@ -148,7 +253,7 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-# 4. Проверяем результат
+# 5. Проверяем результат
 $manifest = Join-Path $env:APPDATA 'MiniPlayer\native_host.json'
 $chromeKey = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.miniplayer.bridge'
 $edgeKey   = 'HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\com.miniplayer.bridge'
