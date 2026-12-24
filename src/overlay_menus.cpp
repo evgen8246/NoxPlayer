@@ -177,7 +177,8 @@ void OverlayWindow::draw_playlist_drawer(float dip_w, float dip_h) {
     playlist_viewport_ = {};
     if (playlist_anim_progress_ <= 0.01f) return;
 
-    const float t = std::clamp(playlist_anim_progress_, 0.0f, 1.0f);
+    const float remaining = 1.0f - std::clamp(playlist_anim_progress_, 0.0f, 1.0f);
+    const float t = 1.0f - remaining * remaining * remaining;  // Ease out.
     const float pw = std::min(kPlaylistWidth, std::max(200.0f, dip_w - 24.0f));
     const float slide_offset = (1.0f - t) * (pw + 24.0f);
     const float left = dip_w - pw - 12.0f + slide_offset;

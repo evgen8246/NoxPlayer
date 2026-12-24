@@ -103,7 +103,6 @@ void OverlayWindow::finish_graphics() {
 void OverlayWindow::destroy() {
     if (device_worker_.joinable()) device_worker_.join();
     prepared_device_.Reset();
-    stop_popup_timer();
     if (hwnd_) {
         KillTimer(hwnd_, kTimerOsdHide);
         DestroyWindow(hwnd_);
@@ -196,7 +195,7 @@ void OverlayWindow::set_playlist_open(bool open) {
     if (playlist_open_) {
         hud_visible_ = true;
     }
-    start_animation_timer();
+    start_animation();
     if (window_shown_) render();
 }
 
@@ -261,7 +260,7 @@ void OverlayWindow::finish_scrubbing(bool release_capture) {
         ReleaseCapture();
     }
     clear_preview_thumbnail();
-    start_animation_timer();
+    start_animation();
 }
 
 void OverlayWindow::refresh_preview_thumbnail() {
@@ -301,54 +300,54 @@ void OverlayWindow::set_popup_menu(ActivePopupMenu menu) {
         hovered_popup_row_ = -1;
     }
 
-    start_animation_timer();
+    start_animation();
     if (window_shown_) render();
 }
 
-void OverlayWindow::stop_popup_timer() {
-    if (popup_timer_active_ && hwnd_) {
-        KillTimer(hwnd_, kTimerPopupAnim);
-    }
-    popup_timer_active_ = false;
-}
-
-void OverlayWindow::start_animation_timer() {
-    if (popup_timer_active_ || !hwnd_) return;
-    SetTimer(hwnd_, kTimerPopupAnim, kPopupAnimMs, nullptr);
-    popup_timer_active_ = true;
+// render() advances the animation and asks for the next frame itself, so the
+// frames follow the display refresh instead of the coarse WM_TIMER.
+void OverlayWindow::start_animation() {
+    if (animating_) return;
+    animating_ = true;
+    animation_time_.reset();
+    if (window_shown_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void OverlayWindow::step_animation() {
+    if (!animating_) return;
+    using Ms = std::chrono::duration<float, std::milli>;
+    // A late frame slows the motion down instead of making it jump.
+    constexpr float kFirstFrameMs = 8.0f;
+    constexpr float kMaxFrameMs = 34.0f;
+    const auto now = std::chrono::steady_clock::now();
+    const float elapsed = animation_time_
+        ? std::min(Ms(now - *animation_time_).count(), kMaxFrameMs) : kFirstFrameMs;
+    animation_time_ = now;
+
     struct Transition {
         float& value;
         float target;
-        float step;
+        float duration_ms;
     };
     const Transition transitions[] = {
-        {popup_anim_progress_, target_popup_ != ActivePopupMenu::None ? 1.0f : 0.0f, 0.22f},
-        {scrub_thumb_expand_, scrubbing_ ? 1.0f : 0.0f, 0.28f},
-        {playlist_anim_progress_, playlist_open_ ? 1.0f : 0.0f, 0.20f},
+        {popup_anim_progress_, target_popup_ != ActivePopupMenu::None ? 1.0f : 0.0f, 80.0f},
+        {scrub_thumb_expand_, scrubbing_ ? 1.0f : 0.0f, 64.0f},
+        {playlist_anim_progress_, playlist_open_ ? 1.0f : 0.0f, 240.0f},
     };
-    constexpr float kEpsilon = 0.001f;
-    bool changed = false;
-    bool still_animating = false;
-    for (const auto& [value, target, step] : transitions) {
-        if (std::abs(value - target) <= kEpsilon) continue;
+    animating_ = false;
+    for (const auto& [value, target, duration_ms] : transitions) {
+        const float step = elapsed / duration_ms;
         value += std::clamp(target - value, -step, step);
-        changed = true;
-        still_animating |= std::abs(value - target) > kEpsilon;
+        if (std::abs(value - target) <= 0.001f) value = target;
+        else animating_ = true;
     }
 
-    if (popup_anim_progress_ <= kEpsilon && target_popup_ == ActivePopupMenu::None) {
+    if (popup_anim_progress_ <= 0.0f && target_popup_ == ActivePopupMenu::None) {
         active_popup_ = ActivePopupMenu::None;
         popup_rows_.clear();
         hovered_popup_row_ = -1;
     }
-
-    if (!still_animating) stop_popup_timer();
-    if (changed && window_shown_) render();
 }
-
 
 RECT OverlayWindow::url_anchor(bool home_button) const {
     const auto& rect = home_button ? home_url_ : hud_.url_btn;

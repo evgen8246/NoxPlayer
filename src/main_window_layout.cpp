@@ -273,6 +273,14 @@ void MainWindow::toggle_fullscreen() {
         if (fs_restore_maximized_) {
             fs_restore_maximized_ = false;
             ShowWindow(hwnd_, SW_MAXIMIZE);
+            // The window never stopped being maximized, so Windows keeps the
+            // fullscreen size unless it is moved back to the work area.
+            MONITORINFO mi{sizeof(mi)};
+            if (GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &mi)) {
+                SetWindowPos(hwnd_, nullptr, mi.rcWork.left, mi.rcWork.top,
+                             mi.rcWork.right - mi.rcWork.left, mi.rcWork.bottom - mi.rcWork.top,
+                             SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+            }
         } else {
             // Placement uses workspace coordinates, so it must be restored with
             // SetWindowPlacement: SetWindowPos shifts the window when the

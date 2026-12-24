@@ -29,6 +29,13 @@ int main() {
                 assert(hud.scrub_capsule.right < hud.ctl_capsule.left);
                 assert(empty(hud.pip_close_btn));
             }
+            // A maximized window has the same controls as fullscreen.
+            const auto full = compute_hud_layout({width, height, false, true, false});
+            const auto maximized = compute_hud_layout({width, height, false, false, true});
+            assert(maximized.play_capsule.left == full.play_capsule.left);
+            assert(maximized.scrub_capsule.left == full.scrub_capsule.left);
+            assert(maximized.scrub_capsule.right == full.scrub_capsule.right);
+            assert(maximized.ctl_capsule.right == full.ctl_capsule.right);
         }
     }
     const auto mini = compute_hud_layout({480.f, 270.f, true});

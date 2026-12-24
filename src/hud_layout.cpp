@@ -71,7 +71,7 @@ HudLayout player_layout(const HudInput& in) {
         12.0f, 160.0f
     );
     float side_pad = std::clamp((in.width - hud_width) * .5f, 12.0f, max_pad);
-    if (in.fullscreen) {
+    if (expanded) {
         const float normal_scrub_w = in.width - 2.0f * side_pad - capsule - ctl_w - 2.0f * kCapsuleGap;
         const float shrunk_scrub_w = std::min(normal_scrub_w, std::max(140.0f, normal_scrub_w * 0.70f));
         side_pad += (normal_scrub_w - shrunk_scrub_w) * 0.5f;

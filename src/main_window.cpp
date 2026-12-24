@@ -377,6 +377,13 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             const UINT dpi = GetDpiForWindow(hwnd_);
             limits->ptMinTrackSize.x = MulDiv(picture_in_picture_ ? 420 : 480, dpi ? dpi : 96, 96);
             limits->ptMinTrackSize.y = MulDiv(picture_in_picture_ ? 200 : 320, dpi ? dpi : 96, 96);
+            // Windows maximizes a window without a caption over the whole
+            // monitor, which hides the taskbar. Keep it inside the work area.
+            MONITORINFO mi{sizeof(mi)};
+            if (!fullscreen_ && GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &mi)) {
+                limits->ptMaxPosition = {mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top};
+                limits->ptMaxSize = {mi.rcWork.right - mi.rcWork.left, mi.rcWork.bottom - mi.rcWork.top};
+            }
             return 0;
         }
 

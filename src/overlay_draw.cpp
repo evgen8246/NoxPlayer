@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <utility>
 
 #include "playback_format.hpp"
 
@@ -442,14 +443,32 @@ void OverlayWindow::draw_osd(float dip_w) {
                             osd_format_.Get(), r, text_white_brush_.Get());
 }
 
+// Resizing the capture waits for another process, and Windows delivers paint
+// messages during that wait. A nested frame would deadlock on the capture.
 void OverlayWindow::render() {
+    if (rendering_) {
+        render_again_ = true;
+        return;
+    }
+    rendering_ = true;
+    render_frame();
+    rendering_ = false;
+    if (std::exchange(render_again_, false)) InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void OverlayWindow::render_frame() {
+    if (!ensure_device_resources()) return;
+    const bool backdrop_ready = update_backdrop();
+    // The window may have been resized while the capture was waiting.
     if (!ensure_device_resources()) return;
 
     const float dip_w = static_cast<float>(pixel_w_) * 96.0f / dpi_;
     const float dip_h = static_cast<float>(pixel_h_) * 96.0f / dpi_;
     layout_hud(dip_w, dip_h);
-    if (!ensure_glass_resources() || !update_backdrop()) return;
+    if (!ensure_glass_resources() || !backdrop_ready) return;
     ensure_glass_brushes();
+    // Only here, so nothing moves while the first captured frame is awaited.
+    step_animation();
 
     d2d_context_->BeginDraw();
     d2d_context_->SetTarget(scene_.Get());
@@ -497,5 +516,6 @@ void OverlayWindow::render() {
         release_device_resources();
         return;
     }
+    if (animating_) InvalidateRect(hwnd_, nullptr, FALSE);
     if (dialog_ && on_dialog_backdrop) on_dialog_backdrop();
 }

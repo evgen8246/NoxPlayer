@@ -8,8 +8,10 @@
 #include <dwrite.h>
 #include <wrl/client.h>
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -79,6 +81,7 @@ public:
     void invalidate_visual_cache();
     void finish_scrubbing(bool release_capture);
     void render();
+    void render_frame();
 
     // The modal dialog shown over the player, or null. Redraws the overlay.
     void set_dialog(HWND dialog, const design_theme::Glass& glass);
@@ -163,9 +166,8 @@ private:
     void set_popup_menu(ActivePopupMenu menu);
     void activate_popup_row(PopupRowHit row);
     bool over_scrubber(float x, float y) const;
-    void start_animation_timer();
+    void start_animation();
     void step_animation();
-    void stop_popup_timer();
 
     void layout_hud(float dip_w, float dip_h);
     void draw_home(float width, float height);
@@ -205,11 +207,9 @@ private:
     int hover_target_id(float x, float y) const;
     std::wstring chapter_title_at(double seconds) const;
 
-    static constexpr UINT_PTR kTimerPopupAnim   = 41;
     static constexpr UINT_PTR kTimerOsdHide     = 42;
     static constexpr UINT_PTR kTimerVideoClick = 43;
     static constexpr UINT_PTR kTimerBackdrop    = 44;
-    static constexpr UINT     kPopupAnimMs      = 16;
 
     static constexpr float kCapsuleRadius       = 32.0f;
     static constexpr float kSpeedMenuWidth      = 184.0f;
@@ -264,7 +264,11 @@ private:
     float           popup_anim_progress_= 0.0f;
     float           popup_scroll_y_     = 0.0f;
     int             hovered_popup_row_  = -1;
-    bool            popup_timer_active_ = false;
+    bool            animating_          = false;
+    bool            rendering_          = false;
+    bool            render_again_       = false;
+    // Time of the last animation frame; empty until the first one is drawn.
+    std::optional<std::chrono::steady_clock::time_point> animation_time_;
     float           scrub_thumb_expand_ = 0.0f;
 
     // Боковая панель плейлиста

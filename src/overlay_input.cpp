@@ -226,9 +226,6 @@ LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
 
 bool OverlayWindow::on_timer(UINT_PTR timer) {
     switch (timer) {
-        case kTimerPopupAnim:
-            step_animation();
-            return true;
         case kTimerVideoClick:
             KillTimer(hwnd_, kTimerVideoClick);
             if (!home_ && IsWindowEnabled(hwnd_) && on_toggle_play) on_toggle_play();
@@ -467,7 +464,7 @@ void OverlayWindow::begin_scrubbing(float x) {
     scrubbing_ = true;
     SetCapture(hwnd_);
     scrub_fraction_ = fraction_from_x(x);
-    start_animation_timer();
+    start_animation();
     if (on_seek_fraction) on_seek_fraction(scrub_fraction_, ScrubPhase::Begin);
     request_thumbnail_at(scrub_fraction_);
     render();
