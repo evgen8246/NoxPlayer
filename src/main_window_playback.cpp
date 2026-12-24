@@ -1,4 +1,5 @@
 #include "main_window.hpp"
+#include "launch_inputs.hpp"
 
 #include <algorithm>
 #include <format>

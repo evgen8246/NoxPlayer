@@ -1,5 +1,6 @@
 #include "playlist_import.hpp"
 #include "http_media_url.hpp"
+#include "launch_inputs.hpp"
 
 #include <cwchar>
 #include <utility>
@@ -9,13 +10,7 @@ namespace media {
 Paths resolve_inputs(const std::vector<std::wstring>& paths) {
     media::Paths inputs;
     inputs.reserve(paths.size());
-    for (const auto& path : paths) {
-        auto& input = inputs.emplace_back(path);
-        if (input.empty() || input.is_absolute() || media::parse_http_media_url(path)) continue;
-        std::error_code error;
-        auto absolute = std::filesystem::absolute(input, error);
-        if (!error) input = std::move(absolute);
-    }
+    for (const auto& path : paths) inputs.emplace_back(launch::absolute_input(path));
     return inputs;
 }
 

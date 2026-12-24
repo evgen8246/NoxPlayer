@@ -2,7 +2,6 @@
 
 #include <windows.h>
 
-#include <atomic>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -36,11 +35,12 @@ private:
     static bool send_json_to_pipe(const std::string& utf8_json, bool launch_if_missing);
 
     void server_loop();
-    void receive_request(HANDLE pipe);
+    void serve_client(HANDLE pipe, HANDLE io_done);
+    void accept_request(const std::string& json);
 
     HWND target_hwnd_ = nullptr;
     UINT notify_msg_ = 0;
-    std::atomic_bool stop_{false};
+    HANDLE stop_event_ = nullptr;  // Manual reset; interrupts every server wait.
     std::thread server_thread_;
 
     std::mutex pending_mutex_;

@@ -16,6 +16,7 @@
 #include "playback_events.hpp"
 #include "smtc_controller.hpp"
 #include "scrub_throttle.hpp"
+#include "single_instance.hpp"
 #include "taskbar_progress.hpp"
 #include "startup_clock.hpp"
 #include "thumb_cache.hpp"
@@ -23,12 +24,16 @@
 
 class MainWindow {
 public:
-    MainWindow() = default;
+    static constexpr wchar_t kClassName[] = L"MiniPlayerMainWindowClass";
+
+    explicit MainWindow(SingleInstance& instance) : instance_(instance) {}
     ~MainWindow();
 
     bool create(HINSTANCE hInstance, int nCmdShow);
     int run_message_loop();
     void open_files(const std::vector<std::wstring>& paths, bool append = false);
+    // Inputs from a command line, this process's own or a forwarded one.
+    void open_launch_inputs(const std::vector<std::wstring>& inputs);
 
 private:
     static constexpr UINT kMsgMpvWakeup  = WM_APP + 1;
@@ -126,6 +131,7 @@ private:
     void try_enter_auto_pip();
     void apply_window_topmost(bool force = false);
     void handle_mouse_wheel(WPARAM wp);
+    void restore_window_position();
     void handle_drop(HDROP drop);
     void show_context_menu(POINT screen_pt);
     void run_menu_command(UINT cmd);
@@ -146,6 +152,8 @@ private:
     SmtcController smtc_{};
     TaskbarProgress taskbar_{};
     ScrubThrottle scrub_throttle_;
+    SingleInstance& instance_;
+    ULONGLONG last_launch_open_ = 0;
     media::ImportWorker import_worker_;
     IpcBridge ipc_bridge_{};
 

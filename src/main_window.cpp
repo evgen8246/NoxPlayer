@@ -13,7 +13,6 @@
 #include "../resources/resource.h"
 
 namespace {
-constexpr wchar_t kMainClassName[] = L"MiniPlayerMainWindowClass";
 constexpr DWORD kDwmImmersiveDarkMode = 20;
 constexpr DWORD kDwmBorderColor = 34;
 constexpr DWORD kDwmColorNone = 0xFFFFFFFE;
@@ -38,13 +37,13 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     wc.hIconSm = wc.hIcon;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
-    wc.lpszClassName = kMainClassName;
+    wc.lpszClassName = kClassName;
     RegisterClassExW(&wc);
     startup_.registration = startup_ms();
 
     hwnd_ = CreateWindowExW(
         WS_EX_ACCEPTFILES,
-        kMainClassName,
+        kClassName,
         L"NoxPlayer",
         WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU,
         config_.win_x, config_.win_y, config_.win_w, config_.win_h,
@@ -54,6 +53,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
         this
     );
     if (!hwnd_) return false;
+    restore_window_position();
     startup_.owner = startup_ms();
 
     const BOOL dark_mode = TRUE;
@@ -84,7 +84,30 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
 
     import_worker_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgImportReady, 0, 0); });
     ipc_bridge_.start_server(hwnd_, kMsgIpcOpenStream);
+    instance_.publish(hwnd_);
     return true;
+}
+
+// Settings hold GetWindowPlacement coordinates (relative to the work area), so
+// they are applied the same way. CreateWindowExW would read them as screen
+// coordinates and shift the window past a top or left taskbar.
+void MainWindow::restore_window_position() {
+    if (config_.win_x == CW_USEDEFAULT || config_.win_y == CW_USEDEFAULT) return;
+    WINDOWPLACEMENT placement{sizeof(placement)};
+    if (!GetWindowPlacement(hwnd_, &placement)) return;
+    placement.showCmd = SW_HIDE;
+    placement.rcNormalPosition = {config_.win_x, config_.win_y,
+                                  config_.win_x + config_.win_w, config_.win_y + config_.win_h};
+    SetWindowPlacement(hwnd_, &placement);
+}
+
+void MainWindow::open_launch_inputs(const std::vector<std::wstring>& inputs) {
+    // Explorer starts one process per selected file; collect such a burst.
+    constexpr ULONGLONG kBurstMs = 1000;
+    const ULONGLONG now = GetTickCount64();
+    const bool append = last_launch_open_ != 0 && now - last_launch_open_ < kBurstMs;
+    last_launch_open_ = now;
+    open_files(inputs, append);
 }
 
 void MainWindow::finish_engine_startup() {
@@ -116,6 +139,7 @@ void MainWindow::persist_current_media() {
 }
 
 void MainWindow::shutdown() {
+    instance_.retract(hwnd_);
     KillTimer(hwnd_, kTimerHideHud);
     set_auto_pip_timer(false);
     ensure_cursor_visible();
@@ -411,6 +435,15 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KEYDOWN:
             if (handle_key_down(wp, lp)) return 0;
             break;
+
+        case WM_COPYDATA: {
+            const auto inputs = SingleInstance::read(*reinterpret_cast<const COPYDATASTRUCT*>(lp));
+            if (!inputs) return FALSE;
+            if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
+            SetForegroundWindow(hwnd_);
+            open_launch_inputs(*inputs);
+            return TRUE;
+        }
 
         case WM_DROPFILES:
             handle_drop(reinterpret_cast<HDROP>(wp));

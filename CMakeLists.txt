@@ -16,6 +16,7 @@ add_library(nox_core STATIC
     src/http_media_url.cpp
     src/hud_layout.cpp
     src/json_text.cpp
+    src/launch_inputs.cpp
     src/media_import.cpp
     src/media_inputs.cpp
     src/media_request.cpp
@@ -39,6 +40,7 @@ if (BUILD_TESTING)
     nox_test(hud-layout hud_layout)
     nox_test(json-text json_text)
     nox_test(media-request media_request)
+    nox_test(launch-inputs launch_inputs)
     nox_test(scrub scrub_throttle)
     nox_test(http-media-url http_media_url)
     nox_test(settings settings)
@@ -57,8 +59,9 @@ enable_language(RC)
 
 set(MPV_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpv" CACHE PATH "Path to libmpv SDK")
 
-add_library(nox_platform STATIC src/win_util.cpp)
+add_library(nox_platform STATIC src/win_util.cpp src/single_instance.cpp)
 target_include_directories(nox_platform PUBLIC src)
+target_link_libraries(nox_platform PUBLIC nox_core user32)
 
 add_library(nox_thumbnails STATIC src/thumb_generator.cpp src/thumb_decoder.cpp)
 target_include_directories(nox_thumbnails PRIVATE "${MPV_ROOT}/include")
@@ -71,6 +74,14 @@ if (BUILD_TESTING)
     add_executable(recent-test tests/recent.cpp src/recent.cpp src/app_config.cpp)
     target_link_libraries(recent-test PRIVATE nox_core nox_platform shell32 ole32 uuid)
     add_test(NAME recent COMMAND recent-test)
+
+    add_executable(single-instance-test tests/single_instance.cpp)
+    target_link_libraries(single-instance-test PRIVATE nox_platform)
+    add_test(NAME single-instance COMMAND single-instance-test)
+
+    add_executable(ipc-bridge-test tests/ipc_bridge.cpp src/ipc_bridge.cpp)
+    target_link_libraries(ipc-bridge-test PRIVATE nox_core nox_platform)
+    add_test(NAME ipc-bridge COMMAND ipc-bridge-test)
 endif()
 
 add_executable(NoxPlayer WIN32

@@ -55,6 +55,20 @@ bool write_message(HANDLE handle, std::string_view json) {
     return write_exact(handle, &len, sizeof(len)) && write_exact(handle, json.data(), json.size());
 }
 
+constexpr ULONGLONG kClientTimeoutMs = 5000;
+
+// Waits for a pending overlapped call, cancelling it on stop or timeout.
+bool finish_io(HANDLE pipe, OVERLAPPED& io, HANDLE stop_event, DWORD timeout_ms, DWORD& transferred) {
+    const HANDLE events[] = {stop_event, io.hEvent};
+    if (WaitForMultipleObjects(2, events, FALSE, timeout_ms) != WAIT_OBJECT_0 + 1) {
+        CancelIoEx(pipe, &io);
+        // The kernel owns `io` until the cancellation completes.
+        GetOverlappedResult(pipe, &io, &transferred, TRUE);
+        return false;
+    }
+    return GetOverlappedResult(pipe, &io, &transferred, FALSE) != FALSE;
+}
+
 } // namespace
 
 IpcBridge::~IpcBridge() {
@@ -126,21 +140,19 @@ bool IpcBridge::send_json_to_pipe(const std::string& utf8_json, bool launch_if_m
 
 void IpcBridge::start_server(HWND target_hwnd, UINT notify_msg) {
     stop_server();
+    stop_event_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!stop_event_) return;
     target_hwnd_ = target_hwnd;
     notify_msg_ = notify_msg;
-    stop_.store(false, std::memory_order_release);
     server_thread_ = std::thread([this]() { server_loop(); });
 }
 
 void IpcBridge::stop_server() {
     if (!server_thread_.joinable()) return;
-    stop_.store(true, std::memory_order_release);
-    // Разблокируем ConnectNamedPipe фиктивным подключением
-    HANDLE wake = CreateFileW(kPipeName, GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (wake != INVALID_HANDLE_VALUE) {
-        CloseHandle(wake);
-    }
+    SetEvent(stop_event_);
     server_thread_.join();
+    CloseHandle(stop_event_);
+    stop_event_ = nullptr;
     target_hwnd_ = nullptr;
 }
 
@@ -149,9 +161,7 @@ std::optional<MediaOpenRequest> IpcBridge::take_latest_request() {
     return std::exchange(pending_, std::nullopt);
 }
 
-void IpcBridge::receive_request(HANDLE pipe) {
-    std::string json;
-    if (read_message(pipe, json) != FrameError::None) return;
+void IpcBridge::accept_request(const std::string& json) {
     auto request = parse_media_request(json, utf8_to_utf16);
     if (!request) return;
     {
@@ -161,11 +171,43 @@ void IpcBridge::receive_request(HANDLE pipe) {
     if (target_hwnd_) PostMessageW(target_hwnd_, notify_msg_, 0, 0);
 }
 
+// A client that connects and stays silent is dropped after a deadline, and
+// never delays shutdown.
+void IpcBridge::serve_client(HANDLE pipe, HANDLE io_done) {
+    const ULONGLONG deadline = GetTickCount64() + kClientTimeoutMs;
+    const auto read_all = [&](void* data, uint32_t size) {
+        auto* out = static_cast<uint8_t*>(data);
+        while (size > 0) {
+            const ULONGLONG now = GetTickCount64();
+            OVERLAPPED io{};
+            io.hEvent = io_done;
+            if (now >= deadline ||
+                (!ReadFile(pipe, out, size, nullptr, &io) && GetLastError() != ERROR_IO_PENDING)) {
+                return false;
+            }
+            DWORD read = 0;
+            if (!finish_io(pipe, io, stop_event_, static_cast<DWORD>(deadline - now), read) || !read) {
+                return false;
+            }
+            out += read;
+            size -= read;
+        }
+        return true;
+    };
+
+    uint32_t length = 0;
+    if (!read_all(&length, sizeof(length)) || length == 0 || length > kMaxMessageBytes) return;
+    std::string json(length, '\0');
+    if (read_all(json.data(), length)) accept_request(json);
+}
+
 void IpcBridge::server_loop() {
-    while (!stop_.load(std::memory_order_acquire)) {
+    const HANDLE io_done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!io_done) return;
+    while (WaitForSingleObject(stop_event_, 0) == WAIT_TIMEOUT) {
         HANDLE pipe = CreateNamedPipeW(
             kPipeName,
-            PIPE_ACCESS_INBOUND,
+            PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED,
             PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
             1,
             0,
@@ -174,19 +216,24 @@ void IpcBridge::server_loop() {
             nullptr
         );
         if (pipe == INVALID_HANDLE_VALUE) {
-            Sleep(200);
+            // Another player owns the pipe; take over after it closes.
+            WaitForSingleObject(stop_event_, 200);
             continue;
         }
 
-        // A fast close may precede pipe creation, so the wake-up can miss it.
-        if (stop_.load(std::memory_order_acquire)) {
-            CloseHandle(pipe);
-            break;
+        OVERLAPPED io{};
+        io.hEvent = io_done;
+        bool connected = ConnectNamedPipe(pipe, &io) != FALSE;
+        if (!connected) {
+            const DWORD error = GetLastError();
+            DWORD ignored = 0;
+            connected = error == ERROR_PIPE_CONNECTED ||
+                (error == ERROR_IO_PENDING && finish_io(pipe, io, stop_event_, INFINITE, ignored));
         }
-        const BOOL connected = ConnectNamedPipe(pipe, nullptr) || (GetLastError() == ERROR_PIPE_CONNECTED);
-        if (connected && !stop_.load(std::memory_order_acquire)) receive_request(pipe);
+        if (connected) serve_client(pipe, io_done);
 
         DisconnectNamedPipe(pipe);
         CloseHandle(pipe);
     }
+    CloseHandle(io_done);
 }

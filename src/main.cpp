@@ -5,9 +5,11 @@
 #include <string>
 #include <vector>
 
+#include "app_config.hpp"
 #include "browser_registration.hpp"
 #include "ipc_bridge.hpp"
 #include "main_window.hpp"
+#include "single_instance.hpp"
 #include "startup_clock.hpp"
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
@@ -41,14 +43,18 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
     }
 
     if (!handled_cli_mode) {
-        MainWindow window;
-        if (!window.create(hInstance, nCmdShow)) {
-            exit_code = 1;
-        } else {
-            if (!args.empty()) {
-                window.open_files(args);
+        SingleInstance instance(AppConfig::config_dir());
+        // Opening files reuses a running player. A bare launch opens a window.
+        if (args.empty() || !instance.forward(MainWindow::kClassName, args)) {
+            MainWindow window(instance);
+            if (!window.create(hInstance, nCmdShow)) {
+                exit_code = 1;
+            } else {
+                if (!args.empty()) {
+                    window.open_launch_inputs(args);
+                }
+                exit_code = window.run_message_loop();
             }
-            exit_code = window.run_message_loop();
         }
     }
 
