@@ -27,6 +27,7 @@ ctest --test-dir build-release -C Release --output-on-failure
 | [main_window_commands.cpp](../src/main_window_commands.cpp), [main_window_url.cpp](../src/main_window_url.cpp), [main_window_settings.cpp](../src/main_window_settings.cpp) | Контекстное меню, диалоги файлов, URL и настроек |
 | [design_theme.hpp](../src/design_theme.hpp), [window_appearance.cpp](../src/window_appearance.cpp) | Константы темы из `design/editor/theme.js`, тёмное оформление и полупрозрачность диалогов (`LWA_ALPHA`: `54%` настройки, `22%` URL) |
 | [ipc_bridge.cpp](../src/ipc_bridge.cpp), [media_request.cpp](../src/media_request.cpp) | Мост Native Messaging хранит последний запрос до готовности окна. Разбор полей и проверка схемы HTTP(S) выполняются в ядре. |
+| [single_instance.cpp](../src/single_instance.cpp), [launch_inputs.cpp](../src/launch_inputs.cpp) | Передача файлов из Проводника работающему плееру с тем же каталогом настроек. |
 | [browser_registration.cpp](../src/browser_registration.cpp), [json_text.cpp](../src/json_text.cpp) | Регистрация в реестре HKCU для Chrome/Edge; разбор и экранирование JSON (переносимый) |
 | [hud_layout.hpp](../src/hud_layout.hpp), [hud_layout.cpp](../src/hud_layout.cpp) | Чистая геометрия HUD и мини-окна, покрыта тестом |
 | [browser_extension/](../browser_extension/) | Расширение Manifest V3 `NoxPlayer Bridge` v1.1.0 (`chrome.storage.session`, фильтр `webRequest`, автоустановщик `install.bat`) |

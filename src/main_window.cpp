@@ -437,6 +437,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             break;
 
         case WM_COPYDATA: {
+            if (!lp) return FALSE;
             const auto inputs = SingleInstance::read(*reinterpret_cast<const COPYDATASTRUCT*>(lp));
             if (!inputs) return FALSE;
             if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
