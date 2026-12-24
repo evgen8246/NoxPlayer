@@ -1,0 +1,71 @@
+# NoxPlayer — реестр всех реализованных функций
+
+> **Актуальная версия:** `1.6.8` · **Расширение:** `NoxPlayer Bridge 1.3.0` (Manifest V3)
+> **Назначение файла:** единая карта возможностей проекта для быстрого и глубокого погружения разработчиков и AI-агентов.
+
+---
+
+## 1. Воспроизведение и видеодвижок (`libmpv`)
+
+| Функция | Реализация | Примечания |
+|---|---|---|
+| Локальные видеофайлы и папки | [mpv_engine.cpp](../src/mpv_engine.cpp), [main_window_playback.cpp](../src/main_window_playback.cpp), [playlist_import.cpp](../src/playlist_import.cpp) | При открытии одного файла соседние видео из папки автоматически подгружаются в очередь в фоновом потоке (натуральная сортировка: `2` перед `10`). Расширения: MP4, MKV, AVI, MOV, WebM, TS, M4V, MPG, MPEG, M2TS, WMV, FLV, OGV, VOB. |
+| Прямые HTTP/HTTPS-ссылки | [main_window_url.cpp](../src/main_window_url.cpp), [http_media_url.cpp](../src/http_media_url.cpp) | Диалог `IDD_OPEN_URL` (`LWA_ALPHA` 22%). Валидация URL, опция временного дискового кэша (`stream_cache/`), удаление кэша при закрытии/смене видео. |
+| Потоки из браузера (HLS/DASH/MP4/WebM) | [ipc_bridge.cpp](../src/ipc_bridge.cpp), [media_request.cpp](../src/media_request.cpp), [mpv_engine.cpp](../src/mpv_engine.cpp) | Принимает URL, `title`, `referer`, `origin`, `user_agent`, `cookie` и список вариантов качества через Named Pipe `\\.\pipe\MiniPlayerIpc`. На локальных файлах заголовки обязательно сбрасываются. |
+| Буферизация сетевых потоков в ОЗУ | [mpv_commands.cpp](../src/mpv_commands.cpp), [playback_options.hpp](../src/playback_options.hpp), [main_window_settings.cpp](../src/main_window_settings.cpp) | Пресеты в настройках: `64 МБ`, `256 МБ`, `512 МБ`, `1 ГБ`. `demuxer-seekable-cache=yes`, перемотка по ключевым кадрам (`absolute+keyframes`). |
+| Выбор качества видео | [quality.hpp](../src/quality.hpp), [quality.cpp](../src/quality.cpp), [overlay_menus.cpp](../src/overlay_menus.cpp) | В меню «аудио и субтитры»: выбор из адаптивного HLS-плейлиста или из нескольких вариантов ссылок, переданных **NoxPlayer Bridge**. |
+| Дорожки аудио и субтитры | [mpv_metadata.cpp](../src/mpv_metadata.cpp), [overlay_menus.cpp](../src/overlay_menus.cpp), [main_window_commands.cpp](../src/main_window_commands.cpp) | Переключение аудиодорожек и субтитров из HUD (с прокруткой и обрезкой длинных списков), загрузка внешнего файла субтитров. |
+| Скорость воспроизведения и масштаб | [overlay_menus.cpp](../src/overlay_menus.cpp), [main_window_commands.cpp](../src/main_window_commands.cpp) | Скорость (кнопка в HUD и настройки), зум (`Ctrl + колесо`), сброс. |
+| Главы и перемотка | [mpv_commands.cpp](../src/mpv_commands.cpp), [scrub_throttle.hpp](../src/scrub_throttle.hpp) | `← / →` (±5 сек), `Ctrl + ← / →` (по главам), троттлинг скраббинга на шкале времени. |
+| Быстрый холодный старт | [startup_clock.hpp](../src/startup_clock.hpp), [mpv_startup.cpp](../src/mpv_startup.cpp), [scripts/measure-startup.ps1](../scripts/measure-startup.ps1) | Фоновая загрузка `libmpv-2.dll` и инициализация `libmpv` после показа окна. |
+
+## 2. GPU-апскейлер в реальном времени (Anime4K v4.0.1 GLSL)
+
+| Функция | Реализация | Примечания |
+|---|---|---|
+| Набор GLSL-шейдеров | `shaders/` (~363 КБ, MIT) | Работает на любой видеокарте (NVIDIA / AMD / Intel) как на локальных файлах, так и на потоках из браузера (`NoxPlayer Bridge`). |
+| Кнопка `AI` на нижней панели | [overlay_draw.cpp](../src/overlay_draw.cpp), [overlay_menus.cpp](../src/overlay_menus.cpp), [overlay_input.cpp](../src/overlay_input.cpp) | 5 режимов: **Выкл. / Быстро / Баланс / Качество / Максимум**. Переключение `glsl-shaders` на лету без перезапуска видео. |
+| Сохранение режима | [player_settings.cpp](../src/player_settings.cpp), [app_config.cpp](../src/app_config.cpp) | Ключ `upscaler=0..4` в `player.ini`. |
+
+## 3. Интерфейс (Win32 + Direct3D 11 / Direct2D 1.1 / DirectComposition)
+
+| Функция | Реализация | Примечания |
+|---|---|---|
+| Безрамочное окно и ресайз | [main_window.cpp](../src/main_window.cpp), [main_window_layout.cpp](../src/main_window_layout.cpp), [overlay_input.cpp](../src/overlay_input.cpp) | Без системной шапки (`WS_POPUP | WS_THICKFRAME`). Ресайз за 8 краёв/углов (`8 DIP`) через `hit_test_resize_border()`. |
+| Стеклянный HUD-оверлей | [overlay_graphics.cpp](../src/overlay_graphics.cpp), [overlay_draw.cpp](../src/overlay_draw.cpp), [design_theme.hpp](../src/design_theme.hpp), [hud_layout.cpp](../src/hud_layout.cpp) | Отдельное owned-окно (`WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TOOLWINDOW`). Кэшированные кисти и `IDWriteTextLayout`, пропуск лишних `render()` на `WM_MOUSEMOVE`. |
+| Стартовая страница «Продолжить просмотр» | [overlay_home.cpp](../src/overlay_home.cpp), [recent.cpp](../src/recent.cpp) | До 4 незаконченных локальных видео с прогресс-баром и оставшимся временем (`%APPDATA%\MiniPlayer\recent.txt`). Сетевые URL не сохраняются. |
+| Плейлист (боковая панель) | [overlay_menus.cpp](../src/overlay_menus.cpp), [playlist_model.cpp](../src/playlist_model.cpp), [playlist_viewport.hpp](../src/playlist_viewport.hpp) | Автопереключение на следующую серию (включается/выключается в настройках), виртуализированный список видимых строк. |
+| Автоматическое мини-окно (PiP) | [main_window_layout.cpp](../src/main_window_layout.cpp), [overlay_draw.cpp](../src/overlay_draw.cpp) | Автоматически открывается при перекрытии окна другими окнами ≥ 70% (`DWMWA_EXTENDED_FRAME_BOUNDS` + `CombineRgn`) или при сворачивании во время воспроизведения. Скрытая верхняя панель, кнопка `×` без мерцания, компактный HUD с кнопкой скорости и вертикальным слайдером громкости при наведении (0–150%). |
+| Миниатюры на шкале времени | [thumb_decoder.cpp](../src/thumb_decoder.cpp), [thumb_generator.cpp](../src/thumb_generator.cpp), [thumb_cache.cpp](../src/thumb_cache.cpp) | Встроенный `libmpv` (`vo=libmpv`, `MPV_RENDER_API_TYPE_SW`), без `ffmpeg.exe`. Для сетевых URL отключены. |
+| Всплывающие меню и тултипы | [overlay_menus.cpp](../src/overlay_menus.cpp), [overlay_draw.cpp](../src/overlay_draw.cpp) | Стеклянные меню (скорость, аудио/субтитры, качество, `AI`) с привязкой к капсуле нижней панели, тултипы на всех кнопках HUD. |
+| Диалог настроек | [main_window_settings.cpp](../src/main_window_settings.cpp), [window_appearance.cpp](../src/window_appearance.cpp) | `IDD_SETTINGS` (`LWA_ALPHA` 54%): буфер ОЗУ, громкость, скорость, автопереключение, мини-окно при переключении, окно в окне, временный дисковый кэш, путь к `mpv.log`. |
+| Конструктор дизайна | `design/editor/` | Интерактивный HTML/JS редактор темы (`theme.js` ↔ `src/design_theme.hpp`). |
+
+## 4. Интеграция с Windows и браузером
+
+| Функция | Реализация | Примечания |
+|---|---|---|
+| Один экземпляр + передача файлов | [single_instance.cpp](../src/single_instance.cpp), [launch_inputs.cpp](../src/launch_inputs.cpp) | Файлы из Проводника открываются в уже работающем плеере с тем же каталогом настроек. |
+| SMTC (системные медиакнопки) | [smtc_controller.cpp](../src/smtc_controller.cpp) | Управление воспроизведением с клавиатуры и оверлея Windows через WinRT ABI. |
+| Прогресс на панели задач | [taskbar_progress.cpp](../src/taskbar_progress.cpp) | `ITaskbarList3`: прогресс и состояние (воспроизведение / пауза). |
+| Native Messaging + регистрация браузера | [browser_registration.cpp](../src/browser_registration.cpp), [ipc_bridge.cpp](../src/ipc_bridge.cpp), [main.cpp](../src/main.cpp) | CLI-флаги `--native-host` и `--register-browser <ID>`. Создаёт `native_host.json` / `native_host.bat` и пишет в `HKCU`. |
+| Расширение `NoxPlayer Bridge 1.3.0` | [browser_extension/background.js](../browser_extension/background.js), [manifest.json](../browser_extension/manifest.json), [popup.js](../browser_extension/popup.js) | MV3, перехват `.m3u8`/`.mpd`/`.mp4`/`.webm` и ответов по `Content-Type` (`onHeadersReceived`), включая вложенные `iframe` (Kodik, Yummy и др.). Сохраняет `Referer`/`Origin`/`User-Agent`/`Cookie`, фильтрует сегменты, передаёт варианты качества, ставит видео в браузере на паузу. |
+| Автоустановщик расширения | [browser_extension/install.bat](../browser_extension/install.bat), [browser_extension/install.ps1](../browser_extension/install.ps1) | Ручной выбор браузера (Chrome, Edge, Brave, Yandex, Vivaldi, Opera или свой `.exe`), автопоиск ID, регистрация Native Messaging. |
+
+## 5. Хранилище конфигурации (`%APPDATA%\MiniPlayer\` или `NOXPLAYER_CONFIG_DIR`)
+
+| Файл / папка | Назначение |
+|---|---|
+| `player.ini` | Окно, громкость, скорость, буфер ОЗУ, `upscaler`, автопереключение, `always_on_top` (мини-окно при переключении), дисковый кэш. |
+| `watch_later/` | Позиции для продолжения просмотра (`libmpv`). |
+| `recent.txt` | История незаконченных локальных видео (до 4 карточек на старте). |
+| `stream_cache/` | Временные файлы дискового кэша URL. |
+| `native_host.json`, `native_host.bat` | Регистрация Native Messaging host (`com.miniplayer.bridge`). |
+| `mpv.log`, `mpv.log.old` | Текущий и предыдущий журналы `libmpv`. |
+
+## 6. Тесты и CI/CD
+
+- **Переносимые C++ тесты (`tests/`):** `http_media_url`, `hud_layout`, `ipc_bridge`, `json_text`, `launch_inputs`, `media_request`, `playback`, `playlist`, `quality`, `recent`, `scrub_throttle`, `settings`, `single_instance`, `thumbnail_cache`, `thumbnails`.
+- **JS тесты расширения:** `tests/extension_background.test.js`.
+- **PowerShell E2E-скрипты:** `scripts/test-windows.ps1`, `scripts/test-installer.ps1`, `scripts/measure-startup.ps1`.
+- **GitHub Actions (`.github/workflows/windows.yml`):** сборка и тесты на `windows-2022` и `windows-2025`; по тегу `vX.Y.Z` публикуются `NoxPlayer_Setup_X.Y.Z.exe`, `NoxPlayer-portable-win-x64.zip`, `NoxPlayer-Bridge-extension.zip` и `SHA256SUMS.txt`.
