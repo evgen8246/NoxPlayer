@@ -1,3 +1,11 @@
+## NoxPlayer 1.6.7 для Windows x64
+
+- **NoxPlayer Bridge 1.2.0 — поддержка Yummy Player и расширенный перехват потоков:**
+  - Добавлен перехват видеопотоков по заголовку `Content-Type` через `chrome.webRequest.onHeadersReceived` (`HLS`, `DASH`, `MP4`, `WEBM`) для плейлистов и потоков без явного расширения в URL.
+  - Добавлено распознавание прямых `.mp4` и `.webm` URL в `isMediaManifestUrl()`.
+  - Заголовки запроса (`Referer`, `Origin`, `User-Agent`, `Cookie`) временно кэшируются по `requestId` и передаются в NoxPlayer при срабатывании `onHeadersReceived`.
+
+---
 ## NoxPlayer 1.6.6 для Windows x64
 
 - **GPU-апскейлер в реальном времени (Anime4K v4.0.1 GLSL):**
