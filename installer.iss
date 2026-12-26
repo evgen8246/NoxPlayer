@@ -29,7 +29,11 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+#ifdef ChromeWebStoreId
+Name: "browserext"; Description: "Добавить NoxPlayer Bridge из Chrome Web Store"; GroupDescription: "Дополнительно:"; Flags: unchecked
+#else
 Name: "browserext"; Description: "Установить расширение для браузера (NoxPlayer Bridge для Chrome/Edge)"; GroupDescription: "Дополнительно:"; Flags: unchecked
+#endif
 
 [Files]
 Source: "dist\NoxPlayer.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -62,9 +66,17 @@ Root: HKLM; Subkey: "Software\NoxPlayer\Capabilities\FileAssociations"; ValueTyp
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+#ifdef ChromeWebStoreId
+Name: "{group}\Добавить NoxPlayer Bridge в Chrome"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\browser_extension\install-chrome.ps1"" -ExtensionId {#ChromeWebStoreId}"
+#else
 Name: "{group}\Установить расширение для браузера"; Filename: "{app}\browser_extension\install.bat"
+#endif
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+#ifdef ChromeWebStoreId
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\browser_extension\install-chrome.ps1"" -ExtensionId {#ChromeWebStoreId}"; StatusMsg: "Настройка NoxPlayer Bridge для Chrome…"; Flags: nowait skipifsilent runasoriginaluser; Tasks: browserext
+#else
 Filename: "{app}\browser_extension\install.bat"; Description: "Установить расширение NoxPlayer Bridge в браузер"; WorkingDir: "{app}\browser_extension"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: browserext
+#endif

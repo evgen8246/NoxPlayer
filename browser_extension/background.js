@@ -178,7 +178,7 @@ async function recordStream(tabId, url, requestHeaders, fallbackTag) {
 }
 
 // Request types that can carry HLS/DASH/MP4/WebM streams (including nested iframes).
-const STREAM_REQUESTS = { urls: ["<all_urls>"], types: ["xmlhttprequest", "media", "other"] };
+const STREAM_REQUESTS = { urls: ["http://*/*", "https://*/*"], types: ["xmlhttprequest", "media", "other"] };
 
 chrome.webRequest.onBeforeSendHeaders.addListener(
   (details) => {

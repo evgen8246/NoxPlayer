@@ -3,6 +3,7 @@
 #include <shellapi.h>
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "app_config.hpp"
@@ -29,14 +30,26 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
 
     int exit_code = 0;
     bool handled_cli_mode = false;
-    for (size_t i = 0; i < args.size(); ++i) {
+    // Chrome starts a native host with its extension origin as the first argument.
+    constexpr std::wstring_view extension_scheme = L"chrome-extension://";
+    if (!args.empty()) {
+        const std::wstring_view origin = args.front();
+        if (origin.starts_with(extension_scheme) && origin.ends_with(L'/') &&
+            origin.size() == extension_scheme.size() + 33 &&
+            is_browser_extension_id(origin.substr(extension_scheme.size(), 32))) {
+            exit_code = IpcBridge::run_native_host_mode();
+            handled_cli_mode = true;
+        }
+    }
+
+    for (size_t i = 0; !handled_cli_mode && i < args.size(); ++i) {
         if (args[i] == L"--native-host") {
             exit_code = IpcBridge::run_native_host_mode();
             handled_cli_mode = true;
             break;
         }
-        if (args[i] == L"--register-browser" && i + 1 < args.size()) {
-            exit_code = register_browser_host(args[i + 1]) ? 0 : 1;
+        if ((args[i] == L"--register-browser" || args[i] == L"--register-chrome-store") && i + 1 < args.size()) {
+            exit_code = register_browser_host(args[i + 1], args[i] == L"--register-chrome-store") ? 0 : 1;
             handled_cli_mode = true;
             break;
         }

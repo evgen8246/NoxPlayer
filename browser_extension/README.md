@@ -1,6 +1,10 @@
-# NoxPlayer Bridge 1.3.0 — расширение для Chromium-браузеров (Manifest V3)
+# NoxPlayer Bridge 1.3.1 — расширение для Chromium-браузеров (Manifest V3)
 
-## Автоматическая установка (рекомендуется)
+## Установка из Chrome Web Store
+
+Если установщик NoxPlayer собран с ID карточки Chrome Web Store, выберите «Добавить NoxPlayer Bridge из Chrome Web Store». После регистрации Native Messaging откроется карточка расширения в Chrome. Нажмите «Добавить расширение» и подтвердите разрешения. Материалы для разработчиков находятся в [инструкции публикации](../docs/chrome-web-store.md).
+
+## Установка из распакованной папки
 1. Запустите **`install.bat`** в папке `browser_extension` (права администратора не требуются).
 2. Скрипт сам:
    - найдёт `NoxPlayer.exe`,

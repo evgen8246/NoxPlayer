@@ -35,13 +35,24 @@ jobs:
       - name: Run core tests
         run: ctest --test-dir build-release -C Release --output-on-failure
       - name: Build installer
-        shell: cmd
-        run: '"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" installer.iss'
+        env:
+          NOXPLAYER_CHROME_WEB_STORE_ID: ${{ vars.CHROME_WEB_STORE_ID }}
+        run: |
+          $options = @()
+          if ($env:NOXPLAYER_CHROME_WEB_STORE_ID) {
+            if ($env:NOXPLAYER_CHROME_WEB_STORE_ID -cnotmatch '\A[a-p]{32}\z') {
+              throw 'Invalid CHROME_WEB_STORE_ID repository variable.'
+            }
+            $options += "/DChromeWebStoreId=$env:NOXPLAYER_CHROME_WEB_STORE_ID"
+          }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" @options installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Package and test the portable build
         run: |
           $zip = 'out_installer/NoxPlayer-portable-win-x64.zip'
           Compress-Archive -Path dist/* -DestinationPath $zip
           Compress-Archive -Path browser_extension/* -DestinationPath 'out_installer/NoxPlayer-Bridge-extension.zip'
+          ./scripts/package-chrome-extension.ps1 -Destination 'out_installer/NoxPlayer-Bridge-Chrome-Web-Store.zip'
           $portable = Join-Path $env:RUNNER_TEMP 'NoxPlayer portable'
           Expand-Archive -LiteralPath $zip -DestinationPath $portable
           ./scripts/test-windows.ps1 -Player (Join-Path $portable 'NoxPlayer.exe') -ThumbnailTest ./build-release/Release/thumbnails-test.exe -UrlTest
@@ -92,9 +103,11 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test -f "release/NoxPlayer_Setup_$version.exe"
           test -f "release/NoxPlayer-Bridge-extension.zip"
+          test -f "release/NoxPlayer-Bridge-Chrome-Web-Store.zip"
           (cd release && sha256sum --strict --check SHA256SUMS.txt)
           gh release create "$RELEASE_TAG" --verify-tag --title "NoxPlayer $version" --notes-file RELEASE_NOTES.md \
             "release/NoxPlayer_Setup_$version.exe" \
             release/NoxPlayer-portable-win-x64.zip \
             release/NoxPlayer-Bridge-extension.zip \
+            release/NoxPlayer-Bridge-Chrome-Web-Store.zip \
             release/SHA256SUMS.txt

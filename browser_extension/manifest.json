@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "NoxPlayer Bridge",
-  "version": "1.3.0",
-  "description": "Перехватывает HLS (.m3u8), DASH (.mpd), MP4/WebM и потоки по Content-Type со страниц (включая Kodik и Yummy) и открывает их напрямую в NoxPlayer.",
+  "version": "1.3.1",
+  "description": "Открывает доступные видеопотоки HLS, DASH, MP4 и WebM из Chrome в установленном плеере NoxPlayer для Windows.",
   "permissions": [
     "webRequest",
     "tabs",
@@ -11,7 +11,7 @@
     "storage"
   ],
   "host_permissions": [
-    "<all_urls>"
+    "http://*/*", "https://*/*"
   ],
   "background": {
     "service_worker": "background.js"

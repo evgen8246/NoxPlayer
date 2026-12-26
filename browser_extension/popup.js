@@ -27,7 +27,7 @@ function renderEmpty() {
   const hint = document.createElement("div");
   hint.className = "hint";
   hint.textContent =
-    "Потоки .m3u8/.mpd пока не пойманы. Нажмите Play в плеере (например, Kodik) на 1 секунду и откройте расширение снова.";
+    "Видеопотоки пока не найдены. Запустите видео на странице и снова откройте расширение.";
   listEl.appendChild(hint);
 }
 
