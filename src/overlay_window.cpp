@@ -113,7 +113,7 @@ void OverlayWindow::destroy() {
 }
 
 void OverlayWindow::sync_bounds_to_owner() {
-    if (!hwnd_ || !owner_hwnd_) return;
+    if (!hwnd_ || !owner_hwnd_ || IsIconic(owner_hwnd_)) return;
     RECT rc{};
     GetClientRect(owner_hwnd_, &rc);
     POINT tl{rc.left, rc.top};

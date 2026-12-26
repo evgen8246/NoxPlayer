@@ -474,7 +474,7 @@ void OverlayWindow::draw_osd(float dip_w) {
 // Resizing the capture waits for another process, and Windows delivers paint
 // messages during that wait. A nested frame would deadlock on the capture.
 void OverlayWindow::render() {
-    if (!frame_.begin()) return;
+    if (!hwnd_ || !owner_hwnd_ || IsIconic(owner_hwnd_) || !frame_.begin()) return;
     render_frame();
     if (frame_.finish() && hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -486,7 +486,7 @@ void OverlayWindow::render_frame() {
     if (geometry.width) resize_swap_chain(geometry.width, geometry.height);
     if (!ensure_device_resources()) return;
     const bool backdrop_ready = update_backdrop();
-    if (frame_.geometry_changed() || !hwnd_) return;
+    if (frame_.geometry_changed() || !hwnd_ || IsIconic(owner_hwnd_)) return;
 
     const float dip_w = static_cast<float>(pixel_w_) * 96.0f / dpi_;
     const float dip_h = static_cast<float>(pixel_h_) * 96.0f / dpi_;
