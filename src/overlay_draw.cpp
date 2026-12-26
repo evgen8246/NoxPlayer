@@ -43,20 +43,32 @@ void OverlayWindow::draw_volume_popover() {
 }
 
 void OverlayWindow::draw_top_bar() {
-    draw_themed_glass(hud_.top_bar, fullscreen_ || maximized_ ? .5f : design_theme::top_radius,
-                      design_theme::top_bar);
+    if (home_) {
+        draw_themed_glass(hud_.top_bar, fullscreen_ || maximized_ ? .5f : design_theme::top_radius,
+                          design_theme::top_bar);
+    } else {
+        const D2D1_RECT_F buttons{
+            std::max(hud_.top_bar.left, hud_.playlist_btn.left - 6.f),
+            hud_.playlist_btn.top - 3.f,
+            std::min(hud_.top_bar.right, hud_.win_buttons[2].right + 6.f),
+            hud_.playlist_btn.bottom + 3.f
+        };
+        draw_themed_glass(buttons, design_theme::top_radius, design_theme::top_bar);
+    }
     if (!theme_brush_) return;
     theme_brush_->SetColor(D2D1::ColorF(0xf1f3ff));
 
-    const float left = hud_.top_bar.left + 18.f;
-    const float y = hud_.top_bar.top;
-    if (!home_logo_) load_home_logo();
-    if (home_logo_) d2d_context_->DrawBitmap(home_logo_.Get(), D2D1::RectF(left, y + 11, left + 28, y + 39));
-    if (brand_format_) {
-        const float title_x = left + (home_logo_ ? 42.f : 0.f);
-        const D2D1_RECT_F label{title_x, y, std::max(title_x, hud_.playlist_btn.left), hud_.top_bar.bottom};
-        d2d_context_->DrawTextW(L"NoxPlayer", 9, brand_format_.Get(), label, theme_brush_.Get(),
-                                D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    if (home_) {
+        const float left = hud_.top_bar.left + 18.f;
+        const float y = hud_.top_bar.top;
+        if (!home_logo_) load_home_logo();
+        if (home_logo_) d2d_context_->DrawBitmap(home_logo_.Get(), D2D1::RectF(left, y + 11, left + 28, y + 39));
+        if (brand_format_) {
+            const float title_x = left + (home_logo_ ? 42.f : 0.f);
+            const D2D1_RECT_F label{title_x, y, std::max(title_x, hud_.playlist_btn.left), hud_.top_bar.bottom};
+            d2d_context_->DrawTextW(L"NoxPlayer", 9, brand_format_.Get(), label, theme_brush_.Get(),
+                                    D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        }
     }
     const auto center = [](const D2D1_RECT_F& r) {
         return D2D1::Point2F((r.left + r.right) * .5f, (r.top + r.bottom) * .5f);
