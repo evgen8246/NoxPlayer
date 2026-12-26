@@ -136,10 +136,12 @@ function Find-InstalledExtensionId {
         [string]$PreferredUserData
     )
     $normalized = $TargetPath.TrimEnd('\').ToLowerInvariant()
-    # Сначала профиль выбранного браузера, затем остальных.
-    $profileRoots = @($PreferredUserData) + @($browserCatalog | ForEach-Object { $_.UserData }) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique
+    if (!$PreferredUserData -or !(Test-Path -LiteralPath $PreferredUserData)) {
+        return $null
+    }
 
-    foreach ($root in $profileRoots) {
+    $matchedIds = @(
+        $root = $PreferredUserData
         $dirs = @($root) + @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
         $prefFiles = $dirs | ForEach-Object {
             @(
@@ -156,8 +158,8 @@ function Find-InstalledExtensionId {
                 foreach ($prop in $settings.PSObject.Properties) {
                     $ext = $prop.Value
                     if ($ext.path -and ($ext.path.TrimEnd('\').ToLowerInvariant() -eq $normalized)) {
-                        if ($prop.Name -match '^[a-p]{32}$') {
-                            return $prop.Name
+                        if ($prop.Name -cmatch '^[a-p]{32}$') {
+                            $prop.Name
                         }
                     }
                 }
@@ -165,6 +167,9 @@ function Find-InstalledExtensionId {
                 # Повреждённый или занятый файл профиля — пропускаем
             }
         }
+    ) | Select-Object -Unique
+    if (@($matchedIds).Count -eq 1) {
+        return @($matchedIds)[0]
     }
     return $null
 }
@@ -227,7 +232,7 @@ if ($extId) {
             Write-Host 'Пока не найдено. Проверьте, что расширение загружено именно из этой папки.' -ForegroundColor Yellow
             continue
         }
-        if ($raw -match '^[a-p]{32}$') {
+        if ($raw -cmatch '^[a-p]{32}$') {
             $extId = $raw
         } else {
             Write-Host 'Неверный формат ID (нужны 32 строчные латинские буквы a-p).' -ForegroundColor Red
