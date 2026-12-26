@@ -21,6 +21,12 @@ struct ChapterInfo {
     std::wstring title;
 };
 
+struct CacheRange {
+    double start;
+    double end;
+    bool operator==(const CacheRange&) const = default;
+};
+
 struct PlaybackState {
     bool has_media = false;
     bool paused = true;
@@ -37,6 +43,7 @@ struct PlaybackState {
     std::vector<TrackInfo> sub_tracks;
     std::vector<ChapterInfo> chapters;
     std::vector<QualityOption> qualities;
+    std::vector<CacheRange> cache_ranges;
 
     double position_fraction() const {
         return duration > 0 ? std::clamp(time_pos / duration, 0.0, 1.0) : 0.0;

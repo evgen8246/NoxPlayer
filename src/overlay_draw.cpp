@@ -196,6 +196,21 @@ void OverlayWindow::draw_scrubber_capsule() {
             D2D1::RoundedRect(track_rect_, track_h * 0.5f, track_h * 0.5f),
             track_bg_brush_.Get());
     }
+    if (track_cache_brush_ && state_.duration > 0.0) {
+        const float cache_half_h = track_h * 0.32f;
+        const auto time_x = [&](double seconds) {
+            return left + static_cast<float>(std::clamp(seconds / state_.duration, 0.0, 1.0)) * (right - left);
+        };
+        for (const auto& range : state_.cache_ranges) {
+            const float start = std::max(split_x, time_x(range.start));
+            const float end = time_x(range.end);
+            if (end <= start) continue;
+            const float radius = std::min(cache_half_h, (end - start) * 0.5f);
+            d2d_context_->FillRoundedRectangle(
+                D2D1::RoundedRect({start, cy - cache_half_h, end, cy + cache_half_h}, radius, radius),
+                track_cache_brush_.Get());
+        }
+    }
     if (track_fg_brush_ && split_x > left) {
         d2d_context_->FillRoundedRectangle(
             D2D1::RoundedRect({left, track_rect_.top, split_x, track_rect_.bottom},

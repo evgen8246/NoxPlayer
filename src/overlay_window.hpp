@@ -340,6 +340,7 @@ private:
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_hover_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glass_divider_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> track_bg_brush_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> track_cache_brush_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> track_fg_brush_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> thumb_fill_brush_;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> text_white_brush_;

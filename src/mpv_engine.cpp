@@ -16,7 +16,7 @@
 namespace {
 enum class Property : uint64_t {
     Pause = 1, Position, Duration, Volume, Mute, Speed, Zoom, Title, Tracks,
-    PausedForCache, CacheBufferingState, EofReached
+    PausedForCache, CacheBufferingState, EofReached, StreamCache
 };
 
 struct Observation {
@@ -85,6 +85,7 @@ void MpvEngine::shutdown() {
     state_ = {};
     eof_ = {};
     remote_media_ = false;
+    observing_stream_cache_ = false;
     log_disk_cache_pending_ = false;
 }
 
@@ -177,11 +178,17 @@ void MpvEngine::clear_media_state() {
     state_.sub_tracks.clear();
     state_.chapters.clear();
     state_.qualities.clear();
+    state_.cache_ranges.clear();
 }
 
 bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
     if (!event) return false;
     const auto property = static_cast<Property>(id);
+    if (property == Property::StreamCache) {
+        if (!observing_stream_cache_ || !state_.has_media) return false;
+        return update_cache_ranges(event->format == MPV_FORMAT_NODE
+            ? static_cast<const mpv_node*>(event->data) : nullptr);
+    }
     if (!event->data) return false;
 
     if (event->format == MPV_FORMAT_FLAG) {
@@ -239,6 +246,10 @@ void MpvEngine::load_file(const PlaylistItem& item, bool disk_cache) {
         return;
     }
     clear_media_state();
+    if (observing_stream_cache_) {
+        mpv_unobserve_property(mpv_, static_cast<uint64_t>(Property::StreamCache));
+        observing_stream_cache_ = false;
+    }
     remote_media_ = item.remote;
     log_disk_cache_pending_ = remote_media_ && disk_cache;
     state_.media_title = item.title;
@@ -299,6 +310,10 @@ void MpvEngine::start_stream(double position, int64_t hls_bitrate) {
     }
 
     clear_media_state();
+    if (!observing_stream_cache_) {
+        observing_stream_cache_ = mpv_observe_property(mpv_, static_cast<uint64_t>(Property::StreamCache),
+            "demuxer-cache-state", MPV_FORMAT_NODE) >= 0;
+    }
     remote_media_ = true;
     log_disk_cache_pending_ = false;
     state_.media_title = stream_.title.empty() ? stream_.url : stream_.title;

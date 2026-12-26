@@ -14,6 +14,7 @@
 struct mpv_handle;
 struct mpv_event_log_message;
 struct mpv_event_property;
+struct mpv_node;
 struct PlaylistItem;
 struct StartupTimings;
 
@@ -78,6 +79,7 @@ private:
     void log_disk_cache();
     void refresh_tracks();
     void refresh_chapters();
+    bool update_cache_ranges(const mpv_node* cache);
     void start_stream(double position, int64_t hls_bitrate);
 
     std::thread initializer_;
@@ -90,6 +92,7 @@ private:
     int64_t engine_ms_ = 0;
     bool first_playback_ = true;
     bool remote_media_ = false;
+    bool observing_stream_cache_ = false;
     bool log_disk_cache_pending_ = false;
     EndOfFile eof_;
     MediaOpenRequest stream_;  // Last browser stream; empty URL for files.

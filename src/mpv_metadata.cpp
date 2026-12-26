@@ -2,6 +2,7 @@
 
 #include <mpv/client.h>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <span>
@@ -110,6 +111,37 @@ void MpvEngine::refresh_chapters() {
         if (!time || !std::isfinite(time->u.double_)) continue;
         state_.chapters.push_back({time->u.double_, text_field(item, "title")});
     }
+}
+
+bool MpvEngine::update_cache_ranges(const mpv_node* cache) {
+    std::vector<CacheRange> ranges;
+    const auto* entries = cache ? field(*cache, "seekable-ranges", MPV_FORMAT_NODE_ARRAY) : nullptr;
+    if (entries && entries->u.list) {
+        const auto& list = *entries->u.list;
+        for (int i = 0; i < list.num; ++i) {
+            const auto* start = field(list.values[i], "start", MPV_FORMAT_DOUBLE);
+            const auto* end = field(list.values[i], "end", MPV_FORMAT_DOUBLE);
+            if (!start || !end || !std::isfinite(start->u.double_) ||
+                !std::isfinite(end->u.double_) || end->u.double_ <= start->u.double_) continue;
+            ranges.push_back({start->u.double_, end->u.double_});
+        }
+    }
+
+    // mpv can return overlapping ranges in any order. Paint their union once
+    // so overlapping data never makes the translucent indicator brighter.
+    std::ranges::sort(ranges, {}, &CacheRange::start);
+    size_t merged = 0;
+    for (const auto range : ranges) {
+        if (merged && range.start <= ranges[merged - 1].end) {
+            ranges[merged - 1].end = std::max(ranges[merged - 1].end, range.end);
+        } else {
+            ranges[merged++] = range;
+        }
+    }
+    ranges.resize(merged);
+    if (ranges == state_.cache_ranges) return false;
+    state_.cache_ranges = std::move(ranges);
+    return true;
 }
 
 void MpvEngine::log_disk_cache() {
