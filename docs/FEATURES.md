@@ -1,6 +1,6 @@
 # NoxPlayer — реестр всех реализованных функций
 
-> **Актуальная версия:** `1.6.10` · **Расширение:** `NoxPlayer Bridge 1.3.0` (Manifest V3)
+> **Актуальная версия:** `1.6.11` · **Расширение:** `NoxPlayer Bridge 1.3.4` (Manifest V3)
 > **Назначение файла:** единая карта возможностей проекта для быстрого и глубокого погружения разработчиков и AI-агентов.
 
 ---
@@ -49,7 +49,7 @@
 | SMTC (системные медиакнопки) | [smtc_controller.cpp](../src/smtc_controller.cpp) | Управление воспроизведением с клавиатуры и оверлея Windows через WinRT ABI. |
 | Прогресс на панели задач | [taskbar_progress.cpp](../src/taskbar_progress.cpp) | `ITaskbarList3`: прогресс и состояние (воспроизведение / пауза). |
 | Native Messaging + регистрация браузера | [browser_registration.cpp](../src/browser_registration.cpp), [ipc_bridge.cpp](../src/ipc_bridge.cpp), [main.cpp](../src/main.cpp) | CLI-флаги `--native-host` и `--register-browser <ID>`. Создаёт `native_host.json` / `native_host.bat` и пишет в `HKCU`. |
-| Расширение `NoxPlayer Bridge 1.3.0` | [browser_extension/background.js](../browser_extension/background.js), [manifest.json](../browser_extension/manifest.json), [popup.js](../browser_extension/popup.js) | MV3, перехват `.m3u8`/`.mpd`/`.mp4`/`.webm` и ответов по `Content-Type` (`onHeadersReceived`), включая вложенные `iframe` (Kodik, Yummy и др.). Сохраняет `Referer`/`Origin`/`User-Agent`/`Cookie`, фильтрует сегменты, передаёт варианты качества, ставит видео в браузере на паузу. |
+| Расширение `NoxPlayer Bridge 1.3.4` | [browser_extension/background.js](../browser_extension/background.js), [manifest.json](../browser_extension/manifest.json), [popup.js](../browser_extension/popup.js) | MV3, перехват `.m3u8`/`.mpd`/`.mp4`/`.webm` и ответов по `Content-Type` (`onHeadersReceived`), включая вложенные `iframe` (Kodik, Yummy и др.). Сохраняет `Referer`/`Origin`/`User-Agent`/`Cookie`, фильтрует сегменты, передаёт варианты качества, ставит видео в браузере на паузу. |
 | Автоустановщик расширения | [browser_extension/install.bat](../browser_extension/install.bat), [browser_extension/install.ps1](../browser_extension/install.ps1) | Ручной выбор браузера (Chrome, Edge, Brave, Yandex, Vivaldi, Opera или свой `.exe`), автопоиск ID, регистрация Native Messaging. |
 
 ## 5. Хранилище конфигурации (`%APPDATA%\MiniPlayer\` или `NOXPLAYER_CONFIG_DIR`)

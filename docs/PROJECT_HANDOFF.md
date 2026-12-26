@@ -1,6 +1,6 @@
 # NoxPlayer — описание проекта, история стадий и handoff для разработки
 
-> **Актуальная версия:** `1.6.10` ([релиз v1.6.10](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.10))<br>
+> **Актуальная версия:** `1.6.11` ([релиз v1.6.11](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.11))<br>
 > **Реестр всех функций:** [docs/FEATURES.md](FEATURES.md)<br>
 
 В версии 1.6.8 (вошла в выпуск 1.6.9) добавлен выбор качества видео (в меню «аудио и субтитры»), расширение **NoxPlayer Bridge 1.3.0** (перехват `Content-Type`, `.mp4`/`.webm`, сохранение `Referer`/`Cookie`, фильтрация сегментов, передача вариантов качества), GPU-апскейлер **Anime4K v4.0.1 GLSL** (кнопка `AI`), а также ручной выбор браузера в `install.ps1`.
@@ -37,14 +37,14 @@
 
 ```text
 NoxPlayer/
-├── CMakeLists.txt                # Проект CMake (v1.6.10), переносимые тесты + NoxPlayer WIN32
+├── CMakeLists.txt                # Проект CMake (v1.6.11), переносимые тесты + NoxPlayer WIN32
 ├── build_release.bat             # Сборка Release x64 и упаковка dist/
 ├── installer.iss                 # Inno Setup 6 установщик (out_installer/, включает browser_extension/)
 ├── mpv.conf                      # Базовый конфиг libmpv + HLS/RAM-буфер + reconnect
 ├── README.md                     # Пользовательское руководство
-├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.6.10)
+├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.6.11)
 ├── .github/workflows/windows.yml # CI: windows-2022, windows-2025, publish по тегу vX.Y.Z
-├── browser_extension/            # Расширение Chrome/Edge NoxPlayer Bridge v1.3.0 (MV3)
+├── browser_extension/            # Расширение Chrome/Edge NoxPlayer Bridge v1.3.4 (MV3)
 │   ├── manifest.json             # permissions: webRequest, tabs, scripting, nativeMessaging, storage
 │   ├── background.js             # Перехват .m3u8/.mpd, chrome.storage.session, фильтр типов webRequest
 │   ├── popup.html / popup.js     # UI списка потоков с логотипом NoxPlayer и защитой от двойного клика
