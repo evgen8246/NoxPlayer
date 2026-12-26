@@ -38,13 +38,14 @@ function shortPageTitle(pageTitle) {
   return before || after || "Видеопоток";
 }
 
-function streamLabel(tab, stream) {
+function streamLabel(tab, stream, index) {
   const episode = episodeInUrl(stream.url) || episodeInText(tab?.title || "") || episodeInUrl(tab?.url);
   const resolution = /^\d{3,4}p$/.test(stream.quality || "") ? stream.quality : "";
   const format = stream.type || (resolution ? "" : stream.quality);
   return {
     title: shortPageTitle(tab?.title),
-    details: [episode && `Серия ${episode}`, format].filter(Boolean).join(" · "),
+    details: [`e${episode ?? index + 1}`, format].filter(Boolean).join(" · "),
+    usesListPosition: episode === null,
     quality: resolution || "Качество не указано"
   };
 }

@@ -38,11 +38,11 @@ function renderStreams(streams) {
   }
 
   listEl.replaceChildren();
-  for (const stream of streams) {
+  for (const [index, stream] of streams.entries()) {
     const btn = document.createElement("button");
     btn.className = "item";
 
-    const label = streamLabel(currentTab, stream);
+    const label = streamLabel(currentTab, stream, index);
     const info = document.createElement("span");
     info.className = "stream-info";
     const title = document.createElement("span");
@@ -50,12 +50,11 @@ function renderStreams(streams) {
     title.title = label.title;
     title.textContent = label.title;
     info.append(title);
-    if (label.details) {
-      const details = document.createElement("span");
-      details.className = "stream-details";
-      details.textContent = label.details;
-      info.append(details);
-    }
+    const details = document.createElement("span");
+    details.className = "stream-details";
+    details.textContent = label.details;
+    if (label.usesListPosition) details.title = "Номер потока в списке";
+    info.append(details);
 
     const badge = document.createElement("span");
     badge.className = "badge";

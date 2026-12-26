@@ -117,19 +117,21 @@ function load(store = {}) {
   const examples = [
     [{title: 'Смотреть Путешествие — 2 сезон 7 серия онлайн'},
       {url: 'https://cdn.test/stream/720p.m3u8?token=hidden', type: 'HLS', quality: '720p'},
-      {title: 'Путешествие', details: 'Серия 7 · HLS', quality: '720p'}],
+      {title: 'Путешествие', details: 'e7 · HLS', usesListPosition: false, quality: '720p'}],
     [{title: 'Путешествие | Видеосайт'},
       {url: 'https://cdn.test/video/S02E08/clip.mp4', type: 'MP4', quality: '1080p'},
-      {title: 'Путешествие', details: 'Серия 8 · MP4', quality: '1080p'}],
+      {title: 'Путешествие', details: 'e8 · MP4', usesListPosition: false, quality: '1080p'}],
     [{title: 'Мой фильм — смотреть онлайн', url: 'https://example.test/watch'},
       {url: 'https://cdn.test/video/123456.mp4?token=42', type: 'MP4', quality: 'MP4'},
-      {title: 'Мой фильм', details: 'MP4', quality: 'Качество не указано'}],
+      {title: 'Мой фильм', details: 'e3 · MP4', usesListPosition: true, quality: 'Качество не указано'}],
     [{url: 'https://example.test/watch?episode=3'},
       {url: 'https://cdn.test/video', quality: 'DASH'},
-      {title: 'Видеопоток', details: 'Серия 3 · DASH', quality: 'Качество не указано'}],
+      {title: 'Видеопоток', details: 'e3 · DASH', usesListPosition: false, quality: 'Качество не указано'}],
   ];
   for (const [tab, stream, expected] of examples) {
-    assert.deepStrictEqual({...streamLabel(tab, stream)}, expected);
+    assert.deepStrictEqual({...streamLabel(tab, stream, 2)}, expected);
   }
+  assert.deepStrictEqual([0, 1, 2].map((index) => streamLabel({}, {}, index).details),
+    ['e1', 'e2', 'e3']);
   console.log('extension background: ok');
 })().catch((error) => { console.error(error); process.exit(1); });
