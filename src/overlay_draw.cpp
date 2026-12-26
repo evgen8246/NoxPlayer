@@ -53,7 +53,9 @@ void OverlayWindow::draw_top_bar() {
             std::min(hud_.top_bar.right, hud_.win_buttons[2].right + 6.f),
             hud_.playlist_btn.bottom + 3.f
         };
-        draw_themed_glass(buttons, design_theme::top_radius, design_theme::top_bar);
+        auto glass = design_theme::top_bar;
+        glass.shine = 0.f;
+        draw_themed_glass(buttons, design_theme::top_radius, glass);
     }
     if (!theme_brush_) return;
     theme_brush_->SetColor(D2D1::ColorF(0xf1f3ff));
