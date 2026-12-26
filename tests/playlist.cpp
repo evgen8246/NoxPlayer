@@ -67,6 +67,33 @@ int main() {
         duplicate.skip_duplicates = true;
         assert(model.apply(std::move(duplicate)) == PlaylistChange::Unchanged);
         assert(model.size() == 4 && model.current_index() == 2);
+        media::Paths aliases{dir / "." / "10.mp4"};
+#ifdef _WIN32
+        aliases.push_back(dir / "10.MP4");
+#endif
+        auto path_aliases = media::prepare_import(aliases, true);
+        path_aliases.skip_duplicates = true;
+        assert(model.apply(std::move(path_aliases)) == PlaylistChange::Unchanged);
+
+        const auto new_file = dir / "new.mp4";
+        auto repeated = media::prepare_import({target, new_file, new_file}, true);
+        repeated.skip_duplicates = true;
+        PlaylistModel empty;
+        assert(empty.apply(repeated) == PlaylistChange::OpenCurrent);
+        assert(empty.size() == 2 && empty.current()->path == target.wstring());
+
+        auto copy = model;
+        assert(copy.apply(std::move(repeated)) == PlaylistChange::Appended);
+        assert(copy.size() == 5 && copy.current_index() == 2);
+        assert(copy.next() && copy.next() && copy.current()->path == new_file.wstring());
+
+        const std::wstring url_upper = L"https://example.org/Clip.mp4";
+        const std::wstring url_lower = L"https://example.org/clip.mp4";
+        auto streams = media::prepare_import({url_upper, url_lower, url_upper}, true);
+        streams.skip_duplicates = true;
+        empty.clear();
+        assert(empty.apply(std::move(streams)) == PlaylistChange::OpenCurrent);
+        assert(empty.size() == 2 && empty.next() && empty.current()->path == url_lower);
         assert(model.apply(media::prepare_import({target}, true)) == PlaylistChange::Appended);
         assert(model.size() == 5 && model.current_index() == 2);
         assert(model.apply(media::prepare_import({}, false)) == PlaylistChange::EmptyInput);

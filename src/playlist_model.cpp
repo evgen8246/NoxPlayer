@@ -1,23 +1,47 @@
 #include "playlist_model.hpp"
 
+#include <algorithm>
+#include <filesystem>
 #include <iterator>
+#include <set>
 #include <utility>
-#include <unordered_set>
-#include <string_view>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+namespace {
+using PlaylistKey = std::pair<bool, std::wstring>;
+
+PlaylistKey playlist_key(const PlaylistItem& item) {
+    if (item.remote) return {true, item.path};
+    return {false, std::filesystem::path(item.path).lexically_normal().make_preferred().wstring()};
+}
+
+struct PlaylistKeyLess {
+    bool operator()(const PlaylistKey& left, const PlaylistKey& right) const {
+#ifdef _WIN32
+        if (!left.first && !right.first) {
+            return CompareStringOrdinal(left.second.c_str(), -1, right.second.c_str(), -1, TRUE)
+                == CSTR_LESS_THAN;
+        }
+#endif
+        return left < right;
+    }
+};
+}
 
 PlaylistChange PlaylistModel::apply(PlaylistBatch batch) {
     if (batch.items.empty()) return PlaylistChange::EmptyInput;
+    if (batch.append && batch.skip_duplicates) {
+        std::set<PlaylistKey, PlaylistKeyLess> seen;
+        for (const auto& item : items_) seen.insert(playlist_key(item));
+        std::erase_if(batch.items, [&](const PlaylistItem& item) {
+            return !seen.insert(playlist_key(item)).second;
+        });
+        if (batch.items.empty()) return PlaylistChange::Unchanged;
+    }
     if (batch.append && !empty()) {
-        if (batch.skip_duplicates) {
-            // Views refer to items already in the queue, which stays stable
-            // until filtering is complete.
-            std::unordered_set<std::wstring_view> existing;
-            for (const auto& item : items_) existing.insert(item.path);
-            std::erase_if(batch.items, [&](const PlaylistItem& item) {
-                return existing.contains(item.path);
-            });
-            if (batch.items.empty()) return PlaylistChange::Unchanged;
-        }
         items_.insert(items_.end(), std::make_move_iterator(batch.items.begin()),
                       std::make_move_iterator(batch.items.end()));
         return PlaylistChange::Appended;

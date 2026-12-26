@@ -11,7 +11,8 @@
 #include <sstream>
 
 int main() {
-    const auto shader_dir = std::filesystem::path(__FILE__).parent_path().parent_path() / "shaders";
+    constexpr auto source_file = u8"" __FILE__;
+    const auto shader_dir = std::filesystem::path(source_file).parent_path().parent_path() / "shaders";
     const auto shaders = media::upscaler_shader_paths(shader_dir, 4);
     assert(shaders && shaders->size() == 6);
     assert(!media::upscaler_shader_paths(shader_dir / "nonexistent", 4));

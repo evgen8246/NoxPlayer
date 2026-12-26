@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
+#include <vector>
 
 #include "playback_options.hpp"
 #include "win_util.hpp"
@@ -84,20 +85,34 @@ void MpvEngine::set_ram_cache_mb(int total_mb) {
 bool MpvEngine::set_upscaler_preset(int preset) {
     if (!mpv_) return false;
     const int p = clamp_upscaler_preset(preset);
-    if (p == 0) return mpv_set_property_string(mpv_, "glsl-shaders", "") >= 0;
-    const std::wstring exe = current_exe_path();
-    if (exe.empty()) return false;
-    const auto shader_dir = std::filesystem::path(exe).parent_path() / L"shaders";
+    std::vector<std::string> filenames;
+    if (p != 0) {
+        const std::wstring exe = current_exe_path();
+        if (exe.empty()) return false;
+        const auto shader_dir = std::filesystem::path(exe).parent_path() / L"shaders";
+        const auto paths = media::upscaler_shader_paths(shader_dir, p);
+        if (!paths) return false;
 
-    const auto paths = media::upscaler_shader_paths(shader_dir, p);
-    if (!paths) return false;
-
-    std::string shaders;
-    for (const auto& path : *paths) {
-        if (!shaders.empty()) shaders.push_back(';');
-        shaders += utf16_to_utf8(path.wstring());
+        filenames.reserve(paths->size());
+        for (const auto& path : *paths) filenames.push_back(utf16_to_utf8(path.wstring()));
     }
-    return mpv_set_property_string(mpv_, "glsl-shaders", shaders.c_str()) >= 0;
+
+    std::vector<mpv_node> entries;
+    entries.reserve(filenames.size());
+    for (auto& filename : filenames) {
+        mpv_node entry{};
+        entry.format = MPV_FORMAT_STRING;
+        entry.u.string = filename.data();
+        entries.push_back(entry);
+    }
+
+    mpv_node_list list{};
+    list.num = static_cast<int>(entries.size());
+    list.values = entries.data();
+    mpv_node shaders{};
+    shaders.format = MPV_FORMAT_NODE_ARRAY;
+    shaders.u.list = &list;
+    return mpv_set_property(mpv_, "glsl-shaders", MPV_FORMAT_NODE, &shaders) >= 0;
 }
 
 void MpvEngine::set_zoom(double zoom) {
