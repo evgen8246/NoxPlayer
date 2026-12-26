@@ -1,5 +1,5 @@
 const NATIVE_HOST_NAME = "com.miniplayer.bridge";
-const MAX_STREAMS_PER_TAB = 20;
+const MAX_STREAMS_PER_TAB = 3;
 const STORAGE_PREFIX = "tab_";
 
 // In-memory cache backed by chrome.storage.session so streams survive MV3 service worker restarts.
@@ -14,8 +14,13 @@ async function getStreams(tabId) {
   try {
     const key = storageKey(tabId);
     const data = await chrome.storage.session.get(key);
-    const list = Array.isArray(data[key]) ? data[key] : [];
-    tabStreams.set(tabId, list);
+    const stored = Array.isArray(data[key]) ? data[key] : [];
+    const list = stored.slice(0, MAX_STREAMS_PER_TAB);
+    if (stored.length > list.length) {
+      await saveStreams(tabId, list);
+    } else {
+      tabStreams.set(tabId, list);
+    }
     return list;
   } catch (_) {
     return [];
@@ -91,11 +96,6 @@ function isSegmentUrl(url) {
   return /\.(ts|m4s|m4f|m4a|m4v|cmfv|cmfa|aac|vtt|srt)$/i.test(urlPath(url));
 }
 
-function isManifest(entry) {
-  return !/\.(mp4|webm)$/i.test(urlPath(entry.url)) &&
-    entry.type !== "MP4" && entry.type !== "WEBM";
-}
-
 function isHttpUrl(url) {
   return /^https?:\/\//i.test(url || "");
 }
@@ -166,12 +166,7 @@ async function recordStream(tabId, url, requestHeaders, fallbackTag) {
     list.splice(existingIdx, 1);
   }
   list.unshift(entry);
-  if (list.length > MAX_STREAMS_PER_TAB) {
-    // Drop the oldest plain file first: a playlist must not be pushed out.
-    let victim = list.length - 1;
-    while (victim > 0 && isManifest(list[victim])) victim--;
-    list.splice(victim > 0 ? victim : list.length - 1, 1);
-  }
+  list.splice(MAX_STREAMS_PER_TAB);
 
   await saveStreams(tabId, list);
   updateBadge(tabId, list.length);

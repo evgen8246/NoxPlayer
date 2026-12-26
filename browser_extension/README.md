@@ -1,4 +1,6 @@
-# NoxPlayer Bridge 1.3.1 — расширение для Chromium-браузеров (Manifest V3)
+# NoxPlayer Bridge 1.3.2 — расширение для Chromium-браузеров (Manifest V3)
+
+Для каждой вкладки отображаются три последних найденных потока. Новые ссылки вытесняют старые.
 
 ## Установка из Chrome Web Store
 

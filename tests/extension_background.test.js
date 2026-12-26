@@ -7,9 +7,8 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../browser_extension/background.js'), 'utf8');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-function load() {
+function load(store = {}) {
   const on = {};
-  const store = {};
   const sent = [];
   const event = (name) => ({ addListener: (listener) => { on[name] = listener; } });
   const chrome = {
@@ -75,13 +74,23 @@ function load() {
   assert.strictEqual(list.length, 3);
   assert.strictEqual(list[0].quality, 'DASH');
 
-  // Many plain files never push a playlist out, including an extensionless one.
+  // Newer streams replace the oldest entries, regardless of format.
   for (let i = 0; i < 40; i++) bridge.request(`https://cdn/part${i}.mp4`, 'video/mp4')();
   list = await bridge.streams();
-  assert.strictEqual(list.length, 20);
-  assert.ok(list.some((s) => s.url.endsWith('master.m3u8')));
-  assert.ok(list.some((s) => s.url.endsWith('stream?id=7')));
-  assert.strictEqual(list[0].url, 'https://cdn/part39.mp4');
+  assert.deepStrictEqual(Array.from(list, (s) => s.url),
+    [39, 38, 37].map((i) => `https://cdn/part${i}.mp4`));
+
+  // Seeing the same URL again updates its position without adding a duplicate.
+  bridge.request('https://cdn/part37.mp4', 'video/mp4')();
+  list = await bridge.streams();
+  assert.deepStrictEqual(Array.from(list, (s) => s.url),
+    [37, 39, 38].map((i) => `https://cdn/part${i}.mp4`));
+
+  // A list saved by an older version is trimmed in storage as well.
+  const previous = {tab_1: [5, 4, 3, 2, 1].map((i) => ({url: `https://cdn/old${i}.mp4`}))};
+  assert.deepStrictEqual(Array.from(await load(previous).streams(), (s) => s.url),
+    [5, 4, 3].map((i) => `https://cdn/old${i}.mp4`));
+  assert.strictEqual(previous.tab_1.length, 3);
 
   await bridge.clear();
   assert.strictEqual((await bridge.streams()).length, 0);
