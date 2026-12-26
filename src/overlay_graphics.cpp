@@ -222,7 +222,7 @@ void OverlayWindow::ensure_glass_brushes() {
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.14f), &glass_hover_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.16f), &glass_divider_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.30f), &track_bg_brush_);
-    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0.60f, 0.80f, 0.96f, 0.42f), &track_cache_brush_);
+    d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0.29f, 0.71f, 0.98f, 0.64f), &track_cache_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f),  &track_fg_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(0.96f, 0.96f, 0.98f, 0.96f), &thumb_fill_brush_);
     d2d_context_->CreateSolidColorBrush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.92f), &text_white_brush_);
