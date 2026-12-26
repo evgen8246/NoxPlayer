@@ -155,6 +155,7 @@ private:
     void request_thumbnail_at(double fraction);
     void begin_scrubbing(float x);
     void drag_owner(int hit);
+    void schedule_video_click();
 
     bool ensure_device_resources();
     bool create_device_resources();
@@ -256,6 +257,7 @@ private:
     bool progress_hovered_ = false;
     bool vol_hovered_ = false;
     bool vol_dragging_ = false;
+    std::optional<POINT> pip_drag_origin_;
     double scrub_fraction_ = 0.0;
     double hover_fraction_ = 0.0;
     float hover_x_dip_ = 0.0f;
