@@ -42,16 +42,25 @@ function renderStreams(streams) {
     const btn = document.createElement("button");
     btn.className = "item";
 
+    const label = streamLabel(currentTab, stream);
+    const info = document.createElement("span");
+    info.className = "stream-info";
+    const title = document.createElement("span");
+    title.className = "stream-title";
+    title.title = label.title;
+    title.textContent = label.title;
+    info.append(title);
+    if (label.details) {
+      const details = document.createElement("span");
+      details.className = "stream-details";
+      details.textContent = label.details;
+      info.append(details);
+    }
+
     const badge = document.createElement("span");
     badge.className = "badge";
-    badge.textContent = stream.quality || "HLS";
-
-    const urlSpan = document.createElement("span");
-    urlSpan.className = "url";
-    urlSpan.title = stream.url;
-    urlSpan.textContent = stream.url.replace(/^https?:\/\//i, "");
-
-    btn.append(badge, urlSpan);
+    badge.textContent = label.quality;
+    btn.append(info, badge);
 
     btn.addEventListener("click", async () => {
       if (sending || !currentTab) return;

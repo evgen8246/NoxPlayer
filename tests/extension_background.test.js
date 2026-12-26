@@ -106,5 +106,30 @@ function load(store = {}) {
     '720p\thttps://cdn/a/720.mp4:hls:manifest.m3u8?t=2',
     '360p\thttps://cdn/a/360.mp4:hls:manifest.m3u8?t=1']);
   assert.strictEqual((await bridge.open(list.find((s) => s.url.includes('/b/')))).variants, '');
+
+  bridge.request('https://cdn/video.mp4?token=key-720-fake', 'video/mp4')();
+  assert.strictEqual((await bridge.streams())[0].quality, 'MP4');
+  bridge.request('https://cdn/another.mp4?quality=1080p', 'video/mp4')();
+  assert.strictEqual((await bridge.streams())[0].quality, '1080p');
+
+  const labels = fs.readFileSync(path.join(__dirname, '../browser_extension/stream-label.js'), 'utf8');
+  const streamLabel = vm.runInNewContext(labels + '\nstreamLabel', {URL});
+  const examples = [
+    [{title: 'Смотреть Путешествие — 2 сезон 7 серия онлайн'},
+      {url: 'https://cdn.test/stream/720p.m3u8?token=hidden', type: 'HLS', quality: '720p'},
+      {title: 'Путешествие', details: 'Серия 7 · HLS', quality: '720p'}],
+    [{title: 'Путешествие | Видеосайт'},
+      {url: 'https://cdn.test/video/S02E08/clip.mp4', type: 'MP4', quality: '1080p'},
+      {title: 'Путешествие', details: 'Серия 8 · MP4', quality: '1080p'}],
+    [{title: 'Мой фильм — смотреть онлайн', url: 'https://example.test/watch'},
+      {url: 'https://cdn.test/video/123456.mp4?token=42', type: 'MP4', quality: 'MP4'},
+      {title: 'Мой фильм', details: 'MP4', quality: 'Качество не указано'}],
+    [{url: 'https://example.test/watch?episode=3'},
+      {url: 'https://cdn.test/video', quality: 'DASH'},
+      {title: 'Видеопоток', details: 'Серия 3 · DASH', quality: 'Качество не указано'}],
+  ];
+  for (const [tab, stream, expected] of examples) {
+    assert.deepStrictEqual({...streamLabel(tab, stream)}, expected);
+  }
   console.log('extension background: ok');
 })().catch((error) => { console.error(error); process.exit(1); });

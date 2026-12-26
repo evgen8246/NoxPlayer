@@ -126,7 +126,10 @@ function streamTypeOf(responseHeaders) {
 }
 
 function detectQualityTag(url, fallbackTag) {
-  const m = url.match(/(?:^|[^0-9])(2160|1440|1080|720|480|360)(?:p|\.mp4|\.webm|[^0-9]|$)/i);
+  const path = urlPath(url).replace(/^https?:\/\/[^/]+/i, "");
+  const m = path.match(/(?:^|[^\w])(2160|1440|1080|720|480|360|240)p(?!\w)/i) ||
+    path.match(/\/(2160|1440|1080|720|480|360|240)(?=[./_:]|$)/i) ||
+    url.match(/[?&](?:quality|height|resolution)=(2160|1440|1080|720|480|360|240)p?(?=[&#]|$)/i);
   if (m) return `${m[1]}p`;
   if (/master|index|playlist/i.test(url)) return "Master HLS";
   const lower = url.toLowerCase();
