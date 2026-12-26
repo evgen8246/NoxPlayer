@@ -63,6 +63,10 @@ int main() {
         const auto target = dir / "10.mp4";
         assert(model.apply(media::prepare_import({target}, false)) == PlaylistChange::OpenCurrent);
         assert(model.size() == 4 && model.current_index() == 2 && model.current()->path == target.wstring());
+        auto duplicate = media::prepare_import({target}, true);
+        duplicate.skip_duplicates = true;
+        assert(model.apply(std::move(duplicate)) == PlaylistChange::Unchanged);
+        assert(model.size() == 4 && model.current_index() == 2);
         assert(model.apply(media::prepare_import({target}, true)) == PlaylistChange::Appended);
         assert(model.size() == 5 && model.current_index() == 2);
         assert(model.apply(media::prepare_import({}, false)) == PlaylistChange::EmptyInput);

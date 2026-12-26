@@ -49,7 +49,7 @@ public:
     void toggle_mute();
     void set_speed(double speed);
     void set_ram_cache_mb(int total_mb);
-    void set_upscaler_preset(int preset);
+    bool set_upscaler_preset(int preset);
     void set_zoom(double zoom);
     void adjust_zoom(double delta);
     void select_audio_track(int64_t id);

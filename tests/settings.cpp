@@ -1,3 +1,4 @@
+#include "upscaler_shaders.hpp"
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -10,6 +11,13 @@
 #include <sstream>
 
 int main() {
+    const auto shader_dir = std::filesystem::path(__FILE__).parent_path().parent_path() / "shaders";
+    const auto shaders = media::upscaler_shader_paths(shader_dir, 4);
+    assert(shaders && shaders->size() == 6);
+    assert(!media::upscaler_shader_paths(shader_dir / "nonexistent", 4));
+    const auto disabled = media::upscaler_shader_paths(shader_dir / "nonexistent", 0);
+    assert(disabled && disabled->empty());
+
     PlayerSettings settings;
     std::istringstream input(
         "win_x=-300\r\nwin_y=52\nwin_w=10\nwin_h=9000\n"

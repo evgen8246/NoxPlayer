@@ -14,9 +14,10 @@ struct PlaylistBatch {
     std::vector<PlaylistItem> items;
     bool append = false;
     size_t selected_index = 0;
+    bool skip_duplicates = false;
 };
 
-enum class PlaylistChange { EmptyInput, Appended, OpenCurrent };
+enum class PlaylistChange { EmptyInput, Unchanged, Appended, OpenCurrent };
 
 class PlaylistModel {
 public:

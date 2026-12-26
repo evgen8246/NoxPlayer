@@ -32,7 +32,7 @@ public:
 
     bool create(HINSTANCE hInstance, int nCmdShow);
     int run_message_loop();
-    void open_files(const std::vector<std::wstring>& paths, bool append = false);
+    void open_files(const std::vector<std::wstring>& paths, bool append = false, bool skip_duplicates = false);
     // Inputs from a command line, this process's own or a forwarded one.
     void open_launch_inputs(const std::vector<std::wstring>& inputs);
 

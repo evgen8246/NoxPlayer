@@ -16,7 +16,7 @@ class ImportWorker {
 public:
     ~ImportWorker();
     void start(std::function<void()> notify);
-    void submit(Paths paths, bool append);
+    void submit(Paths paths, bool append, bool skip_duplicates = false);
     std::deque<PlaylistBatch> take_ready();
     void cancel();
     void shutdown();
@@ -25,6 +25,7 @@ private:
     struct Request {
         Paths paths;
         bool append;
+        bool skip_duplicates;
         std::stop_token token;
     };
 

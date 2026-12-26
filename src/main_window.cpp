@@ -98,7 +98,7 @@ void MainWindow::open_launch_inputs(const std::vector<std::wstring>& inputs) {
     const ULONGLONG now = GetTickCount64();
     const bool append = last_launch_open_ != 0 && now - last_launch_open_ < kBurstMs;
     last_launch_open_ = now;
-    open_files(inputs, append);
+    open_files(inputs, append, append);
 }
 
 void MainWindow::finish_engine_startup() {

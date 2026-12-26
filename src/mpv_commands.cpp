@@ -8,18 +8,7 @@
 
 #include "playback_options.hpp"
 #include "win_util.hpp"
-
-namespace {
-// One row per entry of kUpscalerPresets, in the order the shaders run.
-constexpr const wchar_t* kUpscalerShaders[kUpscalerPresets.size()][6] = {
-    {},
-    {L"Anime4K_Clamp_Highlights.glsl", L"Anime4K_Upscale_CNN_x2_M.glsl"},
-    {L"Anime4K_Clamp_Highlights.glsl", L"Anime4K_Restore_CNN_M.glsl", L"Anime4K_Upscale_CNN_x2_M.glsl"},
-    {L"Anime4K_Clamp_Highlights.glsl", L"Anime4K_Restore_CNN_VL.glsl", L"Anime4K_Upscale_CNN_x2_VL.glsl"},
-    {L"Anime4K_Clamp_Highlights.glsl", L"Anime4K_Restore_CNN_VL.glsl", L"Anime4K_Upscale_CNN_x2_VL.glsl",
-     L"Anime4K_AutoDownscalePre_x2.glsl", L"Anime4K_AutoDownscalePre_x4.glsl", L"Anime4K_Upscale_CNN_x2_M.glsl"},
-};
-} // namespace
+#include "upscaler_shaders.hpp"
 
 void MpvEngine::toggle_pause() {
     set_pause(!state_.paused);
@@ -92,23 +81,23 @@ void MpvEngine::set_ram_cache_mb(int total_mb) {
     mpv_set_property_string(mpv_, "demuxer-readahead-secs", readahead.c_str());
 }
 
-void MpvEngine::set_upscaler_preset(int preset) {
-    if (!mpv_) return;
+bool MpvEngine::set_upscaler_preset(int preset) {
+    if (!mpv_) return false;
     const int p = clamp_upscaler_preset(preset);
+    if (p == 0) return mpv_set_property_string(mpv_, "glsl-shaders", "") >= 0;
     const std::wstring exe = current_exe_path();
-    if (exe.empty()) return;
-    const std::filesystem::path shader_dir = std::filesystem::path(exe).parent_path() / L"shaders";
+    if (exe.empty()) return false;
+    const auto shader_dir = std::filesystem::path(exe).parent_path() / L"shaders";
+
+    const auto paths = media::upscaler_shader_paths(shader_dir, p);
+    if (!paths) return false;
 
     std::string shaders;
-    for (const wchar_t* name : kUpscalerShaders[p]) {
-        if (!name) break;
-        const auto path = shader_dir / name;
-        std::error_code ec;
-        if (!std::filesystem::exists(path, ec)) continue;
+    for (const auto& path : *paths) {
         if (!shaders.empty()) shaders.push_back(';');
         shaders += utf16_to_utf8(path.wstring());
     }
-    mpv_set_property_string(mpv_, "glsl-shaders", shaders.c_str());
+    return mpv_set_property_string(mpv_, "glsl-shaders", shaders.c_str()) >= 0;
 }
 
 void MpvEngine::set_zoom(double zoom) {

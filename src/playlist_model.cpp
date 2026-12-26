@@ -2,10 +2,22 @@
 
 #include <iterator>
 #include <utility>
+#include <unordered_set>
+#include <string_view>
 
 PlaylistChange PlaylistModel::apply(PlaylistBatch batch) {
     if (batch.items.empty()) return PlaylistChange::EmptyInput;
     if (batch.append && !empty()) {
+        if (batch.skip_duplicates) {
+            // Views refer to items already in the queue, which stays stable
+            // until filtering is complete.
+            std::unordered_set<std::wstring_view> existing;
+            for (const auto& item : items_) existing.insert(item.path);
+            std::erase_if(batch.items, [&](const PlaylistItem& item) {
+                return existing.contains(item.path);
+            });
+            if (batch.items.empty()) return PlaylistChange::Unchanged;
+        }
         items_.insert(items_.end(), std::make_move_iterator(batch.items.begin()),
                       std::make_move_iterator(batch.items.end()));
         return PlaylistChange::Appended;

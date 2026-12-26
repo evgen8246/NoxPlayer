@@ -13,13 +13,13 @@ void ImportWorker::start(std::function<void()> notify) {
     worker_ = std::thread([this, notify = std::move(notify)] { run(notify); });
 }
 
-void ImportWorker::submit(Paths paths, bool append) {
+void ImportWorker::submit(Paths paths, bool append, bool skip_duplicates) {
     if (paths.empty()) return;
     {
         std::lock_guard lock(mutex_);
         if (stopping_) return;
         if (!append) reset_locked();
-        pending_.push_back({std::move(paths), append, generation_.get_token()});
+        pending_.push_back({std::move(paths), append, skip_duplicates, generation_.get_token()});
     }
     changed_.notify_one();
 }
@@ -65,6 +65,7 @@ void ImportWorker::run(const std::function<void()>& notify) {
         }
 
         auto batch = prepare_import(request.paths, request.append, request.token);
+        batch.skip_duplicates = request.skip_duplicates;
         {
             std::lock_guard lock(mutex_);
             if (request.token.stop_requested()) continue;

@@ -10,8 +10,12 @@ void MainWindow::apply_playback_settings() {
     mpv_.set_volume(config_.volume);
     mpv_.set_speed(config_.speed);
     mpv_.set_ram_cache_mb(config_.ram_cache_mb);
-    mpv_.set_upscaler_preset(config_.upscaler);
-    overlay_.set_upscaler_preset(config_.upscaler);
+    if (mpv_.set_upscaler_preset(config_.upscaler)) {
+        overlay_.set_upscaler_preset(config_.upscaler);
+    } else {
+        overlay_.set_upscaler_preset(0);
+        overlay_.show_osd(L"Не удалось применить апскейлер");
+    }
 }
 
 void MainWindow::wire_callbacks() {
@@ -75,9 +79,12 @@ void MainWindow::wire_callbacks() {
     };
     overlay_.on_select_upscaler = [this](int preset) {
         const int clamped = clamp_upscaler_preset(preset);
+        if (!mpv_.set_upscaler_preset(clamped)) {
+            overlay_.show_osd(L"Не удалось применить апскейлер");
+            return;
+        }
         config_.upscaler = clamped;
         overlay_.set_upscaler_preset(clamped);
-        mpv_.set_upscaler_preset(clamped);
         config_.save();
         overlay_.show_osd(std::format(L"Апскейлер: {}", upscaler_preset_label(clamped)));
     };
@@ -124,19 +131,21 @@ void MainWindow::wire_callbacks() {
     overlay_.on_context_menu = [this](POINT pt) { show_context_menu(pt); };
 }
 
-void MainWindow::open_files(const std::vector<std::wstring>& paths, bool append) {
-    import_worker_.submit(media::resolve_inputs(paths), append);
+void MainWindow::open_files(const std::vector<std::wstring>& paths, bool append, bool skip_duplicates) {
+    import_worker_.submit(media::resolve_inputs(paths), append, skip_duplicates);
 }
 
 void MainWindow::apply_import(PlaylistBatch batch) {
-    const auto count = batch.items.size();
+    const auto previous_size = playlist_.size();
     switch (playlist_.apply(std::move(batch))) {
         case PlaylistChange::EmptyInput:
             overlay_.show_osd(L"В папке нет доступных видео");
             break;
+        case PlaylistChange::Unchanged:
+            break;
         case PlaylistChange::Appended:
             sync_overlay_state();
-            overlay_.show_osd(std::format(L"Добавлено файлов: {}", count));
+            overlay_.show_osd(std::format(L"Добавлено файлов: {}", playlist_.size() - previous_size));
             break;
         case PlaylistChange::OpenCurrent:
             load_current_playlist_item();
