@@ -37,7 +37,10 @@ void OverlayWindow::request_thumbnail_at(double fraction) {
 // Hand the gesture to the owner as a caption drag or a border resize.
 void OverlayWindow::drag_owner(int hit) {
     ReleaseCapture();
-    SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, static_cast<WPARAM>(hit), 0);
+    POINT cursor{};
+    GetCursorPos(&cursor);
+    SendMessageW(owner_hwnd_, WM_NCLBUTTONDOWN, static_cast<WPARAM>(hit),
+                 MAKELPARAM(cursor.x, cursor.y));
 }
 
 bool OverlayWindow::over_scrubber(float x, float y) const {
@@ -261,6 +264,18 @@ void OverlayWindow::on_mouse_move(D2D1_POINT_2F point) {
     bool needs_render = hover_target_id(cursor_dip_.x, cursor_dip_.y) != hover_target_id(x, y);
     cursor_dip_ = point;
 
+    if (pip_drag_origin_) {
+        POINT cursor{};
+        if (pip_ && owner_hwnd_ && GetCursorPos(&cursor) &&
+            (std::abs(cursor.x - pip_drag_origin_->x) >= GetSystemMetrics(SM_CXDRAG) ||
+             std::abs(cursor.y - pip_drag_origin_->y) >= GetSystemMetrics(SM_CYDRAG))) {
+            pip_drag_origin_.reset();
+            KillTimer(hwnd_, kTimerVideoClick);
+            drag_owner(HTCAPTION);
+            return;
+        }
+    }
+
     if (!tracking_mouse_) {
         TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, hwnd_, 0};
         TrackMouseEvent(&tme);
@@ -373,6 +388,20 @@ void OverlayWindow::on_button_down(D2D1_POINT_2F point) {
         drag_owner(HTCAPTION);
         return;
     }
+    if (pip_ && owner_hwnd_) {
+        POINT cursor{};
+        if (GetCursorPos(&cursor)) {
+            SetCapture(hwnd_);
+            if (GetCapture() == hwnd_) {
+                pip_drag_origin_ = cursor;
+                return;
+            }
+        }
+    }
+    schedule_video_click();
+}
+
+void OverlayWindow::schedule_video_click() {
     // Windows sends the second press as WM_LBUTTONDBLCLK. Wait long
     // enough to distinguish a pause click from a fullscreen gesture.
     if (!SetTimer(hwnd_, kTimerVideoClick, GetDoubleClickTime(), nullptr) && on_toggle_play)
@@ -476,7 +505,11 @@ void OverlayWindow::begin_scrubbing(float x) {
 }
 
 void OverlayWindow::on_button_up(D2D1_POINT_2F point) {
-    if (vol_dragging_) {
+    if (pip_drag_origin_) {
+        pip_drag_origin_.reset();
+        if (GetCapture() == hwnd_) ReleaseCapture();
+        if (pip_) schedule_video_click();
+    } else if (vol_dragging_) {
         vol_dragging_ = false;
         if (GetCapture() == hwnd_) ReleaseCapture();
         if (on_set_volume) on_set_volume(volume_from_y(point.y));
@@ -490,6 +523,7 @@ void OverlayWindow::on_button_up(D2D1_POINT_2F point) {
 }
 
 void OverlayWindow::on_capture_lost() {
+    pip_drag_origin_.reset();
     if (vol_dragging_) {
         vol_dragging_ = false;
         if (window_shown_) render();

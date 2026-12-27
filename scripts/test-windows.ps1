@@ -116,6 +116,68 @@ public static class NoxSmokeWindow {
         return true;
     }
 
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+    [DllImport("user32.dll")]
+    private static extern bool ClientToScreen(IntPtr hwnd, ref Point point);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point { public int X, Y; }
+    private delegate bool MonitorVisitor(IntPtr monitor, IntPtr dc, ref Rect bounds, IntPtr data);
+    [DllImport("user32.dll")]
+    private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorVisitor callback, IntPtr data);
+
+    private static bool WaitForWindow(Func<bool> matches) {
+        for (int i = 0; i < 150; ++i) {
+            if (matches()) return true;
+            System.Threading.Thread.Sleep(20);
+        }
+        return false;
+    }
+
+    private static bool OverlayAligned(IntPtr owner, IntPtr overlay) {
+        var origin = new Point();
+        return GetClientRect(owner, out Rect client) && ClientToScreen(owner, ref origin) &&
+            GetWindowRect(overlay, out Rect hud) && hud.Left == origin.X && hud.Top == origin.Y &&
+            hud.Right == origin.X + client.Right && hud.Bottom == origin.Y + client.Bottom;
+    }
+
+    public static int ExerciseMinimize(IntPtr owner) {
+        IntPtr overlay = FindOverlay(owner);
+        if (overlay == IntPtr.Zero || !GetWindowRect(owner, out Rect original)) return 0;
+        var monitors = new System.Collections.Generic.List<Rect>();
+        MonitorVisitor visit = (IntPtr monitor, IntPtr dc, ref Rect bounds, IntPtr data) => {
+            monitors.Add(bounds);
+            return true;
+        };
+        if (!EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, visit, IntPtr.Zero) || monitors.Count == 0)
+            return 0;
+        try {
+            foreach (Rect monitor in monitors) {
+                int x = monitor.Left + 32, y = monitor.Top + 32;
+                const uint asyncMove = 0x4000 | 0x0010 | 0x0004 | 0x0001;
+                if (!SetWindowPos(owner, IntPtr.Zero, x, y, 0, 0, asyncMove) ||
+                    !WaitForWindow(() => GetWindowRect(owner, out Rect window) &&
+                        window.Left == x && window.Top == y && OverlayAligned(owner, overlay))) return 0;
+                // SW_MINIMIZE exercises a real minimize, independent of automatic PiP.
+                if (!ShowWindowAsync(owner, 6) ||
+                    !WaitForWindow(() => IsIconic(owner) && !IsWindowVisible(overlay))) return 0;
+                if (!ShowWindowAsync(owner, 9) ||
+                    !WaitForWindow(() => !IsIconic(owner) && IsWindowVisible(overlay) &&
+                        OverlayAligned(owner, overlay))) return 0;
+                if (PingWindow(overlay, 0, UIntPtr.Zero, IntPtr.Zero, 2, 5000, out _) == IntPtr.Zero)
+                    return 0;
+            }
+            return monitors.Count;
+        } finally {
+            if (IsIconic(owner)) ShowWindowAsync(owner, 9);
+            SetWindowPos(owner, IntPtr.Zero, original.Left, original.Top, 0, 0,
+                         0x4000 | 0x0010 | 0x0004 | 0x0001);
+        }
+    }
+
     public static bool MoveAndResize(IntPtr hwnd) {
         if (!GetWindowRect(hwnd, out Rect rect)) return false;
         const uint noZOrderOrActivation = 0x0004 | 0x0010;
@@ -351,6 +413,11 @@ public static class NoxSmokeWindow {
     if (![NoxSmokeWindow]::ExerciseResize($process.MainWindowHandle)) {
         throw 'Player failed repeated resizing or stopped responding during playback.'
     }
+    $monitorsTested = [NoxSmokeWindow]::ExerciseMinimize($process.MainWindowHandle)
+    if ($monitorsTested -lt 1) {
+        throw 'The overlay did not hide on minimize or realign with the restored player.'
+    }
+    Write-Host "Verified minimize and restore on $monitorsTested monitor(s)."
     $watchLater = Join-Path $config 'watch_later'
     # libmpv may already have saved the previous playlist item.
     $previousEntries = @(Get-ChildItem -LiteralPath $watchLater -File | ForEach-Object Name)
