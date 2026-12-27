@@ -1,6 +1,6 @@
 # NoxPlayer — описание проекта, история стадий и handoff для разработки
 
-> **Актуальная версия:** `1.6.14` ([релиз v1.6.14](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.14))<br>
+> **Актуальная версия:** `1.6.15` ([релиз v1.6.15](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.15))<br>
 > **Реестр всех функций:** [docs/FEATURES.md](FEATURES.md)<br>
 
 В версии 1.6.8 (вошла в выпуск 1.6.9) добавлен выбор качества видео (в меню «аудио и субтитры»), расширение **NoxPlayer Bridge 1.3.0** (перехват `Content-Type`, `.mp4`/`.webm`, сохранение `Referer`/`Cookie`, фильтрация сегментов, передача вариантов качества), GPU-апскейлер **Anime4K v4.0.1 GLSL** (кнопка `AI`), а также ручной выбор браузера в `install.ps1`.
@@ -64,7 +64,7 @@ NoxPlayer/
 │   ├── setup-vulkan-loader.ps1   # Сборка Vulkan Loader из исходников
 │   ├── measure-startup.ps1       # Замеры отклика окна и начала воспроизведения
 │   ├── test-windows.ps1          # E2E-проверки на PowerShell 7 (плейлист, скраб, миниатюры, HTTP/HTTPS URL)
-│   └── test-installer.ps1        # Проверка чистой установки, удаления и обновления с 1.1.0
+│   └── test-installer.ps1        # Проверка чистой установки, удаления и обновления с 1.1.0 и 1.6.14
 ├── src/
 │   ├── main.cpp                  # wWinMain: CLI-флаги --native-host и --register-browser <ID>
 │   ├── app_config.hpp/.cpp       # player.ini и конфигурационный каталог
@@ -166,7 +166,7 @@ ctest --test-dir build-release -C Release --output-on-failure
 
 ### E2E и релиз
 - `scripts/test-windows.ps1` использует C# 7-синтаксис в `Add-Type` (`out Rect rect`), поэтому запускается **через PowerShell 7 (`pwsh`)**, а не Windows PowerShell 5.1.
-- Тег формата `vX.Y.Z` автоматически запускает `.github/workflows/windows.yml`: сборка на `windows-2022` и `windows-2025`, core-тесты, Inno Setup, портативный ZIP, smoke-тесты, чистая установка/удаление, тест обновления с `1.1.0`, `SHA256SUMS.txt` и публикация релиза.
+- Тег формата `vX.Y.Z` автоматически запускает `.github/workflows/windows.yml`: сборка на `windows-2022` и `windows-2025`, core-тесты, Inno Setup, портативный ZIP, smoke-тесты, чистая установка/удаление, проверка отдельного установщика Bridge и обновления с `1.1.0` и `1.6.14`, `SHA256SUMS.txt` и публикация релиза.
 
 ---
 

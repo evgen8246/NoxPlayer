@@ -46,7 +46,7 @@ Source: "dist\mpv.conf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\vulkan-1.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "dist\VULKAN-LOADER-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "dist\shaders\*"; DestDir: "{app}\shaders"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
-Source: "browser_extension\*"; DestDir: "{app}\browser_extension"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "browser_extension\*"; DestDir: "{app}\browser_extension"; Excludes: "desktop.ini"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
 Root: HKLM; Subkey: "Software\Classes\NoxPlayer.Video"; ValueType: string; ValueData: "Видеофайл NoxPlayer"; Flags: uninsdeletekey
@@ -79,5 +79,5 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 #ifdef ChromeWebStoreId
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\browser_extension\install-chrome.ps1"" -ExtensionId {#ChromeWebStoreId}"; StatusMsg: "Настройка NoxPlayer Bridge для Chrome…"; Flags: nowait skipifsilent runasoriginaluser; Tasks: browserext
 #else
-Filename: "{app}\browser_extension\install.bat"; Description: "Настроить NoxPlayer Bridge для Chrome или Яндекс Браузера"; WorkingDir: "{app}\browser_extension"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: browserext
+Filename: "{app}\browser_extension\install.bat"; StatusMsg: "Настройка NoxPlayer Bridge…"; WorkingDir: "{app}\browser_extension"; Flags: nowait skipifsilent runasoriginaluser; Tasks: browserext
 #endif

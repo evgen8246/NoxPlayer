@@ -12,7 +12,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-2022, windows-2025]
+        include:
+          - runner: windows-2022
+            baseline: '1.1.0'
+          - runner: windows-2025
+            baseline: '1.6.14'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
@@ -61,15 +65,14 @@ jobs:
           $portable = Join-Path $env:RUNNER_TEMP 'NoxPlayer portable'
           Expand-Archive -LiteralPath $zip -DestinationPath $portable
           ./scripts/test-windows.ps1 -Player (Join-Path $portable 'NoxPlayer.exe') -ThumbnailTest ./build-release/Release/thumbnails-test.exe -UrlTest
-      - name: Test clean installation and removal
+      - name: Test installation and removal of the player and standalone Bridge
         run: |
           $installer = Get-Item out_installer/NoxPlayer_Setup_*.exe
-          ./scripts/test-installer.ps1 -Installer $installer.FullName -Browser "$env:ProgramFiles/Google/Chrome/Application/chrome.exe"
-      - name: Test upgrade from 1.1.0
-        if: matrix.runner == 'windows-2022'
+          ./scripts/test-installer.ps1 -Installer $installer.FullName -BridgeInstaller ./out_installer/NoxPlayer_Bridge_Setup.exe -Browser "$env:ProgramFiles/Google/Chrome/Application/chrome.exe"
+      - name: Test upgrade from ${{ matrix.baseline }}
         run: |
           $installer = Get-Item out_installer/NoxPlayer_Setup_*.exe
-          ./scripts/test-installer.ps1 -Installer $installer.FullName -Browser "$env:ProgramFiles/Google/Chrome/Application/chrome.exe" -Upgrade
+          ./scripts/test-installer.ps1 -Installer $installer.FullName -Browser "$env:ProgramFiles/Google/Chrome/Application/chrome.exe" -Upgrade -UpgradeFrom '${{ matrix.baseline }}'
       - name: Checksum verified outputs
         if: matrix.runner == 'windows-2022'
         run: |
