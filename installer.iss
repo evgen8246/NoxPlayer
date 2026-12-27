@@ -46,7 +46,7 @@ Source: "dist\mpv.conf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\vulkan-1.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "dist\VULKAN-LOADER-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "dist\shaders\*"; DestDir: "{app}\shaders"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
-Source: "browser_extension\*"; DestDir: "{app}\browser_extension"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "browser_extension\*"; DestDir: "{app}\browser_extension"; Excludes: "desktop.ini"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
 Root: HKLM; Subkey: "Software\Classes\NoxPlayer.Video"; ValueType: string; ValueData: "Видеофайл NoxPlayer"; Flags: uninsdeletekey

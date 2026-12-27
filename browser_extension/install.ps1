@@ -28,7 +28,7 @@ function Find-NoxPlayerExe {
 $browserCatalog = @(
     @{
         Name = 'Google Chrome'
-        Url  = 'chrome://extensions'
+        Url  = 'chrome://extensions/'
         UserData = (Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data')
         Paths = @(
             (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'),
@@ -138,11 +138,11 @@ function Select-Browser {
     }
 }
 
-function Open-YandexExtensionsTab {
-    param($Window, [string]$Url)
+function Open-ExtensionsTabViaUIAutomation {
+    param($Window, $Browser)
 
     # AppActivate can report success while another application still has focus.
-    # Use Yandex's own new-tab button and address field, independent of the keyboard layout.
+    # Use the browser's own new-tab button and address field, independent of the keyboard layout.
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     if (-not ('NoxPlayer.BrowserWindow' -as [type])) {
         Add-Type -Namespace NoxPlayer -Name BrowserWindow -MemberDefinition @'
@@ -160,41 +160,44 @@ function Open-YandexExtensionsTab {
     $buttons = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
         [System.Windows.Automation.ControlType]::Button)
-    $newTab = $root.FindAll($scope, $buttons) | Where-Object {
-        $_.Current.ClassName -like '*NewTabButton*'
-    } | Select-Object -First 1
-    if (!$newTab) { throw 'Yandex new tab button not found.' }
-    $newTab.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $chrome = $Browser.Name -eq 'Google Chrome'
+    $addressClass = if ($chrome) { 'OmniboxViewViews' } else { 'SmartboxEditField' }
+    $newTab = @($root.FindAll($scope, $buttons) | Where-Object {
+        $_.Current.ClassName -like '*NewTabButton*' -or
+            ($chrome -and $_.Current.ClassName -eq 'TabStripControlButton')
+    })
+    if ($newTab.Count -ne 1) { throw 'Could not identify a unique new tab button.' }
+    $newTab[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 
     $address = [System.Windows.Automation.PropertyCondition]::new(
-        [System.Windows.Automation.AutomationElement]::ClassNameProperty, 'SmartboxEditField')
+        [System.Windows.Automation.AutomationElement]::ClassNameProperty, $addressClass)
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
         Start-Sleep -Milliseconds 150
         $box = $root.FindFirst($scope, $address)
         if (!$box -or !$box.Current.HasKeyboardFocus) { continue }
         $value = $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
-        $value.SetValue($Url)
-        if ($value.Current.Value -ne $Url -or !$box.Current.HasKeyboardFocus) { break }
+        $value.SetValue($Browser.Url)
+        if ($value.Current.Value -ne $Browser.Url -or !$box.Current.HasKeyboardFocus) { break }
         # Send Enter only to this browser window.
         if (![NoxPlayer.BrowserWindow]::PostMessage($hwnd, 0x100, 13, 0x001C0001)) { break }
         [void][NoxPlayer.BrowserWindow]::PostMessage($hwnd, 0x101, 13, 0xC01C0001)
         return
     }
-    throw 'Yandex address bar not ready.'
+    throw 'Browser address bar not ready.'
 }
 
 function Open-ExtensionsTab {
     param($Browser)
 
     $processName = [IO.Path]::GetFileNameWithoutExtension($Browser.Exe)
-    $isYandex = $Browser.Name -eq 'Yandex Browser'
-    if (!$isYandex) { $shell = New-Object -ComObject WScript.Shell -ErrorAction Stop }
+    $useAutomation = $Browser.Name -in 'Yandex Browser', 'Google Chrome'
+    if (!$useAutomation) { $shell = New-Object -ComObject WScript.Shell -ErrorAction Stop }
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
         $windows = Get-Process -Name $processName -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -eq $Browser.Exe -and $_.MainWindowHandle -ne 0 }
         foreach ($window in $windows) {
-            if ($isYandex) {
-                Open-YandexExtensionsTab -Window $window -Url $Browser.Url
+            if ($useAutomation) {
+                Open-ExtensionsTabViaUIAutomation -Window $window -Browser $Browser
                 return
             }
             if ($shell.AppActivate($window.Id)) {

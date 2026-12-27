@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$Installer,
     [switch]$Upgrade,
+    [ValidateSet('1.1.0', '1.6.14')][string]$UpgradeFrom = '1.1.0',
+    [string]$BridgeInstaller,
     [string]$Browser
 )
 
@@ -13,23 +15,29 @@ $player = Join-Path $dest 'NoxPlayer.exe'
 $uninstaller = Join-Path $dest 'unins000.exe'
 New-Item -ItemType Directory -Path $work | Out-Null
 
-function Install-Package([string]$package) {
-    $options = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + $dest + '"'
+function Install-Package([string]$package, [string]$directory = $dest) {
+    $options = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + $directory + '"'
     $setup = Start-Process $package -ArgumentList $options -Wait -PassThru
     if ($setup.ExitCode -ne 0) { throw "Setup failed with code $($setup.ExitCode): $package" }
 }
 
 try {
     if ($Upgrade) {
-        $baseline = Join-Path $work 'NoxPlayer_Setup_1.1.0.exe'
-        Invoke-WebRequest -Uri 'https://github.com/evgen8246/NoxPlayer/releases/download/v1.6.3/NoxPlayer-test-baseline-setup-1.1.0.exe' -OutFile $baseline
-        if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ne
-            '6e3acd18772b5ed12f4b171b314f2c74117c75dd2238bb64af78ad15549521bd') {
-            throw 'Unexpected checksum for the NoxPlayer 1.1.0 installer.'
+        $baseline = Join-Path $work "NoxPlayer_Setup_$UpgradeFrom.exe"
+        if ($UpgradeFrom -eq '1.6.14') {
+            $asset = 'v1.6.14/NoxPlayer_Setup_1.6.14.exe'
+            $hash = '8878e6bdb9be0d85cdb67492899bff82744a7d978a35ffb8e3dfa2608aa910bd'
+        } else {
+            $asset = 'v1.6.3/NoxPlayer-test-baseline-setup-1.1.0.exe'
+            $hash = '6e3acd18772b5ed12f4b171b314f2c74117c75dd2238bb64af78ad15549521bd'
+        }
+        Invoke-WebRequest -Uri "https://github.com/evgen8246/NoxPlayer/releases/download/$asset" -OutFile $baseline
+        if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ne $hash) {
+            throw "Unexpected checksum for the NoxPlayer $UpgradeFrom installer."
         }
         Install-Package $baseline
-        if ((Get-Item -LiteralPath $player).VersionInfo.ProductVersion -ne '1.1.0.0') {
-            throw 'The baseline installation is not version 1.1.0.'
+        if ((Get-Item -LiteralPath $player).VersionInfo.ProductVersion -ne "$UpgradeFrom.0") {
+            throw "The baseline installation is not version $UpgradeFrom."
         }
     }
 
@@ -79,6 +87,29 @@ try {
     $uninstallers = @(Get-ChildItem -LiteralPath $dest -Filter 'unins*.exe')
     if ($uninstallers.Count -ne 1 -or $uninstallers[0].FullName -ne $uninstaller) {
         throw 'Expected a single uninstaller in the installation directory.'
+    }
+
+    $bundled = Join-Path $dest 'browser_extension'
+    $folders = @($bundled)
+    if ($BridgeInstaller) {
+        $standalone = Join-Path $work 'Standalone Bridge'
+        Install-Package (Resolve-Path -LiteralPath $BridgeInstaller).Path $standalone
+        $folders += $standalone
+    }
+    foreach ($file in 'manifest.json', 'background.js', 'popup.html', 'popup.js', 'stream-label.js', 'install.bat', 'install.ps1') {
+        $sourceHash = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot "../browser_extension/$file")).Hash
+        foreach ($folder in $folders) {
+            if ((Get-FileHash -LiteralPath (Join-Path $folder $file)).Hash -ne $sourceHash) {
+                throw "Incorrect Bridge file in ${folder}: $file"
+            }
+        }
+    }
+    if ($BridgeInstaller) {
+        $removed = Start-Process (Join-Path $standalone 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+        if ($removed.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $standalone 'manifest.json')) -or
+            !(Test-Path -LiteralPath (Join-Path $bundled 'install.ps1'))) {
+            throw 'Standalone Bridge removal failed or affected the bundled copy.'
+        }
     }
 
     # Exercise the real registration command against the installed executable.
