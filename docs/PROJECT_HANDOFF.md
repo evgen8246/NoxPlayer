@@ -44,7 +44,7 @@ NoxPlayer/
 ├── README.md                     # Пользовательское руководство
 ├── RELEASE_NOTES.md              # Заметки к текущему релизу (1.6.12)
 ├── .github/workflows/windows.yml # CI: windows-2022, windows-2025, publish по тегу vX.Y.Z
-├── browser_extension/            # Расширение Chrome/Edge NoxPlayer Bridge v1.3.4 (MV3)
+├── browser_extension/            # Расширение Chrome/Edge NoxPlayer Bridge v1.3.5 (MV3)
 │   ├── manifest.json             # permissions: webRequest, tabs, scripting, nativeMessaging, storage
 │   ├── background.js             # Перехват .m3u8/.mpd, chrome.storage.session, фильтр типов webRequest
 │   ├── popup.html / popup.js     # UI списка потоков с логотипом NoxPlayer и защитой от двойного клика
