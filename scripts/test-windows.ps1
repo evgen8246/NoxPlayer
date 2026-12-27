@@ -282,6 +282,30 @@ public static class NoxSmokeWindow {
         return ClickTopButton(overlay, 4.5);
     }
 
+    public static bool ClickQualityMenu(IntPtr overlay, bool selectLower) {
+        if (overlay == IntPtr.Zero || !GetClientRect(overlay, out Rect rect)) return false;
+        double scale = GetDpiForWindow(overlay) / 96.0;
+        if (scale <= 0) return false;
+        double width = rect.Right / scale, height = rect.Bottom / scale;
+        double capsule = width < 640 ? 50 : 64;
+        double maxPad = Math.Clamp((width - capsule - 438) / 2, 12, 160);
+        double pad = Math.Clamp((width - 960) / 2, 12, maxPad);
+        double top = height - 80 + (capsule - 50) / 2 - capsule;
+        double y = top + capsule / 2;
+        if (selectLower) {
+            // Two quality rows and no audio or subtitle tracks in the fixture.
+            double bottom = top - 8;
+            y = bottom - Math.Min(258, bottom - 32) + 85;
+        }
+
+        int xPx = (int)Math.Round((width - pad - 206) * scale);
+        int yPx = (int)Math.Round(y * scale);
+        var point = new IntPtr((yPx << 16) | (xPx & 0xFFFF));
+        return PostMessage(overlay, 0x0200, UIntPtr.Zero, point) &&
+            PostMessage(overlay, 0x0201, new UIntPtr(1), point) &&
+            PostMessage(overlay, 0x0202, UIntPtr.Zero, point);
+    }
+
     private static bool ClickTopButton(IntPtr overlay, double fromRight) {
         if (overlay == IntPtr.Zero || !GetClientRect(overlay, out Rect rect)) return false;
         double scale = GetDpiForWindow(overlay) / 96.0;
@@ -539,7 +563,40 @@ public static class NoxSmokeWindow {
         Copy-Item $first (Join-Path $work 'memory-stream')
         $serverOut = Join-Path $work 'http-out.log'
         $serverErr = Join-Path $work 'http-err.log'
-        $httpServer = Start-Process -FilePath python -ArgumentList "-u -m http.server 0 --bind 127.0.0.1 --directory `"$work`"" `
+        $serverScript = Join-Path $work 'http-test.py'
+        @"
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import time
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith("/quality-"):
+            print(f"request {self.path}", flush=True)
+        if self.path == "/quality-delayed":
+            deadline = time.monotonic() + 25
+            while not Path("release-delayed").exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            try:
+                self.send_error(404)
+            except (BrokenPipeError, ConnectionError):
+                pass
+            print("delayed failure released", flush=True)
+            return
+        if self.path == "/quality-high" and Path("reject-high").exists():
+            self.send_error(404)
+            return
+        super().do_GET()
+
+
+with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    print(f"port {server.server_port}", flush=True)
+    server.serve_forever()
+"@ | Set-Content -LiteralPath $serverScript -Encoding ascii
+        Copy-Item $first (Join-Path $work 'quality-high')
+        $httpServer = Start-Process -FilePath python -ArgumentList ('-u "' + $serverScript + '"') `
+            -WorkingDirectory $work `
             -RedirectStandardOutput $serverOut -RedirectStandardError $serverErr -PassThru
         $port = $null
         for ($i = 0; $i -lt 100; $i++) {
@@ -553,6 +610,102 @@ public static class NoxSmokeWindow {
         }
         if (!$port) { throw 'Local HTTP server did not start.' }
         $origin = "http://127.0.0.1:$port"
+        $process = Start-EmptyPlayer
+        function Invoke-NativeStream([string]$Url, [string]$Variants) {
+            $start = [Diagnostics.ProcessStartInfo]::new($Player, '--native-host')
+            $start.UseShellExecute = $false
+            $start.CreateNoWindow = $true
+            $start.RedirectStandardInput = $true
+            $start.RedirectStandardOutput = $true
+            $native = [Diagnostics.Process]::Start($start)
+            try {
+                $request = @{ action = 'open_stream'; confirm = 'playback'; url = $Url }
+                if ($Variants) { $request.variants = $Variants }
+                $json = $request | ConvertTo-Json -Compress
+                $payload = [Text.Encoding]::UTF8.GetBytes($json)
+                $inputStream = $native.StandardInput.BaseStream
+                $length = [BitConverter]::GetBytes([uint32]$payload.Length)
+                $inputStream.Write($length, 0, $length.Length)
+                $inputStream.Write($payload, 0, $payload.Length)
+                $inputStream.Close()
+                if (!$native.WaitForExit(22000) -or $native.ExitCode -ne 0) {
+                    throw 'Native Messaging host did not return a response.'
+                }
+                $reader = [IO.BinaryReader]::new($native.StandardOutput.BaseStream)
+                $length = $reader.ReadUInt32()
+                if ($length -eq 0 -or $length -gt 4096) { throw 'Invalid native response length.' }
+                $bytes = $reader.ReadBytes($length)
+                if ($bytes.Length -ne $length) { throw 'Truncated native response.' }
+                [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+            } finally {
+                if (!$native.HasExited) { $native.Kill(); $native.WaitForExit() }
+                $native.Dispose()
+            }
+        }
+
+        $opened = Invoke-NativeStream "$origin/stream"
+        if (!$opened.ok -or $opened.status -ne 'playing') {
+            throw "Native Messaging did not confirm playback: $($opened.error)"
+        }
+        $rejected = Invoke-NativeStream "$origin/missing.mkv"
+        if ($rejected.ok -or $rejected.error -ne 'playback_failed') {
+            throw "Native Messaging did not report playback failure: $($rejected.error)"
+        }
+        Write-Host 'Verified Native Messaging playback confirmation and HTTP failure.'
+
+        function Wait-QualityCondition([scriptblock]$Condition, [string]$Failure) {
+            for ($i = 0; $i -lt 100; $i++) {
+                if ($process.HasExited) { throw 'Player exited during a quality switch.' }
+                if (& $Condition) { return }
+                Start-Sleep -Milliseconds 100
+            }
+            throw $Failure
+        }
+        function Select-LowerQuality {
+            $hud = [NoxSmokeWindow]::FindOverlay($process.MainWindowHandle)
+            if (![NoxSmokeWindow]::ClickQualityMenu($hud, $false)) { throw 'Could not open quality menu.' }
+            Start-Sleep -Milliseconds 400
+            if (![NoxSmokeWindow]::ClickQualityMenu($hud, $true)) { throw 'Could not select lower quality.' }
+        }
+        function Open-QualityStream([string]$Url, [string]$Variants) {
+            $result = Invoke-NativeStream $Url $Variants
+            if (!$result.ok -or $result.status -ne 'playing') {
+                throw "Native Messaging could not play quality test stream: $($result.error)"
+            }
+        }
+
+        $high = "$origin/quality-high"
+        $highRequests = '^request /quality-high$'
+        $playbackError = '[error] Playback failed:'
+        $errorCount = @(Select-String -LiteralPath $log -SimpleMatch $playbackError).Count
+        Open-QualityStream $high "720p`t$high`n360p`t$origin/quality-delayed"
+        Select-LowerQuality
+        Wait-QualityCondition {
+            Select-String -LiteralPath $serverOut -Pattern '^request /quality-delayed$' -Quiet
+        } 'The lower variant was not requested.'
+        Open-QualityStream "$origin/stream"
+        New-Item -ItemType File -Path (Join-Path $work 'release-delayed') | Out-Null
+        Wait-QualityCondition {
+            Select-String -LiteralPath $serverOut -Pattern '^delayed failure released$' -Quiet
+        } 'The delayed error was not released.'
+        if (@(Select-String -LiteralPath $serverOut -Pattern $highRequests).Count -ne 1 -or
+            @(Select-String -LiteralPath $log -SimpleMatch $playbackError).Count -ne $errorCount) {
+            throw 'The obsolete quality switch affected the newer playback request.'
+        }
+
+        Open-QualityStream $high "720p`t$high`n360p`t$origin/quality-missing"
+        $highCount = @(Select-String -LiteralPath $serverOut -Pattern $highRequests).Count
+        New-Item -ItemType File -Path (Join-Path $work 'reject-high') | Out-Null
+        Select-LowerQuality
+        Wait-QualityCondition {
+            @(Select-String -LiteralPath $log -SimpleMatch $playbackError).Count -ge $errorCount + 2
+        } 'The failed variant and rollback did not report playback errors.'
+        if (@(Select-String -LiteralPath $serverOut -Pattern $highRequests).Count -ne $highCount + 1) {
+            throw 'The player did not attempt exactly one rollback.'
+        }
+        Open-QualityStream "$origin/stream"
+        Close-UrlPlayer
+        Write-Host 'Verified a new Bridge request supersedes a quality switch, and a failed rollback permits the next video.'
         $process = Start-EmptyPlayer
         $owner = $process.MainWindowHandle
         $overlay = [NoxSmokeWindow]::FindOverlay($owner)

@@ -240,7 +240,20 @@ function sendNativeStream(payload) {
           error: chrome.runtime.lastError.message || "Native host error"
         });
       } else {
-        resolve(resp || { ok: true });
+        if (resp?.ok && resp.status === "playing") {
+          resolve(resp);
+        } else {
+          const messages = {
+            invalid_stream: "Плеер отклонил адрес потока",
+            playback_failed: "Плеер не смог воспроизвести поток",
+            playback_timeout: "Плеер не подтвердил воспроизведение вовремя",
+            pipe_connect_failed: "Не удалось подключиться к плееру",
+            pipe_transfer_failed: "Не удалось отправить поток в плеер",
+            confirmation_unavailable: "Соединение с плеером прервалось"
+          };
+          resolve({ ok: false, error: messages[resp?.error] ||
+            "Плеер не подтвердил воспроизведение. Проверьте версию NoxPlayer." });
+        }
       }
     });
   });
@@ -256,6 +269,8 @@ function qualityVariants(chosen, streams) {
 
   const byQuality = new Map();
   for (const stream of [chosen, ...streams]) {
+    // The player reuses these headers when switching URL.
+    if (!Object.keys(NO_HEADERS).every((key) => (chosen[key] || "") === (stream[key] || ""))) continue;
     const match = urlPath(stream.url).match(QUALITY_IN_PATH);
     if (match && shape(stream.url) === shape(chosen.url) && !byQuality.has(match[1])) {
       byQuality.set(match[1], stream.url);
@@ -280,9 +295,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === "OPEN_IN_NOXPLAYER" && msg.stream && msg.stream.url) {
     (async () => {
-      await pauseVideosInTab(msg.tabId);
       const payload = {
         action: "open_stream",
+        confirm: "playback",
         url: msg.stream.url,
         title: msg.title || "Поток из браузера",
         referer: msg.stream.referer || "",
@@ -291,7 +306,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         cookie: msg.stream.cookie || "",
         variants: qualityVariants(msg.stream, await getStreams(msg.tabId))
       };
-      sendResponse(await sendNativeStream(payload));
+      const response = await sendNativeStream(payload);
+      if (response.ok) await pauseVideosInTab(msg.tabId);
+      sendResponse(response);
     })();
     return true;
   }

@@ -7,18 +7,19 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../browser_extension/background.js'), 'utf8');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-function load(store = {}) {
+function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
   const on = {};
   const sent = [];
+  const actions = [];
   const event = (name) => ({ addListener: (listener) => { on[name] = listener; } });
   const chrome = {
     webRequest: { onBeforeSendHeaders: event('send'), onHeadersReceived: event('receive') },
     tabs: { onRemoved: event('removed'), onUpdated: event('updated') },
     runtime: {
       onMessage: event('message'),
-      sendNativeMessage: (host, payload, done) => { sent.push(payload); done({ ok: true }); },
+      sendNativeMessage: (host, payload, done) => { actions.push('native'); sent.push(payload); done(nativeResponse); },
     },
-    scripting: { executeScript: async () => {} },
+    scripting: { executeScript: async () => { actions.push('pause'); } },
     action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
     storage: { session: {
       get: async (key) => ({ [key]: store[key] }),
@@ -29,15 +30,16 @@ function load(store = {}) {
   vm.runInNewContext(source, { chrome });
   let id = 0;
   return {
+    actions,
     open: (stream) => new Promise((resolve) => on.message(
-      { type: 'OPEN_IN_NOXPLAYER', tabId: 1, stream }, null, () => resolve(sent.at(-1)))),
+      { type: 'OPEN_IN_NOXPLAYER', tabId: 1, stream }, null, (reply) => resolve({ ...sent.at(-1), reply }))),
     streams: () => new Promise((resolve) =>
       on.message({ type: 'GET_STREAMS', tabId: 1 }, null, (reply) => resolve(reply.streams))),
     clear: () => new Promise((resolve) => on.message({ type: 'CLEAR_STREAMS', tabId: 1 }, null, resolve)),
-    request(url, contentType) {
+    request(url, contentType, cookie = 's=1') {
       const requestId = String(++id);
       on.send({ tabId: 1, requestId, url, requestHeaders: [
-        { name: 'Referer', value: 'https://site/' }, { name: 'Cookie', value: 's=1' }] });
+        { name: 'Referer', value: 'https://site/' }, { name: 'Cookie', value: cookie }] });
       return () => on.receive({ tabId: 1, requestId, url,
         responseHeaders: [{ name: 'Content-Type', value: contentType }] });
     },
@@ -95,6 +97,19 @@ function load(store = {}) {
   await bridge.clear();
   assert.strictEqual((await bridge.streams()).length, 0);
 
+  const selected = { url: 'https://cdn/720.mp4' };
+  const success = load();
+  const opened = await success.open(selected);
+  assert.strictEqual(opened.confirm, 'playback');
+  assert.strictEqual(opened.reply.ok, true);
+  assert.deepStrictEqual(success.actions, ['native', 'pause']);
+  for (const response of [{ ok: true }, { ok: false, error: 'playback_failed' },
+    { ok: false, error: 'playback_timeout' }, null]) {
+    const rejected = load({}, response);
+    assert.strictEqual((await rejected.open(selected)).reply.ok, false);
+    assert.deepStrictEqual(rejected.actions, ['native']);
+  }
+
   // The same video in several resolutions travels to the player as one list.
   for (const url of ['https://cdn/a/360.mp4:hls:manifest.m3u8?t=1',
     'https://cdn/a/720.mp4:hls:manifest.m3u8?t=2', 'https://cdn/b/480.mp4:hls:manifest.m3u8']) {
@@ -106,6 +121,12 @@ function load(store = {}) {
     '720p\thttps://cdn/a/720.mp4:hls:manifest.m3u8?t=2',
     '360p\thttps://cdn/a/360.mp4:hls:manifest.m3u8?t=1']);
   assert.strictEqual((await bridge.open(list.find((s) => s.url.includes('/b/')))).variants, '');
+
+  const differentHeaders = load();
+  differentHeaders.request('https://cdn/a/720.m3u8', 'application/x-mpegurl', 's=1')();
+  differentHeaders.request('https://cdn/a/1080.m3u8', 'application/x-mpegurl', 's=2')();
+  const choices = await differentHeaders.streams();
+  assert.strictEqual((await differentHeaders.open(choices[0])).variants, '');
 
   bridge.request('https://cdn/video.mp4?token=key-720-fake', 'video/mp4')();
   assert.strictEqual((await bridge.streams())[0].quality, 'MP4');

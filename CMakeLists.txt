@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NoxPlayer VERSION 1.6.12 LANGUAGES CXX)
+project(NoxPlayer VERSION 1.6.13 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,6 +27,7 @@ add_library(nox_core STATIC
     src/playback_format.cpp
     src/player_settings.cpp
     src/playlist_import.cpp
+    src/playback_queue.cpp
     src/playlist_model.cpp
     src/thumb_cache.cpp
 )

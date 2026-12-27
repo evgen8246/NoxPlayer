@@ -6,9 +6,11 @@
 #include <cstdint>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 struct mpv_handle;
@@ -63,6 +65,8 @@ public:
     std::function<void()> on_first_playback;
     std::function<void()> on_state_changed;
     std::function<void(bool network)> on_playback_error;
+    std::function<void()> on_quality_switch_failed;
+    std::function<void(uint64_t id, bool playing)> on_stream_confirmation;
     std::function<void()> on_eof_reached;
 
 private:
@@ -70,6 +74,11 @@ private:
     void observe_properties();
     static void wakeup_trampoline(void* ctx);
     void request_wakeup();
+
+    int submit_command(const char** command, uint64_t* request_id = nullptr);
+    void finish_stream_confirmation(bool playing);
+    void submit_property(const char* name, int format, void* value);
+    void log_async_error(uint64_t id, const char* operation, const char* stage, int error);
 
     void init_log_file();
     void close_log_file();
@@ -81,6 +90,7 @@ private:
     void refresh_chapters();
     bool update_cache_ranges(const mpv_node* cache);
     void start_stream(double position, int64_t hls_bitrate);
+    bool restore_quality();
 
     std::thread initializer_;
     mpv_handle* prepared_ = nullptr;
@@ -97,5 +107,20 @@ private:
     EndOfFile eof_;
     MediaOpenRequest stream_;  // Last browser stream; empty URL for files.
 
+    struct PreviousQuality {
+        std::wstring url;
+        double position;
+        int64_t bitrate;
+    };
+    std::optional<PreviousQuality> previous_quality_;
+    int64_t stream_bitrate_ = 0;
+
+    uint64_t stream_confirmation_id_ = 0;
+    uint64_t stream_load_command_ = 0;
+    int64_t stream_entry_id_ = 0;
+    int64_t current_entry_id_ = 0;
+    uint64_t next_request_id_ = 0;
+    // Command and property names are string literals at the call sites.
+    std::unordered_map<uint64_t, const char*> pending_requests_;
     std::ofstream log_stream_;
 };

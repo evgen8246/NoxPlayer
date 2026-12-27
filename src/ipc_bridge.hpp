@@ -27,16 +27,18 @@ public:
 
     // Режим 2: Сервер Named Pipe внутри основного окна MainWindow (Single-Instance)
     void start_server(HWND target_hwnd, UINT notify_msg);
+    void request_stop();
     void stop_server();
 
     std::optional<MediaOpenRequest> take_latest_request();
+    void complete_request(uint64_t id, bool playing);
 
 private:
-    static bool send_json_to_pipe(const std::string& utf8_json, bool launch_if_missing);
+    static std::string send_json_to_pipe(const std::string& utf8_json);
 
     void server_loop();
     void serve_client(HANDLE pipe, HANDLE io_done);
-    void accept_request(const std::string& json);
+
 
     HWND target_hwnd_ = nullptr;
     UINT notify_msg_ = 0;
@@ -45,4 +47,8 @@ private:
 
     std::mutex pending_mutex_;
     std::optional<MediaOpenRequest> pending_;
+    HANDLE confirmation_event_ = nullptr;
+    uint64_t next_confirmation_id_ = 0;
+    uint64_t waiting_id_ = 0;
+    bool playing_ = false;
 };

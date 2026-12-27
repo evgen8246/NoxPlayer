@@ -5,6 +5,7 @@
 #include "media_import.hpp"
 #include "media_inputs.hpp"
 #include "playlist_model.hpp"
+#include "playback_queue.hpp"
 #include "playlist_viewport.hpp"
 #include <cassert>
 #include <chrono>
@@ -126,6 +127,52 @@ int main() {
         const std::wstring url = L"https://example.org/a.mkv?x=1";
         const auto inputs = media::resolve_inputs({L"relative.mkv", url});
         assert(inputs.front().is_absolute() && inputs.back().wstring() == url);
+    }
+    {
+        PlaybackQueue playback;
+        const std::wstring first = L"https://example.org/first.mp4";
+        const std::wstring next = L"https://example.org/next.mp4";
+        playback.open_launch({first}, 1000);
+        playback.open_launch({first, next}, 1999);
+
+        std::mutex mutex;
+        std::condition_variable signal;
+        unsigned notifications = 0;
+        playback.start([&] {
+            std::lock_guard lock(mutex);
+            ++notifications;
+            signal.notify_one();
+        });
+        const auto wait_for = [&](unsigned count) {
+            std::unique_lock lock(mutex);
+            return signal.wait_for(lock, std::chrono::seconds(5), [&] {
+                return notifications >= count;
+            });
+        };
+        assert(wait_for(2));
+        auto batches = playback.take_ready();
+        assert(batches.size() == 2);
+        assert(playback.apply(std::move(batches[0])) == PlaylistChange::OpenCurrent);
+        assert(playback.apply(std::move(batches[1])) == PlaylistChange::Appended);
+        assert(playback.model().size() == 2);
+
+        playback.open_launch({next}, 2999);
+        assert(wait_for(3));
+        batches = playback.take_ready();
+        assert(batches.size() == 1);
+        assert(playback.apply(std::move(batches.front())) == PlaylistChange::OpenCurrent);
+        assert(playback.model().size() == 1 && playback.model().current()->path == next);
+
+        playback.open({next}, true);
+        assert(wait_for(4));
+        assert(playback.apply(playback.open_url(first)) == PlaylistChange::OpenCurrent);
+        assert(playback.take_ready().empty() && playback.model().current()->path == first);
+
+        playback.open({next}, true);
+        assert(wait_for(5));
+        playback.clear();
+        assert(playback.take_ready().empty() && playback.model().empty());
+        playback.shutdown();
     }
     fs::remove_all(dir);
     assert(result == expected);

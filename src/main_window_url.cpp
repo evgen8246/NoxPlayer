@@ -108,7 +108,6 @@ void MainWindow::open_url_dialog(bool home_button) {
     if (result != IDOK) return;
 
     config_.network_disk_cache = options.disk_cache;
-    import_worker_.cancel();
-    apply_import(media::prepare_import({options.url}, false));
+    apply_import(queue_.open_url(options.url));
     mpv_.set_pause(false);
 }
