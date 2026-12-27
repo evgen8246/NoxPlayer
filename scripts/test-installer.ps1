@@ -42,6 +42,17 @@ try {
     if ((Get-Item -LiteralPath $player).VersionInfo.ProductVersion -ne $expectedVersion) {
         throw "Installed executable does not report version $expectedVersion."
     }
+    # Parse the installed file as the Settings button does. Re-encoding a copy can hide a missing BOM.
+    $updater = Join-Path $dest 'update-player.ps1'
+    & powershell.exe -NoProfile -NonInteractive -Command {
+        param($path)
+        $tokens = $null
+        $parseErrors = $null
+        $script = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$parseErrors)
+        if ($parseErrors.Count -or $script.Extent.Text -cne [IO.File]::ReadAllText($path)) { exit 1 }
+    } -Args $updater
+    if ($LASTEXITCODE) { throw 'Windows PowerShell could not read the installed updater as UTF-8.' }
+
     $classes = 'HKLM:\Software\Classes'
     $capabilities = 'HKLM:\Software\NoxPlayer\Capabilities'
     $registered = Get-Item 'HKLM:\Software\RegisteredApplications'
