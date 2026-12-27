@@ -79,5 +79,5 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 #ifdef ChromeWebStoreId
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\browser_extension\install-chrome.ps1"" -ExtensionId {#ChromeWebStoreId}"; StatusMsg: "Настройка NoxPlayer Bridge для Chrome…"; Flags: nowait skipifsilent runasoriginaluser; Tasks: browserext
 #else
-Filename: "{app}\browser_extension\install.bat"; Description: "Настроить NoxPlayer Bridge для Chrome или Яндекс Браузера"; WorkingDir: "{app}\browser_extension"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: browserext
+Filename: "{app}\browser_extension\install.bat"; StatusMsg: "Настройка NoxPlayer Bridge…"; WorkingDir: "{app}\browser_extension"; Flags: nowait skipifsilent runasoriginaluser; Tasks: browserext
 #endif
