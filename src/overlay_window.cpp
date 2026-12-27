@@ -106,8 +106,8 @@ void OverlayWindow::destroy() {
     if (hwnd_) {
         KillTimer(hwnd_, kTimerOsdHide);
         DestroyWindow(hwnd_);
-        hwnd_ = nullptr;
     }
+    hwnd_ = nullptr;
     release_device_resources();
     window_shown_ = false;
 }

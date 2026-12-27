@@ -10,9 +10,8 @@
 #include "app_config.hpp"
 #include "ipc_bridge.hpp"
 #include "mpv_engine.hpp"
-#include "media_import.hpp"
+#include "playback_queue.hpp"
 #include "overlay_window.hpp"
-#include "playlist_model.hpp"
 #include "playback_events.hpp"
 #include "smtc_controller.hpp"
 #include "scrub_throttle.hpp"
@@ -32,7 +31,7 @@ public:
 
     bool create(HINSTANCE hInstance, int nCmdShow);
     int run_message_loop();
-    void open_files(const std::vector<std::wstring>& paths, bool append = false, bool skip_duplicates = false);
+    void open_files(const std::vector<std::wstring>& paths, bool append = false);
     // Inputs from a command line, this process's own or a forwarded one.
     void open_launch_inputs(const std::vector<std::wstring>& inputs);
 
@@ -150,15 +149,13 @@ private:
     AppConfig config_{};
     std::wstring current_local_;
     MpvEngine mpv_{};
-    PlaylistModel playlist_{};
-    OverlayWindow overlay_{mpv_.state(), playlist_};
+    PlaybackQueue queue_;
+    OverlayWindow overlay_{mpv_.state(), queue_.model()};
     ThumbGenerator thumb_gen_{};
     SmtcController smtc_{};
     TaskbarProgress taskbar_{};
     ScrubThrottle scrub_throttle_;
     SingleInstance& instance_;
-    ULONGLONG last_launch_open_ = 0;
-    media::ImportWorker import_worker_;
     IpcBridge ipc_bridge_{};
 
     StartupTimings startup_;

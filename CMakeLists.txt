@@ -27,6 +27,7 @@ add_library(nox_core STATIC
     src/playback_format.cpp
     src/player_settings.cpp
     src/playlist_import.cpp
+    src/playback_queue.cpp
     src/playlist_model.cpp
     src/thumb_cache.cpp
 )

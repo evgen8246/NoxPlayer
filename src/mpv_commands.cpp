@@ -11,6 +11,33 @@
 #include "win_util.hpp"
 #include "upscaler_shaders.hpp"
 
+int MpvEngine::submit_command(const char** command, uint64_t* request_id) {
+    const uint64_t id = ++next_request_id_;
+    const int result = mpv_command_async(mpv_, id, command);
+    if (result < 0) {
+        log_async_error(id, command[0], "submission", result);
+    } else {
+        pending_requests_.emplace(id, command[0]);
+        if (request_id) *request_id = id;
+    }
+    return result;
+}
+
+void MpvEngine::submit_property(const char* name, int format, void* value) {
+    const uint64_t id = ++next_request_id_;
+    const int result = mpv_set_property_async(mpv_, id, name, static_cast<mpv_format>(format), value);
+    if (result < 0) {
+        log_async_error(id, name, "submission", result);
+    } else {
+        pending_requests_.emplace(id, name);
+    }
+}
+
+void MpvEngine::log_async_error(uint64_t id, const char* operation, const char* stage, int error) {
+    log_stream_ << "[error] mpv " << operation << " request " << id << ' '
+                << stage << ": " << mpv_error_string(error) << '\n' << std::flush;
+}
+
 void MpvEngine::toggle_pause() {
     set_pause(!state_.paused);
 }
@@ -18,14 +45,14 @@ void MpvEngine::toggle_pause() {
 void MpvEngine::set_pause(bool paused) {
     if (!mpv_) return;
     int flag = paused ? 1 : 0;
-    mpv_set_property_async(mpv_, 0, "pause", MPV_FORMAT_FLAG, &flag);
+    submit_property("pause", MPV_FORMAT_FLAG, &flag);
 }
 
 void MpvEngine::seek_relative(double delta_sec) {
     if (!mpv_) return;
     const std::string val = std::format("{:.2f}", delta_sec);
     const char* cmd[] = {"seek", val.c_str(), "relative", nullptr};
-    mpv_command_async(mpv_, 0, cmd);
+    submit_command(cmd);
 }
 
 void MpvEngine::seek_absolute(double sec, bool exact) {
@@ -34,7 +61,7 @@ void MpvEngine::seek_absolute(double sec, bool exact) {
     // On HLS/remote streams, exact seeking often lands mid-GOP without SPS/PPS and stalls the decoder.
     const char* mode = (!remote_media_ && exact) ? "absolute+exact" : "absolute+keyframes";
     const char* cmd[] = {"seek", val.c_str(), mode, nullptr};
-    mpv_command_async(mpv_, 0, cmd);
+    submit_command(cmd);
 }
 
 void MpvEngine::seek_fraction(double frac, bool exact) {
@@ -46,13 +73,13 @@ void MpvEngine::step_chapter(int delta) {
     if (!mpv_) return;
     const std::string val = std::to_string(delta);
     const char* cmd[] = {"add", "chapter", val.c_str(), nullptr};
-    mpv_command_async(mpv_, 0, cmd);
+    submit_command(cmd);
 }
 
 void MpvEngine::set_volume(double vol) {
     if (!mpv_) return;
     double v = clamp_volume(vol);
-    mpv_set_property_async(mpv_, 0, "volume", MPV_FORMAT_DOUBLE, &v);
+    submit_property("volume", MPV_FORMAT_DOUBLE, &v);
 }
 
 void MpvEngine::adjust_volume(double delta) {
@@ -62,13 +89,13 @@ void MpvEngine::adjust_volume(double delta) {
 void MpvEngine::toggle_mute() {
     if (!mpv_) return;
     int flag = state_.muted ? 0 : 1;
-    mpv_set_property_async(mpv_, 0, "mute", MPV_FORMAT_FLAG, &flag);
+    submit_property("mute", MPV_FORMAT_FLAG, &flag);
 }
 
 void MpvEngine::set_speed(double speed) {
     if (!mpv_) return;
     double s = clamp_playback_speed(speed);
-    mpv_set_property_async(mpv_, 0, "speed", MPV_FORMAT_DOUBLE, &s);
+    submit_property("speed", MPV_FORMAT_DOUBLE, &s);
 }
 
 void MpvEngine::set_ram_cache_mb(int total_mb) {
@@ -118,7 +145,7 @@ bool MpvEngine::set_upscaler_preset(int preset) {
 void MpvEngine::set_zoom(double zoom) {
     if (!mpv_) return;
     double z = clamp_zoom(zoom);
-    mpv_set_property_async(mpv_, 0, "video-zoom", MPV_FORMAT_DOUBLE, &z);
+    submit_property("video-zoom", MPV_FORMAT_DOUBLE, &z);
 }
 
 void MpvEngine::adjust_zoom(double delta) {
@@ -127,7 +154,7 @@ void MpvEngine::adjust_zoom(double delta) {
 
 void MpvEngine::select_audio_track(int64_t id) {
     if (!mpv_) return;
-    mpv_set_property_async(mpv_, 0, "aid", MPV_FORMAT_INT64, &id);
+    submit_property("aid", MPV_FORMAT_INT64, &id);
 }
 
 void MpvEngine::select_sub_track(int64_t id) {
@@ -135,7 +162,7 @@ void MpvEngine::select_sub_track(int64_t id) {
     if (id <= 0) {
         mpv_set_property_string(mpv_, "sid", "no");
     } else {
-        mpv_set_property_async(mpv_, 0, "sid", MPV_FORMAT_INT64, &id);
+        submit_property("sid", MPV_FORMAT_INT64, &id);
     }
 }
 
@@ -143,7 +170,7 @@ void MpvEngine::add_external_sub(std::wstring_view path) {
     if (!mpv_ || path.empty()) return;
     const std::string utf8 = utf16_to_utf8(path);
     const char* cmd[] = {"sub-add", utf8.c_str(), "select", nullptr};
-    mpv_command_async(mpv_, 0, cmd);
+    submit_command(cmd);
 }
 
 void MpvEngine::write_watch_later() {

@@ -1,4 +1,5 @@
 #include "ipc_bridge.hpp"
+#include "json_text.hpp"
 #include "win_util.hpp"
 
 #include <cstdint>
@@ -56,11 +57,19 @@ bool write_message(HANDLE handle, std::string_view json) {
 }
 
 constexpr ULONGLONG kClientTimeoutMs = 5000;
+constexpr DWORD kPlaybackTimeoutMs = 12000;
+
+bool wants_confirmation(std::string_view json) {
+    return json_text::string_field(json, "confirm") == "playback";
+}
 
 // Waits for a pending overlapped call, cancelling it on stop or timeout.
 bool finish_io(HANDLE pipe, OVERLAPPED& io, HANDLE stop_event, DWORD timeout_ms, DWORD& transferred) {
     const HANDLE events[] = {stop_event, io.hEvent};
-    if (WaitForMultipleObjects(2, events, FALSE, timeout_ms) != WAIT_OBJECT_0 + 1) {
+    const bool completed = stop_event
+        ? WaitForMultipleObjects(2, events, FALSE, timeout_ms) == WAIT_OBJECT_0 + 1
+        : WaitForSingleObject(io.hEvent, timeout_ms) == WAIT_OBJECT_0;
+    if (!completed) {
         CancelIoEx(pipe, &io);
         // The kernel owns `io` until the cancellation completes.
         GetOverlappedResult(pipe, &io, &transferred, TRUE);
@@ -68,6 +77,43 @@ bool finish_io(HANDLE pipe, OVERLAPPED& io, HANDLE stop_event, DWORD timeout_ms,
     }
     return GetOverlappedResult(pipe, &io, &transferred, FALSE) != FALSE;
 }
+
+bool transfer(HANDLE pipe, HANDLE io_done, HANDLE stop_event, void* data,
+              DWORD size, ULONGLONG deadline, bool writing) {
+    auto* bytes = static_cast<uint8_t*>(data);
+    while (size > 0) {
+        const ULONGLONG now = GetTickCount64();
+        if (now >= deadline) return false;
+        OVERLAPPED io{};
+        io.hEvent = io_done;
+        ResetEvent(io_done);
+        const BOOL started = writing ? WriteFile(pipe, bytes, size, nullptr, &io)
+                                     : ReadFile(pipe, bytes, size, nullptr, &io);
+        if (!started && GetLastError() != ERROR_IO_PENDING) return false;
+        DWORD count = 0;
+        if (!finish_io(pipe, io, stop_event, static_cast<DWORD>(deadline - now), count) || !count) {
+            return false;
+        }
+        size -= count;
+        bytes += count;
+    }
+    return true;
+}
+
+bool write_pipe_frame(HANDLE pipe, HANDLE io, HANDLE stop, std::string payload, ULONGLONG deadline) {
+    DWORD size = static_cast<DWORD>(payload.size());
+    return transfer(pipe, io, stop, &size, sizeof(size), deadline, true) &&
+           transfer(pipe, io, stop, payload.data(), size, deadline, true);
+}
+
+bool read_pipe_frame(HANDLE pipe, HANDLE io, HANDLE stop, std::string& payload, ULONGLONG deadline) {
+    DWORD size = 0;
+    if (!transfer(pipe, io, stop, &size, sizeof(size), deadline, false) ||
+        size == 0 || size > kMaxMessageBytes) return false;
+    payload.assign(size, '\0');
+    return transfer(pipe, io, stop, payload.data(), size, deadline, false);
+}
+
 
 } // namespace
 
@@ -94,65 +140,85 @@ int IpcBridge::run_native_host_mode() {
             break;
     }
 
-    if (send_json_to_pipe(payload, true)) {
-        write_message(h_out, R"({"ok":true})");
-        return 0;
-    }
-
-    write_message(h_out, R"({"ok":false,"error":"pipe_connect_failed"})");
-    return 1;
+    return write_message(h_out, send_json_to_pipe(payload)) ? 0 : 1;
 }
 
-bool IpcBridge::send_json_to_pipe(const std::string& utf8_json, bool launch_if_missing) {
-    auto try_open = []() -> HANDLE {
-        return CreateFileW(kPipeName, GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+std::string IpcBridge::send_json_to_pipe(const std::string& utf8_json) {
+    const bool confirm = wants_confirmation(utf8_json);
+    const auto try_open = [confirm]() {
+        const DWORD access = confirm ? GENERIC_READ | GENERIC_WRITE : GENERIC_WRITE;
+        return CreateFileW(kPipeName, access, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
     };
 
     HANDLE pipe = try_open();
-    if (pipe == INVALID_HANDLE_VALUE && launch_if_missing) {
-        // Запускаем основной экземпляр NoxPlayer.exe и ждём поднятия пайпа до 3 сек
-        const std::wstring exe = current_exe_path();
-        if (!exe.empty()) {
+    if (pipe == INVALID_HANDLE_VALUE) {
+        if (GetLastError() == ERROR_FILE_NOT_FOUND) {
+            const std::wstring exe = current_exe_path();
             STARTUPINFOW si{sizeof(si)};
             PROCESS_INFORMATION pi{};
-            if (CreateProcessW(exe.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+            if (!exe.empty() && CreateProcessW(exe.c_str(), nullptr, nullptr, nullptr, FALSE, 0,
+                                              nullptr, nullptr, &si, &pi)) {
                 CloseHandle(pi.hThread);
                 CloseHandle(pi.hProcess);
             }
         }
-
-        for (int attempt = 0; attempt < 30; ++attempt) {
-            Sleep(100);
-            if (WaitNamedPipeW(kPipeName, 100)) {
-                pipe = try_open();
-                if (pipe != INVALID_HANDLE_VALUE) break;
-            }
+        const ULONGLONG deadline = GetTickCount64() + 3000;
+        while (GetTickCount64() < deadline) {
+            Sleep(50);
+            pipe = try_open();
+            if (pipe != INVALID_HANDLE_VALUE) break;
         }
     }
+    if (pipe == INVALID_HANDLE_VALUE) return R"({"ok":false,"error":"pipe_connect_failed"})";
 
-    if (pipe == INVALID_HANDLE_VALUE) return false;
-
-    const bool ok = write_message(pipe, utf8_json);
-    FlushFileBuffers(pipe);
+    std::string response = R"({"ok":false,"error":"pipe_transfer_failed"})";
+    const HANDLE io = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (io) {
+        if (write_pipe_frame(pipe, io, nullptr, utf8_json, GetTickCount64() + kClientTimeoutMs)) {
+            if (!confirm) {
+                response = R"({"ok":true})";
+            } else {
+                const ULONGLONG deadline = GetTickCount64() + kPlaybackTimeoutMs + kClientTimeoutMs;
+                if (read_pipe_frame(pipe, io, nullptr, response, deadline)) {
+                    uint8_t received = 1;
+                    transfer(pipe, io, nullptr, &received, sizeof(received), deadline, true);
+                } else {
+                    response = R"({"ok":false,"error":"confirmation_unavailable"})";
+                }
+            }
+        }
+        CloseHandle(io);
+    }
     CloseHandle(pipe);
-    return ok;
+    return response;
 }
+
 
 void IpcBridge::start_server(HWND target_hwnd, UINT notify_msg) {
     stop_server();
     stop_event_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (!stop_event_) return;
+    confirmation_event_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!stop_event_ || !confirmation_event_) {
+        if (stop_event_) CloseHandle(std::exchange(stop_event_, nullptr));
+        if (confirmation_event_) CloseHandle(std::exchange(confirmation_event_, nullptr));
+        return;
+    }
     target_hwnd_ = target_hwnd;
     notify_msg_ = notify_msg;
     server_thread_ = std::thread([this]() { server_loop(); });
 }
 
+void IpcBridge::request_stop() {
+    if (stop_event_) SetEvent(stop_event_);
+}
+
 void IpcBridge::stop_server() {
     if (!server_thread_.joinable()) return;
-    SetEvent(stop_event_);
+    request_stop();
     server_thread_.join();
     CloseHandle(stop_event_);
     stop_event_ = nullptr;
+    CloseHandle(std::exchange(confirmation_event_, nullptr));
     target_hwnd_ = nullptr;
 }
 
@@ -161,45 +227,60 @@ std::optional<MediaOpenRequest> IpcBridge::take_latest_request() {
     return std::exchange(pending_, std::nullopt);
 }
 
-void IpcBridge::accept_request(const std::string& json) {
-    auto request = parse_media_request(json, utf8_to_utf16);
-    if (!request) return;
-    {
-        std::lock_guard lock(pending_mutex_);
-        pending_ = std::move(request);
-    }
-    if (target_hwnd_) PostMessageW(target_hwnd_, notify_msg_, 0, 0);
+void IpcBridge::complete_request(uint64_t id, bool playing) {
+    std::lock_guard lock(pending_mutex_);
+    if (id == 0 || id != waiting_id_) return;
+    playing_ = playing;
+    waiting_id_ = 0;
+    SetEvent(confirmation_event_);
 }
 
-// A client that connects and stays silent is dropped after a deadline, and
-// never delays shutdown.
 void IpcBridge::serve_client(HANDLE pipe, HANDLE io_done) {
-    const ULONGLONG deadline = GetTickCount64() + kClientTimeoutMs;
-    const auto read_all = [&](void* data, uint32_t size) {
-        auto* out = static_cast<uint8_t*>(data);
-        while (size > 0) {
-            const ULONGLONG now = GetTickCount64();
-            OVERLAPPED io{};
-            io.hEvent = io_done;
-            if (now >= deadline ||
-                (!ReadFile(pipe, out, size, nullptr, &io) && GetLastError() != ERROR_IO_PENDING)) {
-                return false;
+    std::string json;
+    if (!read_pipe_frame(pipe, io_done, stop_event_, json, GetTickCount64() + kClientTimeoutMs)) return;
+    auto request = parse_media_request(json, utf8_to_utf16);
+    const bool confirm = wants_confirmation(json);
+    std::string response = R"({"ok":false,"error":"invalid_stream"})";
+    if (request) {
+        uint64_t id = 0;
+        {
+            std::lock_guard lock(pending_mutex_);
+            if (confirm) {
+                ResetEvent(confirmation_event_);
+                playing_ = false;
+                waiting_id_ = id = ++next_confirmation_id_;
+                request->confirmation_id = id;
             }
-            DWORD read = 0;
-            if (!finish_io(pipe, io, stop_event_, static_cast<DWORD>(deadline - now), read) || !read) {
-                return false;
-            }
-            out += read;
-            size -= read;
+            pending_ = std::move(request);
         }
-        return true;
-    };
+        if (target_hwnd_) PostMessageW(target_hwnd_, notify_msg_, 0, 0);
+        if (!confirm) return;
 
-    uint32_t length = 0;
-    if (!read_all(&length, sizeof(length)) || length == 0 || length > kMaxMessageBytes) return;
-    std::string json(length, '\0');
-    if (read_all(json.data(), length)) accept_request(json);
+        const HANDLE events[] = {stop_event_, confirmation_event_};
+        const DWORD result = WaitForMultipleObjects(2, events, FALSE, kPlaybackTimeoutMs);
+        {
+            std::lock_guard lock(pending_mutex_);
+            waiting_id_ = 0;
+            if (pending_ && pending_->confirmation_id == id) pending_.reset();
+            if (result == WAIT_OBJECT_0) return;
+            if (result != WAIT_OBJECT_0 + 1) {
+                response = R"({"ok":false,"error":"playback_timeout"})";
+            } else if (playing_) {
+                response = R"({"ok":true,"status":"playing"})";
+            } else {
+                response = R"({"ok":false,"error":"playback_failed"})";
+            }
+        }
+    }
+    if (!confirm) return;
+    const ULONGLONG deadline = GetTickCount64() + kClientTimeoutMs;
+    if (write_pipe_frame(pipe, io_done, stop_event_, std::move(response), deadline)) {
+        // Let the client consume the reply before disconnecting the pipe.
+        uint8_t received = 0;
+        transfer(pipe, io_done, stop_event_, &received, sizeof(received), deadline, false);
+    }
 }
+
 
 void IpcBridge::server_loop() {
     const HANDLE io_done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -207,10 +288,10 @@ void IpcBridge::server_loop() {
     while (WaitForSingleObject(stop_event_, 0) == WAIT_TIMEOUT) {
         HANDLE pipe = CreateNamedPipeW(
             kPipeName,
-            PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED,
+            PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
             PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
             1,
-            0,
+            4096,
             64 * 1024,
             0,
             nullptr
@@ -223,6 +304,7 @@ void IpcBridge::server_loop() {
 
         OVERLAPPED io{};
         io.hEvent = io_done;
+        ResetEvent(io_done);
         bool connected = ConnectNamedPipe(pipe, &io) != FALSE;
         if (!connected) {
             const DWORD error = GetLastError();

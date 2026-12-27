@@ -166,6 +166,11 @@ LRESULT CALLBACK OverlayWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         self->hwnd_ = hwnd;
     } else {
         self = reinterpret_cast<OverlayWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        if (self && msg == WM_NCDESTROY) {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+            self->hwnd_ = nullptr;
+            return DefWindowProcW(hwnd, msg, wp, lp);
+        }
     }
     if (self) return self->handle_message(msg, wp, lp);
     return DefWindowProcW(hwnd, msg, wp, lp);

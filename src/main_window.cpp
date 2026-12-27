@@ -14,6 +14,12 @@
 
 MainWindow::~MainWindow() {
     if (hwnd_) DestroyWindow(hwnd_);
+    // Finish background teardown after the native window has been destroyed.
+    ipc_bridge_.stop_server();
+    overlay_.destroy();
+    queue_.shutdown();
+    thumb_gen_.shutdown();
+    mpv_.shutdown();
 }
 
 bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
@@ -73,7 +79,7 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     if (config_.always_on_top) set_always_on_top(true, false);
     overlay_.sync_bounds_to_owner();
 
-    import_worker_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgImportReady, 0, 0); });
+    queue_.start([hwnd = hwnd_] { PostMessageW(hwnd, kMsgImportReady, 0, 0); });
     ipc_bridge_.start_server(hwnd_, kMsgIpcOpenStream);
     instance_.publish(hwnd_);
     return true;
@@ -93,12 +99,7 @@ void MainWindow::restore_window_position() {
 }
 
 void MainWindow::open_launch_inputs(const std::vector<std::wstring>& inputs) {
-    // Explorer starts one process per selected file; collect such a burst.
-    constexpr ULONGLONG kBurstMs = 1000;
-    const ULONGLONG now = GetTickCount64();
-    const bool append = last_launch_open_ != 0 && now - last_launch_open_ < kBurstMs;
-    last_launch_open_ = now;
-    open_files(inputs, append, append);
+    queue_.open_launch(inputs, GetTickCount64());
 }
 
 void MainWindow::finish_engine_startup() {
@@ -118,7 +119,7 @@ void MainWindow::finish_engine_startup() {
 
     // A folder import or URL dialog can finish before the engine. Play only
     // the current selection, even if it changed several times during startup.
-    if (!playlist_.empty()) load_current_playlist_item();
+    if (!queue_.model().empty()) load_current_playlist_item();
     open_pending_streams();
 }
 
@@ -141,13 +142,9 @@ void MainWindow::shutdown() {
         initialized_ = false;
     }
     overlay_.invalidate_visual_cache();
-    ipc_bridge_.stop_server();
-    import_worker_.shutdown();
-    thumb_gen_.shutdown();
+    ipc_bridge_.request_stop();
     smtc_.shutdown();
     taskbar_.shutdown();
-    mpv_.shutdown();
-    overlay_.destroy();
 }
 
 int MainWindow::run_message_loop() {
@@ -303,7 +300,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
         }
 
         case kMsgImportReady:
-            for (auto& result : import_worker_.take_ready()) apply_import(std::move(result));
+            for (auto& result : queue_.take_ready()) apply_import(std::move(result));
             return 0;
 
         case kMsgThumbReady:

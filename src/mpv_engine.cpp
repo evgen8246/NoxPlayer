@@ -69,7 +69,16 @@ void MpvEngine::observe_properties() {
     }
 }
 
+void MpvEngine::finish_stream_confirmation(bool playing) {
+    const auto id = std::exchange(stream_confirmation_id_, 0);
+    stream_load_command_ = 0;
+    stream_entry_id_ = 0;
+    if (id && on_stream_confirmation) on_stream_confirmation(id, playing);
+}
+
 void MpvEngine::shutdown() {
+    previous_quality_.reset();
+    finish_stream_confirmation(false);
     if (initializer_.joinable()) {
         initializer_.join();
         if (prepared_) mpv_terminate_destroy(std::exchange(prepared_, nullptr));
@@ -81,6 +90,7 @@ void MpvEngine::shutdown() {
     }
     on_wakeup_ = {};
     wakeup_queued_.store(false, std::memory_order_relaxed);
+    pending_requests_.clear();
     close_log_file();
     state_ = {};
     eof_ = {};
@@ -104,6 +114,32 @@ void MpvEngine::process_events() {
         if (!ev || ev->event_id == MPV_EVENT_NONE) break;
 
         switch (ev->event_id) {
+            case MPV_EVENT_COMMAND_REPLY:
+            case MPV_EVENT_SET_PROPERTY_REPLY: {
+                const auto request = pending_requests_.extract(ev->reply_userdata);
+                if (!request.empty() && ev->error < 0) {
+                    log_async_error(ev->reply_userdata, request.mapped(), "reply", ev->error);
+                }
+                if (stream_load_command_ && ev->reply_userdata == stream_load_command_ &&
+                    ev->event_id == MPV_EVENT_COMMAND_REPLY) {
+                    const auto* command = static_cast<const mpv_event_command*>(ev->data);
+                    if (ev->error >= 0 && command && command->result.format == MPV_FORMAT_NODE_MAP) {
+                        const auto* list = command->result.u.list;
+                        for (int i = 0; i < list->num; ++i) {
+                            if (std::string_view(list->keys[i]) == "playlist_entry_id" &&
+                                list->values[i].format == MPV_FORMAT_INT64) {
+                                stream_entry_id_ = list->values[i].u.int64;
+                                break;
+                            }
+                        }
+                    }
+                    if (!stream_entry_id_) {
+                        finish_stream_confirmation(false);
+                        if (!restore_quality() && on_playback_error) on_playback_error(true);
+                    }
+                }
+                break;
+            }
             case MPV_EVENT_LOG_MESSAGE: {
                 auto* log_msg = static_cast<mpv_event_log_message*>(ev->data);
                 handle_log_message(log_msg);
@@ -111,17 +147,40 @@ void MpvEngine::process_events() {
             }
             case MPV_EVENT_END_FILE: {
                 const auto* end = static_cast<const mpv_event_end_file*>(ev->data);
+                bool quality_restored = false;
+                if (end && stream_entry_id_ && end->playlist_entry_id == stream_entry_id_) {
+                    if (end->playlist_insert_num_entries > 0) {
+                        stream_entry_id_ = end->playlist_insert_id;
+                    } else {
+                        finish_stream_confirmation(false);
+                        if (end->reason == MPV_END_FILE_REASON_ERROR) {
+                            quality_restored = restore_quality();
+                        } else {
+                            previous_quality_.reset();
+                        }
+                    }
+                }
                 if (end && end->reason == MPV_END_FILE_REASON_ERROR) {
                     log_stream_ << "[error] Playback failed: " << mpv_error_string(end->error) << '\n' << std::flush;
-                    if (on_playback_error) on_playback_error(remote_media_);
+                    if (!quality_restored && on_playback_error) on_playback_error(remote_media_);
                 }
-                [[fallthrough]];
-            }
-            case MPV_EVENT_START_FILE:
+                current_entry_id_ = 0;
                 clear_media_state();
                 changed = true;
                 break;
+            }
+            case MPV_EVENT_START_FILE: {
+                const auto* start = static_cast<const mpv_event_start_file*>(ev->data);
+                current_entry_id_ = start ? start->playlist_entry_id : 0;
+                clear_media_state();
+                changed = true;
+                break;
+            }
             case MPV_EVENT_PLAYBACK_RESTART: {
+                if (stream_entry_id_ && current_entry_id_ == stream_entry_id_) {
+                    previous_quality_.reset();
+                    finish_stream_confirmation(true);
+                }
                 if (first_playback_) {
                     first_playback_ = false;
                     log_stream_ << "[startup] playback_ms=" << startup_ms() << '\n';
@@ -228,6 +287,8 @@ bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
 
 void MpvEngine::load_file(const PlaylistItem& item, bool disk_cache) {
     if (!mpv_ || item.path.empty()) return;
+    previous_quality_.reset();
+    finish_stream_confirmation(false);
     // Reset per-stream headers/title so they never leak into subsequent local files or plain URLs.
     clear_stream_properties(mpv_);
     stream_ = {};
@@ -239,9 +300,8 @@ void MpvEngine::load_file(const PlaylistItem& item, bool disk_cache) {
             ? "cache=yes,cache-on-disk=yes,demuxer-cache-unlink-files=whendone,tls-verify=yes"
             : "cache=yes,cache-on-disk=no,tls-verify=yes",
         nullptr};
-    const int result = mpv_command_async(mpv_, 0, item.remote ? network : local);
+    const int result = submit_command(item.remote ? network : local);
     if (result < 0) {
-        log_stream_ << "[error] loadfile: " << mpv_error_string(result) << '\n' << std::flush;
         if (on_playback_error) on_playback_error(item.remote);
         return;
     }
@@ -258,6 +318,9 @@ void MpvEngine::load_file(const PlaylistItem& item, bool disk_cache) {
 void MpvEngine::load_stream(const MediaOpenRequest& req) {
     if (!mpv_ || req.url.empty()) return;
 
+    previous_quality_.reset();
+    finish_stream_confirmation(false);
+    stream_confirmation_id_ = req.confirmation_id;
     const std::wstring display_title = !req.title.empty() ? req.title : req.url;
     const std::string ref_u8 = utf16_to_utf8(req.referer);
     const std::string ua_u8 = utf16_to_utf8(req.user_agent);
@@ -301,14 +364,17 @@ void MpvEngine::start_stream(double position, int64_t hls_bitrate) {
     if (position > 0.0) options += std::format(",start={:.3f}", position);
     if (hls_bitrate > 0) options += std::format(",hls-bitrate={}", hls_bitrate);
     const char* cmd[] = {"loadfile", url_u8.c_str(), "replace", "-1", options.c_str(), nullptr};
-    const int result = mpv_command_async(mpv_, 0, cmd);
+    const bool track_load = stream_confirmation_id_ || previous_quality_;
+    const int result = submit_command(cmd, track_load ? &stream_load_command_ : nullptr);
     if (result < 0) {
+        finish_stream_confirmation(false);
+        if (restore_quality()) return;
         clear_stream_properties(mpv_);
-        log_stream_ << "[error] loadfile(stream): " << mpv_error_string(result) << '\n' << std::flush;
         if (on_playback_error) on_playback_error(true);
         return;
     }
 
+    stream_bitrate_ = hls_bitrate;
     clear_media_state();
     if (!observing_stream_cache_) {
         observing_stream_cache_ = mpv_observe_property(mpv_, static_cast<uint64_t>(Property::StreamCache),
@@ -319,21 +385,31 @@ void MpvEngine::start_stream(double position, int64_t hls_bitrate) {
     state_.media_title = stream_.title.empty() ? stream_.url : stream_.title;
 }
 
+bool MpvEngine::restore_quality() {
+    auto previous = std::exchange(previous_quality_, std::nullopt);
+    if (!previous) return false;
+
+    stream_.url = std::move(previous->url);
+    if (on_quality_switch_failed) on_quality_switch_failed();
+    start_stream(previous->position, previous->bitrate);
+    return true;
+}
+
 void MpvEngine::select_quality(size_t index) {
-    if (!mpv_ || index >= state_.qualities.size()) return;
+    if (!mpv_ || previous_quality_ || index >= state_.qualities.size()) return;
     const QualityOption choice = state_.qualities[index];
     if (choice.selected) return;
     // Live streams have no duration and resume at the live edge.
     const double position = state_.duration > 0.0 ? state_.time_pos : 0.0;
 
-    if (!choice.url.empty()) {
-        stream_.url = choice.url;
-        start_stream(position, 0);
-    } else if (choice.bitrate > 0 && !stream_.url.empty()) {
+    if (!choice.url.empty() || (choice.bitrate > 0 && !stream_.url.empty())) {
+        finish_stream_confirmation(false);
+        previous_quality_ = PreviousQuality{stream_.url, position, stream_bitrate_};
+        if (!choice.url.empty()) stream_.url = choice.url;
         // Reopening selects the matching audio too and stops the old download.
-        start_stream(position, choice.bitrate);
+        start_stream(position, choice.url.empty() ? choice.bitrate : 0);
     } else {
         int64_t id = choice.video_id;
-        mpv_set_property_async(mpv_, 0, "vid", MPV_FORMAT_INT64, &id);
+        submit_property("vid", MPV_FORMAT_INT64, &id);
     }
 }

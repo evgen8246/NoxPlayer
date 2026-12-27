@@ -22,6 +22,9 @@ void MainWindow::wire_callbacks() {
     mpv_.on_first_playback = [hwnd = hwnd_] {
         PostMessageW(hwnd, kMsgSystemMedia, 0, 0);
     };
+    mpv_.on_stream_confirmation = [this](uint64_t id, bool playing) {
+        ipc_bridge_.complete_request(id, playing);
+    };
     mpv_.on_state_changed = [this]() { sync_overlay_state(); };
     mpv_.on_playback_error = [this](bool network) {
         overlay_.set_home(true);
@@ -30,8 +33,12 @@ void MainWindow::wire_callbacks() {
             ? L"Не удалось открыть видео. Проверьте ссылку и подключение."
             : L"Не удалось открыть видео.");
     };
+    mpv_.on_quality_switch_failed = [this]() {
+        show_hud_temporarily();
+        overlay_.show_osd(L"Качество недоступно. Возврат к прежнему потоку.");
+    };
     mpv_.on_eof_reached = [this]() {
-        if (config_.auto_next && playlist_.next()) {
+        if (config_.auto_next && queue_.next()) {
             load_current_playlist_item();
             mpv_.set_pause(false);
         }
@@ -115,14 +122,13 @@ void MainWindow::wire_callbacks() {
     overlay_.on_close = [this]() { PostMessageW(hwnd_, WM_CLOSE, 0, 0); };
 
     overlay_.on_select_playlist_item = [this](size_t index) {
-        if (playlist_.select(index)) {
+        if (queue_.select(index)) {
             load_current_playlist_item();
         }
     };
     overlay_.on_add_playlist_files = [this]() { open_file_dialog(true); };
     overlay_.on_clear_playlist = [this]() {
-        import_worker_.cancel();
-        playlist_.clear();
+        queue_.clear();
         sync_overlay_state();
     };
 
@@ -131,13 +137,13 @@ void MainWindow::wire_callbacks() {
     overlay_.on_context_menu = [this](POINT pt) { show_context_menu(pt); };
 }
 
-void MainWindow::open_files(const std::vector<std::wstring>& paths, bool append, bool skip_duplicates) {
-    import_worker_.submit(media::resolve_inputs(paths), append, skip_duplicates);
+void MainWindow::open_files(const std::vector<std::wstring>& paths, bool append) {
+    queue_.open(paths, append);
 }
 
 void MainWindow::apply_import(PlaylistBatch batch) {
-    const auto previous_size = playlist_.size();
-    switch (playlist_.apply(std::move(batch))) {
+    const auto previous_size = queue_.model().size();
+    switch (queue_.apply(std::move(batch))) {
         case PlaylistChange::EmptyInput:
             overlay_.show_osd(L"В папке нет доступных видео");
             break;
@@ -145,7 +151,7 @@ void MainWindow::apply_import(PlaylistBatch batch) {
             break;
         case PlaylistChange::Appended:
             sync_overlay_state();
-            overlay_.show_osd(std::format(L"Добавлено файлов: {}", playlist_.size() - previous_size));
+            overlay_.show_osd(std::format(L"Добавлено файлов: {}", queue_.model().size() - previous_size));
             break;
         case PlaylistChange::OpenCurrent:
             load_current_playlist_item();
@@ -154,7 +160,7 @@ void MainWindow::apply_import(PlaylistBatch batch) {
 }
 
 void MainWindow::load_current_playlist_item() {
-    const auto* item = playlist_.current();
+    const auto* item = queue_.model().current();
     if (!item) return;
     if (!initialized_) {
         update_media_title(item->title);
@@ -173,8 +179,7 @@ void MainWindow::open_pending_streams() {
     if (!latest) return;
     if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
     SetForegroundWindow(hwnd_);
-    import_worker_.cancel();
-    playlist_.clear();
+    queue_.clear();
     prepare_media(latest->url);
     mpv_.load_stream(*latest);
     mpv_.set_pause(false);
@@ -207,10 +212,10 @@ void MainWindow::handle_smtc_action(SmtcAction action) {
             mpv_.set_pause(true);
             break;
         case SmtcAction::Next:
-            if (playlist_.next()) load_current_playlist_item();
+            if (queue_.next()) load_current_playlist_item();
             break;
         case SmtcAction::Previous:
-            if (playlist_.prev()) load_current_playlist_item();
+            if (queue_.previous()) load_current_playlist_item();
             break;
     }
 }
@@ -221,7 +226,7 @@ void MainWindow::sync_overlay_state() {
     overlay_.update_state(fullscreen_, IsZoomed(hwnd_) != FALSE, picture_in_picture_);
 
     taskbar_.update(s.has_media, s.paused, s.time_pos, s.duration);
-    smtc_.update_playback(s.has_media, s.paused, playlist_.has_prev(), playlist_.has_next());
+    smtc_.update_playback(s.has_media, s.paused, queue_.model().has_prev(), queue_.model().has_next());
     if (!s.media_title.empty()) {
         smtc_.update_metadata(s.media_title);
     }
