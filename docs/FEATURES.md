@@ -1,6 +1,6 @@
 # NoxPlayer — реестр всех реализованных функций
 
-> **Актуальная версия:** `1.6.12` · **Расширение:** `NoxPlayer Bridge 1.3.5` (Manifest V3)
+> **Актуальная версия:** `1.6.14` · **Расширение:** `NoxPlayer Bridge 1.3.5` (Manifest V3)
 > **Назначение файла:** единая карта возможностей проекта для быстрого и глубокого погружения разработчиков и AI-агентов.
 
 ---
@@ -69,4 +69,4 @@
 - **Переносимые C++ тесты (`tests/`):** `http_media_url`, `hud_layout`, `ipc_bridge`, `json_text`, `launch_inputs`, `media_request`, `playback`, `playlist`, `quality`, `recent`, `scrub_throttle`, `settings`, `single_instance`, `thumbnail_cache`, `thumbnails`.
 - **JS тесты расширения:** `tests/extension_background.test.js`.
 - **PowerShell E2E-скрипты:** `scripts/test-windows.ps1`, `scripts/test-installer.ps1`, `scripts/measure-startup.ps1`.
-- **GitHub Actions (`.github/workflows/windows.yml`):** сборка и тесты на `windows-2022` и `windows-2025`; по тегу `vX.Y.Z` публикуются `NoxPlayer_Setup_X.Y.Z.exe`, `NoxPlayer-portable-win-x64.zip`, `NoxPlayer-Bridge-extension.zip` и `SHA256SUMS.txt`.
+- **GitHub Actions (`.github/workflows/windows.yml`)** собирает и проверяет проект на `windows-2022` и `windows-2025`. По тегу `vX.Y.Z` публикуются `NoxPlayer_Setup_X.Y.Z.exe`, `NoxPlayer-portable-win-x64.zip`, `NoxPlayer_Bridge_Setup.exe`, `NoxPlayer-Bridge-extension.zip`, `NoxPlayer-Bridge-Chrome-Web-Store.zip` и `SHA256SUMS.txt`.

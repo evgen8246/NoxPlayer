@@ -1,6 +1,6 @@
 # Разработка NoxPlayer
 
-> Описание архитектуры и история выпусков по `1.6.12` находятся в [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md), реестр функций — в [FEATURES.md](FEATURES.md). Стабильная версия проекта — 1.6.12.
+> Описание архитектуры и история выпусков по `1.6.12` находятся в [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md), реестр функций — в [FEATURES.md](FEATURES.md). [Последний стабильный выпуск](https://github.com/evgen8246/NoxPlayer/releases/latest).
 
 ## Сборка Windows x64
 
