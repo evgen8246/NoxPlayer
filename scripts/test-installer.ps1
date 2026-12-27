@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$Installer,
-    [switch]$Upgrade
+    [switch]$Upgrade,
+    [string]$Browser
 )
 
 $ErrorActionPreference = 'Stop'
@@ -87,6 +88,13 @@ try {
             $manifest.path -ne $player -or @($manifest.allowed_origins).Count -ne 1 -or
             $manifest.allowed_origins[0] -ne "chrome-extension://$extensionId/") {
             throw 'Native Messaging manifest does not point to the installed player and expected extension.'
+        }
+        if ($Browser) {
+            $ffmpeg = Join-Path $PSScriptRoot '../third_party/mpv/bin/ffmpeg.exe'
+            & $ffmpeg -nostdin -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=160x90:rate=10' -t 4 -c:v libvpx (Join-Path $work 'browser-test.webm')
+            if ($LASTEXITCODE) { throw 'Could not create browser playback fixture.' }
+            & node (Join-Path $PSScriptRoot 'test-installed-bridge.cjs') (Resolve-Path $Browser).Path $player (Join-Path $dest 'browser_extension') $work
+            if ($LASTEXITCODE) { throw 'Installed Bridge browser test failed.' }
         }
     } finally {
         $env:NOXPLAYER_CONFIG_DIR = $previousConfig

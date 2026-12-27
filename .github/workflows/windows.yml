@@ -59,12 +59,12 @@ jobs:
       - name: Test clean installation and removal
         run: |
           $installer = Get-Item out_installer/NoxPlayer_Setup_*.exe
-          ./scripts/test-installer.ps1 -Installer $installer.FullName
+          ./scripts/test-installer.ps1 -Installer $installer.FullName -Browser "$env:ProgramFiles/Google/Chrome/Application/chrome.exe"
       - name: Test upgrade from 1.1.0
         if: matrix.runner == 'windows-2022'
         run: |
           $installer = Get-Item out_installer/NoxPlayer_Setup_*.exe
-          ./scripts/test-installer.ps1 -Installer $installer.FullName -Upgrade
+          ./scripts/test-installer.ps1 -Installer $installer.FullName -Browser "$env:ProgramFiles/Google/Chrome/Application/chrome.exe" -Upgrade
       - name: Checksum verified outputs
         if: matrix.runner == 'windows-2022'
         run: |
