@@ -18,10 +18,18 @@ const id = createHash('sha256').update(publicKey).digest('hex').slice(0, 32)
 execFileSync(playerPath, ['--register-chrome-store', id], { timeout: 10000 });
 
 const video = fs.readFileSync(path.join(work, 'browser-test.webm'));
+let expired = false;
 const server = http.createServer((req, res) => {
   if (req.url === '/') {
-    res.writeHead(200, { 'Content-Type': 'text/html' }).end('<video id="video" autoplay muted loop src="/video.webm"></video>');
-  } else if (req.url === '/video.webm') {
+    res.writeHead(200, { 'Content-Type': 'text/html' }).end('<video id="video" autoplay muted loop src="/video.webm"></video><iframe id="frame" src="/frame"></iframe>');
+  } else if (req.url === '/frame') {
+    res.writeHead(200, { 'Content-Type': 'text/html' }).end('<video autoplay muted loop src="/redirect.webm"></video>');
+  } else if (req.url === '/redirect.webm') {
+    res.writeHead(302, { Location: '/other.webm' }).end();
+  } else if (req.url === '/expire') {
+    expired = true;
+    res.writeHead(204).end();
+  } else if (req.url === '/other.webm' || (req.url === '/video.webm' && !expired)) {
     res.writeHead(200, { 'Content-Type': 'video/webm', 'Content-Length': video.length }).end(video);
   } else {
     res.writeHead(404).end();
@@ -97,20 +105,26 @@ async function run() {
   } catch (error) {
     if (!isYandex || !/not found|not available/i.test(error.message)) throw error;
   }
-  const { targetId: videoTab, evaluate: page } = await openPage(origin + '/');
-  await waitFor(() => page('document.querySelector("video")?.readyState >= 2'), 'video playback');
   const { evaluate: popup } = await openPage('chrome-extension://' + id + '/popup.html');
-  await cdp('Target.activateTarget', { targetId: videoTab });
   await waitFor(() => popup('Boolean(globalThis.chrome?.runtime?.id)'), 'extension startup');
-  const send = url => popup('(async () => { const {id: tabId} = (await chrome.tabs.query({})).find(t => t.url === ' +
-    JSON.stringify(origin + '/') + '); return chrome.runtime.sendMessage({ type: "OPEN_IN_NOXPLAYER", tabId, stream: { url: ' +
-    JSON.stringify(origin + url) + ' } }); })()');
-  await page('video.play()');
-  assert.equal((await send('/missing.webm')).ok, false);
-  assert.equal(await page('video.paused'), false);
-  assert.deepEqual(await send('/video.webm'), { ok: true, status: 'playing' });
-  await waitFor(() => page('video.paused'), 'pause after native confirmation');
-  console.log('Installed Bridge: HTTP 404 kept the tab playing; confirmed playback paused it.');
+  await popup('chrome.runtime.sendMessage({ type: "GET_STREAMS", tabId: -1 })');
+  const { targetId: videoTab, evaluate: page } = await openPage(origin + '/');
+  await cdp('Target.activateTarget', { targetId: videoTab });
+  await waitFor(() => page('document.querySelector("video")?.readyState >= 2 && document.querySelector("iframe")?.contentDocument?.querySelector("video")?.readyState >= 2'), 'video playback');
+  const inExtension = expression => popup('(async () => { const {id: tabId} = (await chrome.tabs.query({})).find(t => t.url === ' +
+    JSON.stringify(origin + '/') + '); const {streams} = await chrome.runtime.sendMessage({ type: "GET_STREAMS", tabId }); ' +
+    expression + ' })()');
+  const send = url => inExtension('return chrome.runtime.sendMessage({ type: "OPEN_IN_NOXPLAYER", tabId, stream: streams.find(s => s.url === ' +
+    JSON.stringify(origin + url) + ') });');
+  await waitFor(() => inExtension('return streams.filter(s => s.documentId).length === 2;'), 'detected media documents');
+  assert.equal(await inExtension('return streams.some(s => s.url.endsWith("/redirect.webm"));'), false);
+  await page('Promise.all([video.play(), frame.contentDocument.querySelector("video").play()])');
+  await page('fetch("/expire")');
+  assert.equal((await send('/video.webm')).ok, false);
+  assert.equal(await page('video.paused || frame.contentDocument.querySelector("video").paused'), false);
+  assert.deepEqual(await send('/other.webm'), { ok: true, status: 'playing' });
+  await waitFor(() => page('frame.contentDocument.querySelector("video").paused && !video.paused'), 'pause only the selected video');
+  console.log('Installed Bridge: HTTP 404 kept both videos playing; confirmed playback paused only the selected video.');
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => {

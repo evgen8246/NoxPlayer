@@ -48,8 +48,8 @@ async function clearStreams(tabId) {
 
 // Short-lived cache of request headers by requestId so onHeadersReceived can attach them
 // when a stream is detected by Content-Type rather than URL extension.
-const pendingRequestHeaders = new Map();
-const MAX_PENDING_HEADERS = 200;
+const pendingRequestsByTab = new Map();
+const MAX_PENDING_HEADERS_PER_TAB = 512;
 
 // Request headers the player needs, and their names in a stream entry.
 const HEADER_FIELDS = { referer: "referer", origin: "origin", "user-agent": "userAgent", cookie: "cookie" };
@@ -64,18 +64,24 @@ function extractHeaders(requestHeaders) {
   return headers;
 }
 
-function rememberRequestHeaders(requestId, requestHeaders) {
-  if (!requestId) return;
-  if (pendingRequestHeaders.size >= MAX_PENDING_HEADERS) {
-    pendingRequestHeaders.delete(pendingRequestHeaders.keys().next().value);
+function rememberRequestHeaders({ tabId, requestId, url, requestHeaders }) {
+  let requests = pendingRequestsByTab.get(tabId);
+  if (!requests) {
+    requests = new Map();
+    pendingRequestsByTab.set(tabId, requests);
   }
-  pendingRequestHeaders.set(requestId, extractHeaders(requestHeaders));
+  if (!requests.has(requestId) && requests.size >= MAX_PENDING_HEADERS_PER_TAB) return;
+  const sourceUrl = requests.get(requestId)?.sourceUrl || url;
+  requests.set(requestId, { url, sourceUrl, headers: extractHeaders(requestHeaders) });
 }
 
-function takeRequestHeaders(requestId) {
-  const headers = pendingRequestHeaders.get(requestId);
-  pendingRequestHeaders.delete(requestId);
-  return headers || NO_HEADERS;
+function takePendingRequest({ tabId, requestId }) {
+  const requests = pendingRequestsByTab.get(tabId);
+  const request = requests?.get(requestId);
+  if (!request) return;
+  requests.delete(requestId);
+  if (requests.size === 0) pendingRequestsByTab.delete(tabId);
+  return request;
 }
 
 // Streams of one tab are updated one at a time, so that parallel requests do not
@@ -119,10 +125,10 @@ const STREAM_CONTENT_TYPES = {
   "video/webm": "WEBM"
 };
 
-function streamTypeOf(responseHeaders) {
+function responseContentType(responseHeaders) {
   const header = (responseHeaders || []).find((h) => (h.name || "").toLowerCase() === "content-type");
   const type = (header?.value || "").toLowerCase().split(";", 1)[0].trim();
-  return STREAM_CONTENT_TYPES[type] || "";
+  return type;
 }
 
 function detectQualityTag(url, fallbackTag) {
@@ -147,23 +153,10 @@ function updateBadge(tabId, count) {
   }
 }
 
-async function recordStream(tabId, url, requestHeaders, fallbackTag) {
+async function recordStream({ tabId, url, documentId }, { sourceUrl, headers }, type) {
   const list = [...(await getStreams(tabId))];
-  const existingIdx = list.findIndex((item) => item.url === url);
-  const headers = { ...requestHeaders };
-  const previous = list[existingIdx];
-  if (previous) {
-    // A later sighting without some header must not erase the one we have.
-    for (const key of Object.keys(headers)) headers[key] ||= previous[key] || "";
-  }
-  const type = fallbackTag || previous?.type || "";
-  const entry = {
-    url,
-    ...headers,
-    type,
-    quality: detectQualityTag(url, type),
-    timestamp: Date.now()
-  };
+  const existingIdx = list.findIndex((item) => item.url === url && item.documentId === documentId);
+  const entry = { url, sourceUrl, documentId, ...headers, type, quality: detectQualityTag(url, type), timestamp: Date.now() };
 
   if (existingIdx >= 0) {
     list.splice(existingIdx, 1);
@@ -180,13 +173,7 @@ const STREAM_REQUESTS = { urls: ["http://*/*", "https://*/*"], types: ["xmlhttpr
 
 chrome.webRequest.onBeforeSendHeaders.addListener(
   (details) => {
-    if (details.tabId < 0) return;
-    // Kept until the response arrives, also for URLs recorded right away.
-    rememberRequestHeaders(details.requestId, details.requestHeaders);
-    if (isStreamUrl(details.url)) {
-      const headers = extractHeaders(details.requestHeaders);
-      queued(() => recordStream(details.tabId, details.url, headers));
-    }
+    if (details.tabId >= 0 && !isSegmentUrl(details.url)) rememberRequestHeaders(details);
   },
   STREAM_REQUESTS,
   ["requestHeaders", "extraHeaders"]
@@ -195,18 +182,26 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
 // Catch extensionless/obfuscated HLS, DASH, MP4, and WebM responses by Content-Type.
 chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
-    if (details.tabId < 0) return;
-    const tag = streamTypeOf(details.responseHeaders);
-    const headers = takeRequestHeaders(details.requestId);
-    if (tag && isHttpUrl(details.url) && !isSegmentUrl(details.url)) {
-      queued(() => recordStream(details.tabId, details.url, headers, tag));
+    if (details.statusCode >= 300 && details.statusCode < 400) return;
+    const request = takePendingRequest(details);
+    if (!request || request.url !== details.url || !(details.statusCode >= 200 && details.statusCode < 300) ||
+        details.statusCode === 204 || details.statusCode === 205) return;
+    const contentType = responseContentType(details.responseHeaders);
+    const tag = Object.hasOwn(STREAM_CONTENT_TYPES, contentType) ? STREAM_CONTENT_TYPES[contentType] : "";
+    if (tag || (["", "application/octet-stream", "binary/octet-stream", "text/plain"].includes(contentType) &&
+        (isStreamUrl(details.url) || isStreamUrl(request.sourceUrl)))) {
+      queued(() => recordStream(details, request, tag || ""));
     }
   },
   STREAM_REQUESTS,
   ["responseHeaders"]
 );
 
+chrome.webRequest.onCompleted.addListener(takePendingRequest, STREAM_REQUESTS);
+chrome.webRequest.onErrorOccurred.addListener(takePendingRequest, STREAM_REQUESTS);
+
 chrome.tabs.onRemoved.addListener((tabId) => {
+  pendingRequestsByTab.delete(tabId);
   queued(() => clearStreams(tabId));
 });
 
@@ -216,18 +211,22 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   }
 });
 
-async function pauseVideosInTab(tabId) {
+async function pauseVideo(tabId, { documentId, url, sourceUrl, type }) {
+  if (!documentId) return;
   try {
+    const adaptive = type === "HLS" || type === "DASH" || /\.(m3u8|mpd)$/i.test(urlPath(url));
     await chrome.scripting.executeScript({
-      target: { tabId, allFrames: true },
-      func: () => {
-        document.querySelectorAll("video, audio").forEach((el) => {
-          try { el.pause(); } catch (_) {}
-        });
+      target: { tabId, documentIds: [documentId] },
+      args: [url, sourceUrl || url, adaptive],
+      func: (streamUrl, originalUrl, adaptiveStream) => {
+        const playing = [...document.querySelectorAll("video")].filter((video) => !video.paused);
+        const matching = playing.filter((video) => video.currentSrc === streamUrl || video.currentSrc === originalUrl);
+        if (matching.length === 1) matching[0].pause();
+        else if (adaptiveStream && playing.length === 1 && playing[0].currentSrc.startsWith("blob:")) playing[0].pause();
       }
     });
   } catch (_) {
-    // Protected pages may reject scripting; safe to ignore.
+    // A navigation may have removed the document during the handshake.
   }
 }
 
@@ -269,6 +268,7 @@ function qualityVariants(chosen, streams) {
 
   const byQuality = new Map();
   for (const stream of [chosen, ...streams]) {
+    if (chosen.documentId !== stream.documentId) continue;
     // The player reuses these headers when switching URL.
     if (!Object.keys(NO_HEADERS).every((key) => (chosen[key] || "") === (stream[key] || ""))) continue;
     const match = urlPath(stream.url).match(QUALITY_IN_PATH);
@@ -295,19 +295,27 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === "OPEN_IN_NOXPLAYER" && msg.stream && msg.stream.url) {
     (async () => {
+      await storageQueue;
+      const streams = await getStreams(msg.tabId);
+      const stream = streams.find((item) => item.url === msg.stream.url &&
+        item.documentId === msg.stream.documentId);
+      if (!stream) {
+        sendResponse({ ok: false, error: "Поток изменился. Откройте список заново." });
+        return;
+      }
       const payload = {
         action: "open_stream",
         confirm: "playback",
-        url: msg.stream.url,
+        url: stream.url,
         title: msg.title || "Поток из браузера",
-        referer: msg.stream.referer || "",
-        origin: msg.stream.origin || "",
-        user_agent: msg.stream.userAgent || "",
-        cookie: msg.stream.cookie || "",
-        variants: qualityVariants(msg.stream, await getStreams(msg.tabId))
+        referer: stream.referer || "",
+        origin: stream.origin || "",
+        user_agent: stream.userAgent || "",
+        cookie: stream.cookie || "",
+        variants: qualityVariants(stream, streams)
       };
       const response = await sendNativeStream(payload);
-      if (response.ok) await pauseVideosInTab(msg.tabId);
+      if (response.ok) await pauseVideo(msg.tabId, stream);
       sendResponse(response);
     })();
     return true;
