@@ -160,6 +160,27 @@ function Open-ExtensionsTab {
     throw 'Could not activate a browser window.'
 }
 
+function Get-LoadableExtensionPath {
+    param([string]$SourcePath)
+
+    $desktopIni = Get-ChildItem -LiteralPath $SourcePath -Filter 'desktop.ini' -File -Force -Recurse |
+        Select-Object -First 1
+    if (-not $desktopIni) {
+        return $SourcePath
+    }
+
+    $cleanPath = Join-Path $env:LOCALAPPDATA ('NoxPlayer\Bridge\' + [IO.Path]::GetRandomFileName())
+    $files = @(
+        'manifest.json', 'background.js', 'popup.html', 'popup.js', 'stream-label.js',
+        'icon-16.png', 'icon-32.png', 'icon-48.png', 'icon-128.png'
+    )
+    New-Item -ItemType Directory -Path $cleanPath | Out-Null
+    foreach ($file in $files) {
+        Copy-Item -LiteralPath (Join-Path $SourcePath $file) -Destination $cleanPath
+    }
+    return $cleanPath
+}
+
 function Find-InstalledExtensionId {
     param(
         [string]$TargetPath,
@@ -232,6 +253,7 @@ $extId = Find-InstalledExtensionId -TargetPath $extDir -PreferredUserData $selec
 if ($extId) {
     Write-Host "Расширение уже найдено в браузере! ID: $extId" -ForegroundColor Green
 } else {
+    $extDir = Get-LoadableExtensionPath -SourcePath $extDir
     Write-Host ''
     try {
         Set-Clipboard -Value $extDir -ErrorAction Stop
@@ -255,18 +277,24 @@ if ($extId) {
     Write-Host '  2. Нажмите "Загрузить распакованное" (Load unpacked).'
     Write-Host '     В окне выбора папки нажмите Ctrl+L, вставьте путь (Ctrl+V) и нажмите Enter.'
     Write-Host '     Затем нажмите "Выбор папки".'
-    Write-Host '  3. Скопируйте ID расширения (32 символа a-p) или просто нажмите Enter для автопоиска.'
+    Write-Host '  3. После загрузки скрипт сам найдёт ID и зарегистрирует связь с плеером.'
     Write-Host ''
 
+    $deadline = [DateTime]::UtcNow.AddMinutes(2)
+    while (-not $extId -and $selectedBrowser.UserData -and [DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Seconds 2
+        $extId = Find-InstalledExtensionId -TargetPath $extDir -PreferredUserData $selectedBrowser.UserData
+    }
+
     while (-not $extId) {
-        $raw = (Read-Host 'Вставьте ID расширения (или Enter для автопоиска)').Trim()
+        $raw = Read-Host 'Вставьте ID расширения или нажмите Enter для повторного поиска'
+        if ($null -eq $raw) { exit 1 }
+        $raw = $raw.Trim()
         if ([string]::IsNullOrWhiteSpace($raw)) {
             $extId = Find-InstalledExtensionId -TargetPath $extDir -PreferredUserData $selectedBrowser.UserData
-            if ($extId) {
-                Write-Host "Найден ID: $extId" -ForegroundColor Green
-                break
+            if (-not $extId) {
+                Write-Host 'Пока не найдено. Проверьте, что расширение загружено именно из указанной папки.' -ForegroundColor Yellow
             }
-            Write-Host 'Пока не найдено. Проверьте, что расширение загружено именно из этой папки.' -ForegroundColor Yellow
             continue
         }
         if ($raw -cmatch '^[a-p]{32}$') {

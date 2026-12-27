@@ -1,4 +1,4 @@
-#define MyAppName "NoxPlayer"
+﻿#define MyAppName "NoxPlayer"
 #define MyAppExeName "NoxPlayer.exe"
 #define PlayerExe AddBackslash(SourcePath) + "dist\" + MyAppExeName
 #if !FileExists(PlayerExe)
@@ -32,7 +32,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 #ifdef ChromeWebStoreId
 Name: "browserext"; Description: "Добавить NoxPlayer Bridge из Chrome Web Store"; GroupDescription: "Дополнительно:"; Flags: unchecked
 #else
-Name: "browserext"; Description: "Установить расширение для браузера (NoxPlayer Bridge для Chrome/Edge)"; GroupDescription: "Дополнительно:"; Flags: unchecked
+Name: "browserext"; Description: "Настроить NoxPlayer Bridge для Chrome или Яндекс Браузера"; GroupDescription: "Дополнительно:"; Flags: unchecked
 #endif
 
 [Files]
@@ -78,5 +78,5 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 #ifdef ChromeWebStoreId
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\browser_extension\install-chrome.ps1"" -ExtensionId {#ChromeWebStoreId}"; StatusMsg: "Настройка NoxPlayer Bridge для Chrome…"; Flags: nowait skipifsilent runasoriginaluser; Tasks: browserext
 #else
-Filename: "{app}\browser_extension\install.bat"; Description: "Установить расширение NoxPlayer Bridge в браузер"; WorkingDir: "{app}\browser_extension"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: browserext
+Filename: "{app}\browser_extension\install.bat"; Description: "Настроить NoxPlayer Bridge для Chrome или Яндекс Браузера"; WorkingDir: "{app}\browser_extension"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: browserext
 #endif

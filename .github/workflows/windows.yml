@@ -47,6 +47,11 @@ jobs:
           }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" @options installer.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build standalone Bridge installer
+        run: |
+          $version = (Get-Content browser_extension/manifest.json -Raw | ConvertFrom-Json).version
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DBridgeVersion=$version" installer-bridge.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Package and test the portable build
         run: |
           $zip = 'out_installer/NoxPlayer-portable-win-x64.zip'
@@ -102,12 +107,14 @@ jobs:
           version=${RELEASE_TAG#v}
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test -f "release/NoxPlayer_Setup_$version.exe"
+          test -f "release/NoxPlayer_Bridge_Setup.exe"
           test -f "release/NoxPlayer-Bridge-extension.zip"
           test -f "release/NoxPlayer-Bridge-Chrome-Web-Store.zip"
           (cd release && sha256sum --strict --check SHA256SUMS.txt)
           gh release create "$RELEASE_TAG" --verify-tag --title "NoxPlayer $version" --notes-file RELEASE_NOTES.md \
             "release/NoxPlayer_Setup_$version.exe" \
             release/NoxPlayer-portable-win-x64.zip \
+            release/NoxPlayer_Bridge_Setup.exe \
             release/NoxPlayer-Bridge-extension.zip \
             release/NoxPlayer-Bridge-Chrome-Web-Store.zip \
             release/SHA256SUMS.txt
