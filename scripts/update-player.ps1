@@ -45,27 +45,23 @@ try {
     }
 
     $installed = [version](Get-Item -LiteralPath $player).VersionInfo.FileVersion
-    $repo = 'evgen8246/NoxPlayer'
-    $api = "https://api.github.com/repos/$repo/releases/latest"
+    $releases = 'https://github.com/evgen8246/NoxPlayer/releases'
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Write-Host 'Проверка обновлений NoxPlayer…'
-    $release = Invoke-RestMethod -Uri $api -TimeoutSec 20 -Headers @{ Accept = 'application/vnd.github+json' }
-    if ($release.draft -or $release.prerelease -or $release.tag_name -cnotmatch '\Av(\d+)\.(\d+)\.(\d+)\z') {
-        throw 'GitHub не вернул стабильный релиз плеера.'
+    $checksums = (Invoke-WebRequest -Uri "$releases/latest/download/SHA256SUMS.txt" -UseBasicParsing -TimeoutSec 20).Content
+    if ($checksums -is [byte[]]) { $checksums = [Text.Encoding]::ASCII.GetString($checksums) }
+    $entries = [regex]::Matches($checksums, '(?m)^([a-f0-9]{64})  (NoxPlayer_Setup_([0-9]+\.[0-9]+\.[0-9]+)\.exe)\r?$')
+    if ($entries.Count -ne 1) {
+        throw 'Для установщика последнего релиза не найдена однозначная контрольная сумма SHA-256.'
     }
-    $version = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
+    $expectedHash = $entries[0].Groups[1].Value
+    $name = $entries[0].Groups[2].Value
+    $version = $entries[0].Groups[3].Value
     $target = [version]"$version.0"
     if ($target -le $installed) {
         $null = Show-UpdateMessage 'Установлена последняя версия NoxPlayer.'
         return
     }
-
-    $name = "NoxPlayer_Setup_$version.exe"
-    $assets = @($release.assets | Where-Object { $_.name -ceq $name -and $_.state -eq 'uploaded' })
-    if ($assets.Count -ne 1 -or $assets[0].digest -cnotmatch '\Asha256:([a-f0-9]{64})\z') {
-        throw 'Для установщика не найдена контрольная сумма SHA-256.'
-    }
-    $expectedHash = $Matches[1]
 
     if ((Show-UpdateMessage "Доступен NoxPlayer $version. Скачать и установить обновление? Во время установки плеер закроется." 'YesNo' 'Question') -ne 'Yes') {
         return
@@ -75,7 +71,7 @@ try {
     New-Item -Path $workDir -ItemType Directory | Out-Null
     $installer = Join-Path $workDir $name
     Write-Host "Скачивание NoxPlayer $version…"
-    Invoke-WebRequest -Uri "https://github.com/$repo/releases/download/v$version/$name" -UseBasicParsing -OutFile $installer -TimeoutSec 300
+    Invoke-WebRequest -Uri "$releases/download/v$version/$name" -UseBasicParsing -OutFile $installer -TimeoutSec 300
     $installerFile = [IO.File]::OpenRead($installer)
     if ((Get-FileHash -InputStream $installerFile -Algorithm SHA256).Hash -ne $expectedHash) {
         throw 'Контрольная сумма установщика не совпала.'
