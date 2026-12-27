@@ -118,6 +118,7 @@ function isStreamUrl(url) {
 const STREAM_CONTENT_TYPES = {
   "application/vnd.apple.mpegurl": "HLS",
   "application/x-mpegurl": "HLS",
+  "application/mpegurl": "HLS",
   "audio/mpegurl": "HLS",
   "audio/x-mpegurl": "HLS",
   "application/dash+xml": "DASH",
@@ -127,8 +128,7 @@ const STREAM_CONTENT_TYPES = {
 
 function responseContentType(responseHeaders) {
   const header = (responseHeaders || []).find((h) => (h.name || "").toLowerCase() === "content-type");
-  const type = (header?.value || "").toLowerCase().split(";", 1)[0].trim();
-  return type;
+  return (header?.value || "").toLowerCase().split(";", 1)[0].trim();
 }
 
 function detectQualityTag(url, fallbackTag) {
@@ -188,9 +188,10 @@ chrome.webRequest.onHeadersReceived.addListener(
         details.statusCode === 204 || details.statusCode === 205) return;
     const contentType = responseContentType(details.responseHeaders);
     const tag = Object.hasOwn(STREAM_CONTENT_TYPES, contentType) ? STREAM_CONTENT_TYPES[contentType] : "";
-    if (tag || (["", "application/octet-stream", "binary/octet-stream", "text/plain"].includes(contentType) &&
-        (isStreamUrl(details.url) || isStreamUrl(request.sourceUrl)))) {
-      queued(() => recordStream(details, request, tag || ""));
+    const isErrorPage = contentType === "text/html" || contentType === "application/xhtml+xml" ||
+      contentType === "application/json" || contentType.endsWith("+json");
+    if (tag || (!isErrorPage && (isStreamUrl(details.url) || isStreamUrl(request.sourceUrl)))) {
+      queued(() => recordStream(details, request, tag));
     }
   },
   STREAM_REQUESTS,

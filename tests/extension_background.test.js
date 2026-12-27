@@ -70,6 +70,7 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
     bridge.request('https://cdn/error.m3u8', 'application/vnd.apple.mpegurl')(status);
   }
   bridge.request("https://cdn/login.mp4", "text/html")();
+  bridge.request("https://cdn/error.m3u8", "application/problem+json")();
   assert.strictEqual((await bridge.streams()).length, 1);
   bridge.request('https://cdn/master.m3u8', 'application/vnd.apple.mpegurl', '')();
   assert.strictEqual((await bridge.streams())[0].cookie, '');
@@ -86,10 +87,13 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
   assert.strictEqual((await bridge.streams()).length, 1);
 
   // Extensionless requests still come through by Content-Type, with headers.
-  bridge.request('https://cdn/stream?id=7', 'application/x-mpegurl')();
+  bridge.request('https://cdn/stream?id=7', 'application/mpegurl')();
   list = await bridge.streams();
   assert.strictEqual(list[0].cookie, 's=1');
   assert.strictEqual(list.length, 2);
+
+  bridge.request('https://cdn/legacy.webm', 'application/x-download')();
+  assert.strictEqual((await bridge.streams())[0].url, 'https://cdn/legacy.webm');
 
   // A stream address inside another address counts; page assets do not.
   bridge.request('https://proxy/get?u=https://cdn/nested.mpd?x=1', 'text/plain')();
