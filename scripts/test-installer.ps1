@@ -69,6 +69,30 @@ try {
         throw 'Expected a single uninstaller in the installation directory.'
     }
 
+    # Exercise the real registration command against the installed executable.
+    $hostKey = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.miniplayer.bridge'
+    if (Test-Path -LiteralPath $hostKey) { throw 'The installer test requires a clean Native Messaging registry.' }
+    $previousConfig = $env:NOXPLAYER_CONFIG_DIR
+    $env:NOXPLAYER_CONFIG_DIR = Join-Path $work 'Bridge settings'
+    try {
+        $extensionId = 'abcdefghijklmnopabcdefghijklmnop'
+        $registration = Start-Process $player -ArgumentList '--register-chrome-store', $extensionId -Wait -PassThru
+        if ($registration.ExitCode -ne 0) { throw 'Installed player could not register Native Messaging.' }
+        $manifestPath = (Get-Item -LiteralPath $hostKey).GetValue('')
+        if ($manifestPath -ne (Join-Path $env:NOXPLAYER_CONFIG_DIR 'native_host_chrome.json')) {
+            throw "Unexpected Native Messaging manifest path: $manifestPath"
+        }
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        if ($manifest.name -ne 'com.miniplayer.bridge' -or $manifest.type -ne 'stdio' -or
+            $manifest.path -ne $player -or @($manifest.allowed_origins).Count -ne 1 -or
+            $manifest.allowed_origins[0] -ne "chrome-extension://$extensionId/") {
+            throw 'Native Messaging manifest does not point to the installed player and expected extension.'
+        }
+    } finally {
+        $env:NOXPLAYER_CONFIG_DIR = $previousConfig
+        if (Test-Path -LiteralPath $hostKey) { Remove-Item -LiteralPath $hostKey }
+    }
+
     & (Join-Path $PSScriptRoot 'test-windows.ps1') -Player $player -UrlTest
 }
 finally {
