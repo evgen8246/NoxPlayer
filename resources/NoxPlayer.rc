@@ -56,7 +56,7 @@ BEGIN
     PUSHBUTTON      "Отмена", IDCANCEL, 215, 86, 55, 15
 END
 
-IDD_SETTINGS DIALOGEX 0, 0, 320, 282
+IDD_SETTINGS DIALOGEX 0, 0, 320, 304
 STYLE DS_SETFONT | WS_POPUP
 CAPTION "Настройки NoxPlayer"
 FONT 9, "Segoe UI"
@@ -89,9 +89,10 @@ BEGIN
     EDITTEXT        IDC_SETTINGS_CONFIG_DIR, 84, 200, 224, 14, ES_READONLY | ES_AUTOHSCROLL
 
     PUSHBUTTON      "Открыть mpv.log", IDC_SETTINGS_OPEN_LOG, 12, 232, 92, 16
-    DEFPUSHBUTTON   "Сохранить", IDOK, 194, 232, 56, 16
-    PUSHBUTTON      "Отмена", IDCANCEL, 254, 232, 56, 16
+    PUSHBUTTON      "Проверить обновления", IDC_SETTINGS_CHECK_UPDATES, 112, 232, 114, 16
+    DEFPUSHBUTTON   "Сохранить", IDOK, 194, 254, 56, 16
+    PUSHBUTTON      "Отмена", IDCANCEL, 254, 254, 56, 16
 
-    LTEXT           "project by evgen8246", -1, 12, 260, 180, 12
-    RTEXT           "", IDC_SETTINGS_VERSION, 194, 260, 114, 12
+    LTEXT           "project by evgen8246", -1, 12, 282, 180, 12
+    RTEXT           "", IDC_SETTINGS_VERSION, 194, 282, 114, 12
 END
