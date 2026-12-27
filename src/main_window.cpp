@@ -441,6 +441,10 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             handle_drop(reinterpret_cast<HDROP>(wp));
             return 0;
 
+        case WM_ENDSESSION:
+            if (wp && (lp & ENDSESSION_CLOSEAPP)) DestroyWindow(hwnd_);
+            return 0;
+
         case WM_DESTROY:
             shutdown();
             PostQuitMessage(startup_failed_ ? 1 : 0);

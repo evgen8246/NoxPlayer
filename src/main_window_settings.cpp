@@ -2,9 +2,11 @@
 #include "window_appearance.hpp"
 
 #include <windows.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <format>
 #include <functional>
 
@@ -18,6 +20,32 @@ struct SettingsDialogState {
     bool picture_in_picture = false;
     std::function<void()> open_log;
 };
+
+void check_for_updates(HWND dialog) {
+    std::wstring executable(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
+    if (!length || length >= executable.size()) {
+        MessageBoxW(dialog, L"Не удалось определить папку плеера.", L"NoxPlayer", MB_OK | MB_ICONERROR);
+        return;
+    }
+    executable.resize(length);
+    const auto updater = std::filesystem::path(executable).parent_path() / L"update-player.ps1";
+    if (GetFileAttributesW(updater.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        MessageBoxW(dialog, L"Автообновление доступно для версии NoxPlayer, установленной через установщик.",
+            L"NoxPlayer", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+
+    wchar_t system_dir[MAX_PATH];
+    const UINT system_length = GetSystemDirectoryW(system_dir, MAX_PATH);
+    if (system_length && system_length < MAX_PATH) {
+        const auto powershell = std::filesystem::path(system_dir) / L"WindowsPowerShell\\v1.0\\powershell.exe";
+        const auto arguments = std::format(L"-NoProfile -ExecutionPolicy Bypass -File \"{}\"", updater.native());
+        if (reinterpret_cast<INT_PTR>(ShellExecuteW(dialog, L"open", powershell.c_str(), arguments.c_str(),
+                system_dir, SW_SHOWNORMAL)) > 32) return;
+    }
+    MessageBoxW(dialog, L"Не удалось запустить проверку обновлений.", L"NoxPlayer", MB_OK | MB_ICONERROR);
+}
 
 INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
     if (const auto styled = style_player_dialog(dialog, message, wp, lp)) return styled;
@@ -66,6 +94,10 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
     if (!state) return FALSE;
 
     switch (LOWORD(wp)) {
+        case IDC_SETTINGS_CHECK_UPDATES:
+            check_for_updates(dialog);
+            return TRUE;
+
         case IDC_SETTINGS_OPEN_LOG:
             state->open_log();
             return TRUE;

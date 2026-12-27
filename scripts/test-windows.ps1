@@ -251,6 +251,10 @@ public static class NoxSmokeWindow {
         return CheckDlgButton(dialog, 1111, 1) && PostMessage(dialog, 0x0111, new UIntPtr(1), IntPtr.Zero);
     }
 
+    public static bool HasUpdateButton(IntPtr dialog) {
+        return IsWindowVisible(GetDlgItem(dialog, 1112));
+    }
+
     public static bool SendVideoDoubleClick(IntPtr overlay) {
         if (overlay == IntPtr.Zero || !GetClientRect(overlay, out Rect rect)) return false;
         int x = rect.Right / 2, y = rect.Bottom / 2;
@@ -436,6 +440,7 @@ public static class NoxSmokeWindow {
         Start-Sleep -Milliseconds 100
     }
     if ($settingsDialog -eq [IntPtr]::Zero) { throw 'Settings did not show the PiP checkbox.' }
+    if (![NoxSmokeWindow]::HasUpdateButton($settingsDialog)) { throw 'Settings did not show the update button.' }
     $normalBounds = [NoxSmokeWindow]::Bounds($process.MainWindowHandle)
     if (![NoxSmokeWindow]::EnablePictureInPicture($settingsDialog)) { throw 'Could not set PiP in settings.' }
     for ($attempt = 0; $attempt -lt 50; $attempt++) {

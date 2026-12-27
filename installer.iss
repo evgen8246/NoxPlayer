@@ -37,6 +37,7 @@ Name: "browserext"; Description: "Настроить NoxPlayer Bridge для Chr
 
 [Files]
 Source: "dist\NoxPlayer.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "scripts\update-player.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\libmpv-2.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\THIRD_PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\LICENSE.LGPL"; DestDir: "{app}"; Flags: ignoreversion
