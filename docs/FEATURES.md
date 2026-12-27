@@ -50,8 +50,8 @@
 | SMTC (системные медиакнопки) | [smtc_controller.cpp](../src/smtc_controller.cpp) | Управление воспроизведением с клавиатуры и оверлея Windows через WinRT ABI. |
 | Прогресс на панели задач | [taskbar_progress.cpp](../src/taskbar_progress.cpp) | `ITaskbarList3`: прогресс и состояние (воспроизведение / пауза). |
 | Native Messaging + регистрация браузера | [browser_registration.cpp](../src/browser_registration.cpp), [ipc_bridge.cpp](../src/ipc_bridge.cpp), [main.cpp](../src/main.cpp) | CLI-флаги `--native-host` и `--register-browser <ID>`. Создаёт `native_host.json` / `native_host.bat` и пишет в `HKCU`. |
-| Расширение `NoxPlayer Bridge 1.3.5` | [browser_extension/background.js](../browser_extension/background.js), [manifest.json](../browser_extension/manifest.json), [popup.js](../browser_extension/popup.js) | MV3, перехват `.m3u8`/`.mpd`/`.mp4`/`.webm` и ответов по `Content-Type` (`onHeadersReceived`), включая вложенные `iframe` (Kodik, Yummy и др.). Сохраняет `Referer`/`Origin`/`User-Agent`/`Cookie`, фильтрует сегменты, передаёт варианты качества, ставит видео в браузере на паузу. |
-| Автоустановщик расширения | [browser_extension/install.bat](../browser_extension/install.bat), [browser_extension/install.ps1](../browser_extension/install.ps1) | Ручной выбор браузера (Chrome, Edge, Brave, Yandex, Vivaldi, Opera или свой `.exe`), автопоиск ID, регистрация Native Messaging. |
+| Расширение `NoxPlayer Bridge 1.3.5` | [browser_extension/background.js](../browser_extension/background.js), [manifest.json](../browser_extension/manifest.json), [popup.js](../browser_extension/popup.js) | MV3, перехват `.m3u8`/`.mpd`/`.mp4`/`.webm` и ответов по `Content-Type` (`onHeadersReceived`), включая вложенные `iframe` (Kodik, Yummy и др.). Сохраняет `Referer`/`Origin`/`User-Agent`/`Cookie`, фильтрует сегменты, передаёт варианты качества, ставит видео в браузере на паузу после подтверждения запуска потока в плеере. |
+| Настройка Bridge | [Установщик плеера](../installer.iss), [отдельный установщик](../installer-bridge.iss), [помощник](../browser_extension/install.ps1) | В мастере плеера выбор доступен до установки, в отдельном мастере — на последней странице. Помощник открывает страницу расширений Chrome или Яндекс Браузера, ищет ID до двух минут после запроса загрузки и регистрирует Native Messaging. [Первое подключение](../browser_extension/README.md) требует подтверждения в браузере. |
 
 ## 5. Хранилище конфигурации (`%APPDATA%\MiniPlayer\` или `NOXPLAYER_CONFIG_DIR`)
 
@@ -66,7 +66,7 @@
 
 ## 6. Тесты и CI/CD
 
-- **Переносимые C++ тесты (`tests/`):** `http_media_url`, `hud_layout`, `ipc_bridge`, `json_text`, `launch_inputs`, `media_request`, `playback`, `playlist`, `quality`, `recent`, `scrub_throttle`, `settings`, `single_instance`, `thumbnail_cache`, `thumbnails`.
-- **JS тесты расширения:** `tests/extension_background.test.js`.
-- **PowerShell E2E-скрипты:** `scripts/test-windows.ps1`, `scripts/test-installer.ps1`, `scripts/measure-startup.ps1`.
+- [Переносимые тесты C++](../CMakeLists.txt) проверяют очередь и импорт, HUD, кадры оверлея, JSON, запросы медиа, параметры запуска, перемотку, URL, настройки, качество, воспроизведение и кэш миниатюр.
+- В Windows CTest дополнительно запускает `recent`, `single-instance` и `ipc-bridge`. Миниатюры на реальных видео проверяет [test-windows.ps1](../scripts/test-windows.ps1).
+- [Тест расширения](../tests/extension_background.test.js) запускается через Node.js. [test-installer.ps1](../scripts/test-installer.ps1) вызывает [test-installed-bridge.cjs](../scripts/test-installed-bridge.cjs) при передаче пути к браузеру.
 - **GitHub Actions (`.github/workflows/windows.yml`)** собирает и проверяет проект на `windows-2022` и `windows-2025`. По тегу `vX.Y.Z` публикуются `NoxPlayer_Setup_X.Y.Z.exe`, `NoxPlayer-portable-win-x64.zip`, `NoxPlayer_Bridge_Setup.exe`, `NoxPlayer-Bridge-extension.zip`, `NoxPlayer-Bridge-Chrome-Web-Store.zip` и `SHA256SUMS.txt`.

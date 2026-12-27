@@ -1,6 +1,6 @@
 # Разработка NoxPlayer
 
-> Описание архитектуры и история выпусков по `1.6.12` находятся в [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md), реестр функций — в [FEATURES.md](FEATURES.md). [Последний стабильный выпуск](https://github.com/evgen8246/NoxPlayer/releases/latest).
+> Описание архитектуры и история выпусков находятся в [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md), реестр функций — в [FEATURES.md](FEATURES.md). [Последний стабильный выпуск](https://github.com/evgen8246/NoxPlayer/releases/latest).
 
 ## Сборка Windows x64
 
@@ -13,7 +13,7 @@ build_release.bat
 ctest --test-dir build-release -C Release --output-on-failure
 ```
 
-Скрипты проверяют SHA‑256 закреплённых пакетов. Первый устанавливает libmpv (и FFmpeg для тестовых фикстур в CI) и создаёт импортную библиотеку MSVC. Второй собирает Vulkan Loader из исходников. Раскладка SDK описана в [инструкции](../third_party/mpv/README.txt).
+Скрипты проверяют SHA‑256 закреплённых пакетов. Первый устанавливает libmpv и FFmpeg для тестовых видео и создаёт импортную библиотеку MSVC. Второй собирает Vulkan Loader из исходников. Раскладка SDK описана в [инструкции](../third_party/mpv/README.txt).
 
 `build_release.bat` пересоздаёт каталог `dist/`. Для установки скомпилируйте [installer.iss](../installer.iss) в Inno Setup. Установщик выводится в `out_installer/`. Для портативного запуска сохраняйте все файлы `dist/` вместе.
 
@@ -38,17 +38,24 @@ ISCC.exe "/DBridgeVersion=$version" installer-bridge.iss
 | [single_instance.cpp](../src/single_instance.cpp), [launch_inputs.cpp](../src/launch_inputs.cpp) | Передача файлов из Проводника работающему плееру с тем же каталогом настроек. |
 | [browser_registration.cpp](../src/browser_registration.cpp), [json_text.cpp](../src/json_text.cpp) | Регистрация в реестре HKCU для Chrome/Edge; разбор и экранирование JSON (переносимый) |
 | [hud_layout.hpp](../src/hud_layout.hpp), [hud_layout.cpp](../src/hud_layout.cpp) | Чистая геометрия HUD и мини-окна, покрыта тестом |
-| [browser_extension/](../browser_extension/) | Расширение Manifest V3 `NoxPlayer Bridge` v1.3.5 (`chrome.storage.session`, `onBeforeSendHeaders` + `onHeadersReceived`, выбор качества, автоустановщик `install.bat`) |
+| [browser_extension/](../browser_extension/) | Расширение Manifest V3 `NoxPlayer Bridge` v1.3.5 (`chrome.storage.session`, `onBeforeSendHeaders` + `onHeadersReceived`, выбор качества, помощник `install.bat`) |
 | [mpv_engine.cpp](../src/mpv_engine.cpp), [playback_state.hpp](../src/playback_state.hpp) | Сеанс libmpv, открытие медиа и обработка событий |
 | [mpv_commands.cpp](../src/mpv_commands.cpp), [mpv_metadata.cpp](../src/mpv_metadata.cpp), [mpv_log.cpp](../src/mpv_log.cpp) | Управление воспроизведением, чтение свойств и освобождение узлов libmpv, журнал |
 | [playback_events.hpp](../src/playback_events.hpp), [playback_options.hpp](../src/playback_options.hpp), [playback_format.cpp](../src/playback_format.cpp) | Автопереход, буферизация, общие лимиты и форматирование |
 | [overlay_menus.cpp](../src/overlay_menus.cpp), [playlist_viewport.hpp](../src/playlist_viewport.hpp) | Меню, отрисовка видимых строк плейлиста и выбор строки мышью |
 | [overlay_window.cpp](../src/overlay_window.cpp), [overlay_input.cpp](../src/overlay_input.cpp), [overlay_draw.cpp](../src/overlay_draw.cpp), [overlay_home.cpp](../src/overlay_home.cpp), [overlay_graphics.cpp](../src/overlay_graphics.cpp) | Жизненный цикл HUD, ввод (включая ресайз за края и `hover_target_id()`), стартовая страница, мини-окно, ползунок громкости, кэш `IDWriteTextLayout` и ресурсы DirectX |
-| [media_import.cpp](../src/media_import.cpp), [media_inputs.cpp](../src/media_inputs.cpp), [playlist_import.cpp](../src/playlist_import.cpp), [playlist_model.cpp](../src/playlist_model.cpp) | ImportWorker управляет очередью и отменой. prepare_import формирует записи и выбирает файл среди соседних видео. PlaylistModel применяет готовую группу в потоке окна. |
+| [playback_queue.cpp](../src/playback_queue.cpp), [playlist_model.cpp](../src/playlist_model.cpp) | Правила замены и пополнения очереди, отмена импорта и выбор текущего элемента. |
+| [media_import.cpp](../src/media_import.cpp), [media_inputs.cpp](../src/media_inputs.cpp), [playlist_import.cpp](../src/playlist_import.cpp) | ImportWorker обрабатывает задания в фоне. prepare_import формирует записи и выбирает файл среди соседних видео. Готовая группа применяется в потоке окна. |
 | [thumb_generator.cpp](../src/thumb_generator.cpp), [thumb_decoder.cpp](../src/thumb_decoder.cpp), [thumb_cache.cpp](../src/thumb_cache.cpp) | Рабочий поток миниатюр, ленивый libmpv (`MPV_RENDER_API_TYPE_SW`) и LRU |
 | [player_settings.cpp](../src/player_settings.cpp), [app_config.cpp](../src/app_config.cpp), [smtc_controller.cpp](../src/smtc_controller.cpp), [taskbar_progress.cpp](../src/taskbar_progress.cpp) | Настройки, системные медиакнопки и прогресс на панели задач |
 
 Для работы над макетом используйте [конструктор дизайна](../design/editor/README.md). Нативный интерфейс определяется ресурсами и кодом Win32. Пакеты содержат [mpv.conf](../mpv.conf), а режим буферизации и проверку TLS при открытии URL задаёт `MpvEngine` через параметры конкретного сетевого файла.
+
+## Обновление и установка
+
+Из [диалога настроек](../src/main_window_settings.cpp) установленный плеер запускает [update-player.ps1](../scripts/update-player.ps1). Скрипт проверяет выпуск на GitHub, запрашивает подтверждение, сверяет SHA‑256 установщика с `SHA256SUMS.txt` и запускает обновление в текущую папку. Портативная версия обновляется вручную.
+
+Оба установщика используют [один помощник Bridge](../browser_extension/install.ps1). При обычной установке плеера задача `browserext` выбирается до копирования файлов. Отдельный установщик запускает помощник с последней страницы. При тихой установке оба пропускают интерактивную настройку.
 
 ## Границы модулей
 
@@ -90,6 +97,18 @@ CMake собирает переносимое ядро `nox_core` для при�
 
 ## Проверки
 
+Для быстрой проверки расширения выполните `node tests/extension_background.test.js`. Для проверки регистрации и передачи видео в Chrome на чистой Windows используйте PowerShell 7 и Node.js. Для генерации видео нужен `third_party/mpv/bin/ffmpeg.exe` из `scripts/setup-libmpv.ps1`. После сборки обоих установщиков из корня проекта выполните
+
+```powershell
+$installer = (Resolve-Path ./out_installer/NoxPlayer_Setup_1.6.15.exe).Path
+$bridgeInstaller = (Resolve-Path ./out_installer/NoxPlayer_Bridge_Setup.exe).Path
+$chrome = "$env:ProgramFiles/Google/Chrome/Application/chrome.exe"
+./scripts/test-installer.ps1 -Installer $installer -BridgeInstaller $bridgeInstaller -Browser $chrome
+./scripts/test-installer.ps1 -Installer $installer -Browser $chrome -Upgrade -UpgradeFrom 1.6.14
+```
+
+Сценарии Яндекс Браузера вынесены в [отложенные проверки](deferred-checks.md).
+
 Переносимые тесты (`nox_core`) проверяют разбор JSON, геометрию HUD, очередь, отмену импорта, геометрию списка, перемотку, разбор URL, чтение и запись настроек, обработку конца файла, буферизацию и кэш миниатюр. Если установлен Node.js, `ctest` запускает и тест расширения браузера. На Windows добавляются `recent`, `single-instance` и `ipc-bridge`, а `thumbnails-test` запускается из `scripts/test-windows.ps1` на реальных видеофикстурах. Для переносимой сборки нужен компилятор C++20 с поддержкой `std::format` (например, GCC 14). На Linux выполните
 
 ```sh
@@ -104,4 +123,4 @@ ctest --test-dir build-tests --output-on-failure
 
 ## Выпуск
 
-Обновите версию в `project()` файла CMakeLists.txt и заметки к выпуску. Ресурсы EXE и манифест получают версию из CMake, установщик — из собранного EXE. После проверок тег `vX.Y.Z` запускает сборку и публикацию. GitHub Actions публикует установщик и портативный ZIP только после прохождения обеих Windows-сборок и сверки SHA‑256. Пакеты для публикации берутся из сборки Windows Server 2022.
+Обновите версию в `project()` файла CMakeLists.txt и заметки к выпуску. Ресурсы EXE и манифест получают версию из CMake, установщик — из собранного EXE. После проверок тег `vX.Y.Z` запускает сборку и публикацию. GitHub Actions публикует оба установщика, портативный ZIP, два ZIP расширения и `SHA256SUMS.txt` только после прохождения обеих Windows-сборок и сверки SHA‑256. Пакеты для публикации берутся из сборки Windows Server 2022.

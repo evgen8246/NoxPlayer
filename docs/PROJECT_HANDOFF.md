@@ -3,7 +3,7 @@
 > **Актуальная версия:** `1.6.15` ([релиз v1.6.15](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.15))<br>
 > **Реестр всех функций:** [docs/FEATURES.md](FEATURES.md)<br>
 
-В версии 1.6.8 (вошла в выпуск 1.6.9) добавлен выбор качества видео (в меню «аудио и субтитры»), расширение **NoxPlayer Bridge 1.3.0** (перехват `Content-Type`, `.mp4`/`.webm`, сохранение `Referer`/`Cookie`, фильтрация сегментов, передача вариантов качества), GPU-апскейлер **Anime4K v4.0.1 GLSL** (кнопка `AI`), а также ручной выбор браузера в `install.ps1`.
+> **Основная ветка** — `main`. Исходники выпуска закреплены тегом `v1.6.15`. Для сборки и проверки см. [руководство разработчика](development.md), для подключения Bridge 1.3.5 — [инструкцию расширения](../browser_extension/README.md).
 > **Репозиторий:** https://github.com/evgen8246/NoxPlayer  
 > **Назначение документа:** полная техническая точка входа для любого разработчика или AI-агента, продолжающего работу над NoxPlayer без контекста прошлых сессий.
 
@@ -20,10 +20,10 @@
   - `OverlayWindow` — отдельное owned-окно с Direct3D 11 + Direct2D 1.1 + DirectComposition + DirectWrite (`WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TOOLWINDOW`).
 - **Интеграции Windows:** SMTC (системные медиакнопки через WinRT ABI), прогресс на панели задач (`ITaskbarList3`), Native Messaging host (HKCU Chrome/Edge) + Named Pipe (`\\.\pipe\MiniPlayerIpc`).
 - **Хранилище данных:** `%APPDATA%\MiniPlayer\` (имя каталога сохранено для совместимости; переопределяется абсолютным путём в `NOXPLAYER_CONFIG_DIR`).
-- **Установщик и CI:** Inno Setup 6 (`installer.iss`), GitHub Actions (`.github/workflows/windows.yml` на `windows-2022` и `windows-2025`).
+- **Установщик и CI:** Inno Setup 6 (`installer.iss`, `installer-bridge.iss`), GitHub Actions (`.github/workflows/windows.yml` на `windows-2022` и `windows-2025`).
 
 ### Жёсткие архитектурные и визуальные правила
-1. **Стиль стекла HUD и тема:** цвета, прозрачность, ободки и базовые размеры элементов заданы в [design_theme.hpp](../src/design_theme.hpp) (строго по `noxplayer-theme (8).json` / `design/editor/theme.js`). `draw_themed_glass()` ([overlay_glass.cpp](../src/overlay_glass.cpp)) повторяет CSS конструктора: размывает и подкрашивает фон, рисует тень, заливку, блик в полную силу темы и ободок. Кадр видео для размытия даёт [backdrop_capture.cpp](../src/backdrop_capture.cpp) (`Windows.Graphics.Capture`, Windows 11). Диалоги (`IDD_SETTINGS`, `IDD_OPEN_URL`) непрозрачны: их фон — готовая картинка из `copy_dialog_backdrop()`, поэтому прозрачность темы (`54%` и `22%`) не затрагивает текст и поля.
+1. **Стиль стекла HUD и тема:** цвета, прозрачность, ободки и базовые размеры элементов заданы в [design_theme.hpp](../src/design_theme.hpp) (макет в `design/editor/theme.js`). `draw_themed_glass()` ([overlay_glass.cpp](../src/overlay_glass.cpp)) повторяет CSS конструктора: размывает и подкрашивает фон, рисует тень, заливку, блик в полную силу темы и ободок. Кадр видео для размытия даёт [backdrop_capture.cpp](../src/backdrop_capture.cpp) (`Windows.Graphics.Capture`, Windows 11). Диалоги (`IDD_SETTINGS`, `IDD_OPEN_URL`) непрозрачны: их фон — готовая картинка из `copy_dialog_backdrop()`, поэтому прозрачность темы (`54%` и `22%`) не затрагивает текст и поля.
 2. **Не парсить Kodik в C++:** ссылки обфусцируются и живут ограниченное время. Перехват `.m3u8`/`.mpd` + заголовков (`Referer`, `Origin`, `User-Agent`, `Cookie`) выполняется в браузерном расширении MV3 через `chrome.webRequest.onBeforeSendHeaders` со `["requestHeaders", "extraHeaders"]`.
 3. **Сброс заголовков на локальных файлах:** `MpvEngine::load_file()` обязан очищать `referrer`, `user-agent`, `http-header-fields` и `force-media-title`, чтобы они не протекали из предыдущего сетевого потока.
 4. **Миниатюры (`ThumbGenerator`):** для сетевых URL (содержащих `://`) генерация миниатюр отключена.
@@ -40,20 +40,25 @@ NoxPlayer/
 ├── CMakeLists.txt                # Проект CMake, переносимые тесты + NoxPlayer WIN32
 ├── build_release.bat             # Сборка Release x64 и упаковка dist/
 ├── installer.iss                 # Inno Setup 6 установщик (out_installer/, включает browser_extension/)
+├── installer-bridge.iss          # Отдельный установщик Bridge
 ├── mpv.conf                      # Базовый конфиг libmpv + HLS/RAM-буфер + reconnect
 ├── README.md                     # Пользовательское руководство
 ├── RELEASE_NOTES.md              # Заметки к текущему релизу
 ├── .github/workflows/windows.yml # CI: windows-2022, windows-2025, publish по тегу vX.Y.Z
-├── browser_extension/            # Расширение Chrome/Edge NoxPlayer Bridge v1.3.5 (MV3)
+├── browser_extension/            # Расширение для Google Chrome и Яндекс Браузера NoxPlayer Bridge v1.3.5 (MV3)
 │   ├── manifest.json             # permissions: webRequest, tabs, scripting, nativeMessaging, storage
 │   ├── background.js             # Перехват .m3u8/.mpd, chrome.storage.session, фильтр типов webRequest
 │   ├── popup.html / popup.js     # UI списка потоков с логотипом NoxPlayer и защитой от двойного клика
-│   ├── install.bat / install.ps1 # Автоматическая установка и регистрация Native Messaging
+│   ├── install.bat / install.ps1 # Выбор браузера, поиск ID и регистрация Native Messaging
 │   └── README.md                 # Установка и регистрация расширения
 ├── design/
 │   └── editor/                   # Интерактивный конструктор дизайна (index.html, theme.js, app.js, style.css)
 ├── docs/
 │   ├── development.md            # Инструкция по сборке, тестам и выпуску
+│   ├── FEATURES.md               # Функции и соответствующие исходники
+│   ├── deferred-checks.md        # Проверки, для которых пока нет окружения
+│   ├── chrome-web-store.md       # Материалы для будущей публикации
+│   ├── chrome-web-store-privacy.md # Политика конфиденциальности Bridge
 │   └── PROJECT_HANDOFF.md        # Этот документ
 ├── resources/
 │   ├── app.ico, app.manifest.in  # Иконка (16–256 px), PerMonitorV2, longPathAware
@@ -63,6 +68,9 @@ NoxPlayer/
 │   ├── setup-libmpv.ps1          # Загрузка проверенных по SHA-256 libmpv (и FFmpeg только для CI-тестов), генерация mpv.lib
 │   ├── setup-vulkan-loader.ps1   # Сборка Vulkan Loader из исходников
 │   ├── measure-startup.ps1       # Замеры отклика окна и начала воспроизведения
+│   ├── update-player.ps1         # Проверка версии, загрузка и проверка установщика
+│   ├── package-chrome-extension.ps1 # ZIP для магазина
+│   ├── test-installed-bridge.cjs  # Проверка установленного моста в браузере
 │   ├── test-windows.ps1          # E2E-проверки на PowerShell 7 (плейлист, скраб, миниатюры, HTTP/HTTPS URL)
 │   └── test-installer.ps1        # Проверка чистой установки, удаления и обновления с 1.1.0 и 1.6.14
 ├── src/
@@ -76,6 +84,8 @@ NoxPlayer/
 │   ├── player_settings.hpp/.cpp  # Переносимый разбор и запись настроек
 │   ├── playback_options.hpp      # Лимиты и пресеты буфера, скорости, громкости, масштаба
 │   ├── playback_format.hpp/.cpp  # Форматирование времени, скорости и перемотки
+│   ├── browser_registration.cpp  # Регистрация Native Messaging для текущего пользователя
+│   ├── media_request.hpp/.cpp    # Разбор запроса Bridge и проверка URL
 │   ├── ipc_bridge.hpp/.cpp       # Native Messaging (Win32 ReadFile/WriteFile, UTF-8/Unicode JSON) + Named Pipe
 │   ├── main_window.hpp/.cpp      # Главное окно, цикл сообщений, автоскрытие курсора
 │   ├── main_window_layout.cpp    # Геометрия окна, fullscreen, расчёт перекрытия Z-order и мини-окно (PiP)
@@ -98,6 +108,8 @@ NoxPlayer/
 │   ├── overlay_menus.cpp         # Всплывающие меню (скорость, аудио/субтитры с обрезкой/скроллом) и панель плейлиста
 │   ├── playlist_viewport.hpp     # Диапазон видимых строк и координаты выбора
 │   ├── overlay_input.cpp         # Ввод мыши, скраббинг, ресайз за 8 краёв/углов окна
+│   ├── playback_queue.hpp/.cpp   # Открытие, добавление в очередь и отмена импорта
+│   ├── playlist_import.hpp/.cpp  # Подготовка элементов плейлиста
 │   ├── media_import.hpp/.cpp     # Фоновое сканирование папок с отменой
 │   ├── media_inputs.hpp/.cpp     # Фильтрация расширений, натуральная сортировка
 │   ├── playlist_model.hpp/.cpp   # Очередь воспроизведения
@@ -111,14 +123,13 @@ NoxPlayer/
 │   ├── thumbnail_request.hpp     # Допустимые пути и интервалы для миниатюр
 │   └── win_util.hpp/.cpp         # UTF-8/UTF-16 и current_exe_path()
 └── tests/
-    ├── playlist.cpp              # Переносимый тест очереди и импорта
-    ├── scrub_throttle.cpp        # Переносимый тест троттлинга перемотки
-    ├── http_media_url.cpp        # Переносимый тест валидации URL
-    ├── playback.cpp              # Конец файла, буферизация и позиция
-    ├── settings.cpp              # Настройки, пресеты и отображение времени
-│   ├── thumbnail_cache.cpp       # LRU, интервалы и запрет сетевых превью
-│   ├── recent.cpp                # Windows-тест истории недавних видео (входит в ctest)
-│   └── thumbnails.cpp            # Windows-тест миниатюр libmpv и сброса кэша
+    ├── extension_background.test.js # Обнаружение и передача потоков
+    ├── playlist.cpp              # Очередь и импорт
+    ├── media_request.cpp         # Проверка входных данных Bridge
+    ├── quality.cpp               # Выбор качества
+    ├── ipc_bridge.cpp            # Связь с плеером в Windows
+    ├── thumbnail_cache.cpp       # Кэш миниатюр
+    └── thumbnails.cpp            # Миниатюры libmpv на видеофикстурах
 ```
 
 ---
@@ -148,6 +159,15 @@ NoxPlayer/
 | **Архитектурный рефакторинг** | **`1.6.2`** | Вынесен `src/main_window_layout.cpp` (−274 строки в `main_window.cpp`), унифицированы `enter_auto_pip()` / `exit_pip()`, добавлены `current_exe_path()` и `OverlayWindow::hud_glass()`, удалены мёртвые константы `kMenuBottomOffset` и `kAvMenuHeight`. |
 | **Импорт и оконные режимы** | **`1.6.3`** | Подготовка плейлиста в фоновом потоке, отдельный разбор запросов браузера, исправления мини-окна, полноэкранного режима и выбора файла. |
 | **Открытие файлов из Проводника** | `1.6.4` | Передача файлов работающему плееру, сохранение положения окна и отменяемое ожидание клиента Named Pipe. |
+| Браузер и масштабирование | `1.6.5–1.6.6` | Выбор браузера, ZIP расширения и апскейлер Anime4K. |
+| Качество видео | `1.6.7–1.6.9` | Определение потока по Content-Type, выбор качества, единый источник версии плеера в CMake. |
+| Окно и таймлайн | `1.6.10–1.6.11` | Исправления изменения размеров окна, компактная панель, показ закэшированных участков Bridge и фильтрация повторов в очереди. |
+| Мини-плеер | `1.6.12` | Перетаскивание за видео и скрытие HUD при сворачивании. |
+| Воспроизведение из браузера | `1.6.13` | Подтверждение запуска потока перед паузой во вкладке, возврат при ошибке выбора качества и отмена импорта. |
+| Обновление плеера | `1.6.14` | Проверка выпуска из настроек, подтверждение, проверка SHA‑256 и установка в прежнюю папку. |
+| Установка Bridge | `1.6.15` | Один выбор в мастере плеера, открытие вкладки расширений и поиск ID в профилях выбранного браузера. |
+
+Подробности по версиям собраны в [истории изменений](../RELEASE_NOTES.md).
 
 ---
 
@@ -174,6 +194,4 @@ ctest --test-dir build-release -C Release --output-on-failure
 
 Настройки и панель URL используют общий тёмный стиль. Для управления окном проверьте обычный, развёрнутый, полноэкранный и компактный режимы. При изменении геометрии HUD сверяйте координаты в `scripts/test-windows.ps1`.
 
-Расширение отображается как NoxPlayer Bridge. Существующие идентификаторы IPC используются для совместимости с зарегистрированным расширением. При изменении моста проверьте регистрацию и передачу потока в Chrome и Edge.
-
-Открытые направления для развития включают группировку потоков по качеству, автоматические проверки браузерного моста, общий источник геометрии HUD для кода и тестов, а также подпись установщика и исполняемых файлов.
+Расширение отображается как NoxPlayer Bridge. Идентификаторы IPC сохранены для совместимости с зарегистрированным расширением. При изменении моста проверьте регистрацию и передачу потока в Google Chrome и Яндекс Браузере. Проверку штатной регистрации Яндекс Браузера на чистой Windows отслеживаем в [списке отложенных проверок](deferred-checks.md).
