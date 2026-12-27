@@ -17,6 +17,13 @@ ctest --test-dir build-release -C Release --output-on-failure
 
 `build_release.bat` пересоздаёт каталог `dist/`. Для установки скомпилируйте [installer.iss](../installer.iss) в Inno Setup. Установщик выводится в `out_installer/`. Для портативного запуска сохраняйте все файлы `dist/` вместе.
 
+Для отдельного установщика Bridge используйте [installer-bridge.iss](../installer-bridge.iss). Передайте версию из манифеста расширения как параметр Inno Setup.
+
+```powershell
+$version = (Get-Content browser_extension/manifest.json -Raw | ConvertFrom-Json).version
+ISCC.exe "/DBridgeVersion=$version" installer-bridge.iss
+```
+
 ## Устройство проекта
 
 | Участок | Ответственность |
