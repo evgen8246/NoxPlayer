@@ -10,16 +10,22 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
   const on = {};
   const sent = [];
+  const injections = [];
+  let documentId = "doc-1";
   const actions = [];
   const event = (name) => ({ addListener: (listener) => { on[name] = listener; } });
   const chrome = {
-    webRequest: { onBeforeSendHeaders: event('send'), onHeadersReceived: event('receive') },
+    webRequest: { onBeforeSendHeaders: event('send'), onHeadersReceived: event('receive'), onCompleted: event('completed'), onErrorOccurred: event('errored') },
     tabs: { onRemoved: event('removed'), onUpdated: event('updated') },
     runtime: {
       onMessage: event('message'),
       sendNativeMessage: (host, payload, done) => { actions.push('native'); sent.push(payload); done(nativeResponse); },
     },
-    scripting: { executeScript: async () => { actions.push('pause'); } },
+    scripting: { executeScript: async (request) => {
+      injections.push(request);
+      if (!request.target.documentIds.includes(documentId)) throw new Error('Document navigated');
+      actions.push('pause');
+    } },
     action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
     storage: { session: {
       get: async (key) => ({ [key]: store[key] }),
@@ -31,16 +37,18 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
   let id = 0;
   return {
     actions,
+    injections,
+    navigate: () => { documentId = 'doc-2'; },
     open: (stream) => new Promise((resolve) => on.message(
       { type: 'OPEN_IN_NOXPLAYER', tabId: 1, stream }, null, (reply) => resolve({ ...sent.at(-1), reply }))),
     streams: () => new Promise((resolve) =>
       on.message({ type: 'GET_STREAMS', tabId: 1 }, null, (reply) => resolve(reply.streams))),
     clear: () => new Promise((resolve) => on.message({ type: 'CLEAR_STREAMS', tabId: 1 }, null, resolve)),
-    request(url, contentType, cookie = 's=1') {
+    request(url, contentType, cookie = 's=1', tabId = 1) {
       const requestId = String(++id);
-      on.send({ tabId: 1, requestId, url, requestHeaders: [
+      on.send({ tabId, requestId, url, requestHeaders: [
         { name: 'Referer', value: 'https://site/' }, { name: 'Cookie', value: cookie }] });
-      return () => on.receive({ tabId: 1, requestId, url,
+      return (statusCode = 200) => on.receive({ tabId, requestId, url, statusCode, documentId: 'doc-1',
         responseHeaders: [{ name: 'Content-Type', value: contentType }] });
     },
   };
@@ -51,21 +59,41 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
   let bridge = load();
   const respond = bridge.request('https://cdn/master.m3u8', 'application/vnd.apple.mpegurl');
   await settle();
-  respond();
+  assert.strictEqual((await bridge.streams()).length, 0);
+  respond(206);
   let list = await bridge.streams();
   assert.strictEqual(list.length, 1);
   assert.strictEqual(list[0].referer, 'https://site/');
   assert.strictEqual(list[0].cookie, 's=1');
 
+  for (const status of [204, 205, 302, 403, 404]) {
+    bridge.request('https://cdn/error.m3u8', 'application/vnd.apple.mpegurl')(status);
+  }
+  bridge.request("https://cdn/login.mp4", "text/html")();
+  bridge.request("https://cdn/error.m3u8", "application/problem+json")();
+  assert.strictEqual((await bridge.streams()).length, 1);
+  bridge.request('https://cdn/master.m3u8', 'application/vnd.apple.mpegurl', '')();
+  assert.strictEqual((await bridge.streams())[0].cookie, '');
+
+  const extensionless = bridge.request('https://cdn/manifest', 'application/vnd.apple.mpegurl');
+  for (let i = 0; i < 520; i++) bridge.request('https://cdn/unrelated', '', '', 2);
+  extensionless();
+  assert.strictEqual((await bridge.streams())[0].cookie, 's=1');
+
   // Segments are not streams.
+  await bridge.clear();
+  bridge.request('https://cdn/master.m3u8', 'application/vnd.apple.mpegurl')();
   for (const name of ['a.m4s', 'b.ts?x=1', 'c.cmfv']) bridge.request(`https://cdn/${name}`, 'video/mp4')();
   assert.strictEqual((await bridge.streams()).length, 1);
 
   // Extensionless requests still come through by Content-Type, with headers.
-  bridge.request('https://cdn/stream?id=7', 'application/x-mpegurl')();
+  bridge.request('https://cdn/stream?id=7', 'application/mpegurl')();
   list = await bridge.streams();
   assert.strictEqual(list[0].cookie, 's=1');
   assert.strictEqual(list.length, 2);
+
+  bridge.request('https://cdn/legacy.webm', 'application/x-download')();
+  assert.strictEqual((await bridge.streams())[0].url, 'https://cdn/legacy.webm');
 
   // A stream address inside another address counts; page assets do not.
   bridge.request('https://proxy/get?u=https://cdn/nested.mpd?x=1', 'text/plain')();
@@ -97,15 +125,24 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
   await bridge.clear();
   assert.strictEqual((await bridge.streams()).length, 0);
 
-  const selected = { url: 'https://cdn/720.mp4' };
+  const selected = { url: 'https://cdn/720.mp4', documentId: 'doc-1' };
   const success = load();
-  const opened = await success.open(selected);
+  assert.strictEqual((await success.open(selected)).reply.ok, false);
+  assert.deepStrictEqual(success.actions, []);
+  success.request(selected.url, 'video/mp4')();
+  const opened = await success.open({ ...selected, cookie: 'stale' });
+  assert.strictEqual(opened.cookie, 's=1');
   assert.strictEqual(opened.confirm, 'playback');
   assert.strictEqual(opened.reply.ok, true);
   assert.deepStrictEqual(success.actions, ['native', 'pause']);
+  assert.deepStrictEqual(Array.from(success.injections[0].target.documentIds), ['doc-1']);
+  success.navigate();
+  assert.strictEqual((await success.open(selected)).reply.ok, true);
+  assert.deepStrictEqual(success.actions, ['native', 'pause', 'native']);
   for (const response of [{ ok: true }, { ok: false, error: 'playback_failed' },
     { ok: false, error: 'playback_timeout' }, null]) {
     const rejected = load({}, response);
+    rejected.request(selected.url, 'video/mp4')();
     assert.strictEqual((await rejected.open(selected)).reply.ok, false);
     assert.deepStrictEqual(rejected.actions, ['native']);
   }
