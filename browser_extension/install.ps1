@@ -130,6 +130,36 @@ function Select-Browser {
     }
 }
 
+function Open-ExtensionsTab {
+    param($Browser)
+
+    $processName = [IO.Path]::GetFileNameWithoutExtension($Browser.Exe)
+    $shell = New-Object -ComObject WScript.Shell -ErrorAction Stop
+    for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        $windows = Get-Process -Name $processName -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $Browser.Exe -and $_.MainWindowHandle -ne 0 }
+        foreach ($window in $windows) {
+            if ($shell.AppActivate($window.Id)) {
+                # Enter the internal URL through the address bar. Chromium
+                # can ignore internal URLs passed on the command line.
+                $shell.SendKeys('^t')
+                Start-Sleep -Milliseconds 250
+                if (-not $shell.AppActivate($window.Id)) {
+                    throw 'Could not reactivate the browser window.'
+                }
+                $shell.SendKeys("^l$($Browser.Url){ENTER}")
+                return
+            }
+        }
+        if ($attempt -eq 0 -and -not $windows) {
+            Start-Process -FilePath $Browser.Exe -ErrorAction Stop
+        }
+        Start-Sleep -Milliseconds 250
+    }
+
+    throw 'Could not activate a browser window.'
+}
+
 function Find-InstalledExtensionId {
     param(
         [string]$TargetPath,
@@ -203,21 +233,28 @@ if ($extId) {
     Write-Host "Расширение уже найдено в браузере! ID: $extId" -ForegroundColor Green
 } else {
     Write-Host ''
-    Write-Host 'Браузеры не позволяют тихо ставить распакованные расширения,' -ForegroundColor Yellow
-    Write-Host 'но путь к папке уже скопирован в буфер обмена.' -ForegroundColor Yellow
-    try { Set-Clipboard -Value $extDir } catch {}
+    try {
+        Set-Clipboard -Value $extDir -ErrorAction Stop
+        Write-Host 'Путь к папке расширения скопирован в буфер обмена.'
+    } catch {
+        Write-Host 'Скопируйте путь к папке из строки ниже.' -ForegroundColor Yellow
+    }
+    Write-Host "Папка расширения: $extDir"
 
     Write-Host "Открываю $($selectedBrowser.Url) в $($selectedBrowser.Name) ..."
     try {
-        Start-Process -FilePath $selectedBrowser.Exe -ArgumentList $selectedBrowser.Url | Out-Null
+        Open-ExtensionsTab -Browser $selectedBrowser
     } catch {
-        Write-Host "Не удалось автоматически открыть браузер. Откройте $($selectedBrowser.Url) вручную." -ForegroundColor Yellow
+        Write-Host 'Не удалось открыть вкладку расширений автоматически.' -ForegroundColor Yellow
     }
 
     Write-Host ''
-    Write-Host 'В открывшемся окне браузера:'
+    Write-Host "Если браузер открыл пустое окно, введите $($selectedBrowser.Url) в адресной строке."
+    Write-Host 'На странице расширений:'
     Write-Host '  1. Включите "Режим разработчика" (Developer mode).'
-    Write-Host '  2. Нажмите "Загрузить распакованное" (Load unpacked) и вставьте путь (Ctrl+V).'
+    Write-Host '  2. Нажмите "Загрузить распакованное" (Load unpacked).'
+    Write-Host '     В окне выбора папки нажмите Ctrl+L, вставьте путь (Ctrl+V) и нажмите Enter.'
+    Write-Host '     Затем нажмите "Выбор папки".'
     Write-Host '  3. Скопируйте ID расширения (32 символа a-p) или просто нажмите Enter для автопоиска.'
     Write-Host ''
 
