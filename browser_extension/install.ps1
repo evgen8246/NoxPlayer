@@ -280,10 +280,10 @@ if ($extId) {
 # 4. Регистрируем Native Messaging Host
 Write-Host ''
 Write-Host "Регистрация Native Messaging для ID: $extId ..."
-& $exe --register-browser $extId
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "Ошибка регистрации (код $LASTEXITCODE)." -ForegroundColor Red
-    exit $LASTEXITCODE
+$registration = Start-Process -FilePath $exe -ArgumentList @("--register-browser", $extId) -Wait -PassThru
+if ($registration.ExitCode -ne 0) {
+    Write-Host "Ошибка регистрации (код $($registration.ExitCode))." -ForegroundColor Red
+    exit $registration.ExitCode
 }
 
 # 5. Проверяем результат
