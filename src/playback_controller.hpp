@@ -1,20 +1,28 @@
 #pragma once
 
 #include <functional>
-#include <utility>
+#include <string_view>
 
 #include "mpv_engine.hpp"
 #include "playback_queue.hpp"
 #include "player_settings.hpp"
+#include "recent.hpp"
 #include "scrub_throttle.hpp"
 #include "smtc_controller.hpp"
 
 class PlaybackController {
 public:
-    PlaybackController(MpvEngine& engine, PlaybackQueue& queue, PlayerSettings& settings,
-                       std::function<void()> load_current)
-        : mpv_(engine), queue_(queue), settings_(settings), load_current_(std::move(load_current)) {}
+    PlaybackController(MpvEngine& engine, PlaybackQueue& queue, PlayerSettings& settings, RecentVideos& history)
+        : mpv_(engine), queue_(queue), settings_(settings), history_(history) {}
 
+    std::function<void(std::wstring_view)> on_prepare;
+    std::function<void(const std::wstring&)> on_title;
+
+    bool ready() const { return ready_; }
+    void engine_ready();
+    void shutdown();
+    void select(size_t index);
+    PlaylistChange apply_import(PlaylistBatch batch);
     void open_url(const std::wstring& url);
     void open_stream(const MediaOpenRequest& request);
     void dispatch(SmtcAction action);
@@ -29,6 +37,11 @@ private:
     MpvEngine& mpv_;
     PlaybackQueue& queue_;
     PlayerSettings& settings_;
-    std::function<void()> load_current_;
+    RecentVideos& history_;
     ScrubThrottle scrub_throttle_;
+    bool ready_ = false;
+    std::wstring current_local_;
+
+    void load_current();
+    void persist_position();
 };

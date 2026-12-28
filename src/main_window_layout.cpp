@@ -100,7 +100,7 @@ void MainWindow::set_auto_pip_timer(bool enabled) {
 }
 
 bool MainWindow::can_enter_auto_pip() const {
-    return !pip_transition_ && initialized_ && hwnd_ &&
+    return !pip_transition_ && playback_.ready() && hwnd_ &&
         config_.always_on_top && mpv_.state().has_media &&
         !picture_in_picture_ && !modal_dialog_open_ && !IsIconic(hwnd_);
 }
@@ -204,7 +204,7 @@ void MainWindow::check_pip_window() {
 }
 
 void MainWindow::update_auto_pip_on_activate(bool active, HWND other_hwnd) {
-    if (pip_transition_ || !initialized_ || !hwnd_) return;
+    if (pip_transition_ || !playback_.ready() || !hwnd_) return;
 
     if (!active) {
         if (!can_enter_auto_pip()) return;

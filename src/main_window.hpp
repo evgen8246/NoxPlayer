@@ -74,7 +74,6 @@ private:
     void open_pending_streams();
     void shutdown();
     void prepare_media(std::wstring_view path);
-    void persist_current_media();
     void update_media_title(const std::wstring& title);
 
     template<class ShowDialog>
@@ -113,7 +112,6 @@ private:
 
     void wire_callbacks();
     void sync_overlay_state();
-    void load_current_playlist_item();
     void apply_import(PlaylistBatch batch);
 
     void show_hud_temporarily();
@@ -147,7 +145,6 @@ private:
 
     HWND hwnd_ = nullptr;
     AppConfig config_{};
-    std::wstring current_local_;
     MpvEngine mpv_{};
     PlaybackQueue queue_;
     RecentVideos recent_;
@@ -155,12 +152,11 @@ private:
     ThumbGenerator thumb_gen_{};
     SmtcController smtc_{};
     TaskbarProgress taskbar_{};
-    PlaybackController playback_{mpv_, queue_, config_, [this] { load_current_playlist_item(); }};
+    PlaybackController playback_{mpv_, queue_, config_, recent_};
     SingleInstance& instance_;
     IpcBridge ipc_bridge_{};
 
     StartupTimings startup_;
-    bool initialized_ = false;
     bool startup_failed_ = false;
     bool modal_dialog_open_ = false;
     BufferingNotice buffering_notice_;

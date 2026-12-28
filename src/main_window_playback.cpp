@@ -19,6 +19,8 @@ void MainWindow::apply_playback_settings() {
 }
 
 void MainWindow::wire_callbacks() {
+    playback_.on_prepare = [this](std::wstring_view path) { prepare_media(path); };
+    playback_.on_title = [this](const std::wstring& title) { update_media_title(title); };
     mpv_.on_first_playback = [hwnd = hwnd_] {
         PostMessageW(hwnd, kMsgSystemMedia, 0, 0);
     };
@@ -114,9 +116,7 @@ void MainWindow::wire_callbacks() {
     overlay_.on_close = [this]() { PostMessageW(hwnd_, WM_CLOSE, 0, 0); };
 
     overlay_.on_select_playlist_item = [this](size_t index) {
-        if (queue_.select(index)) {
-            load_current_playlist_item();
-        }
+        playback_.select(index);
     };
     overlay_.on_add_playlist_files = [this]() { open_file_dialog(true); };
     overlay_.on_clear_playlist = [this]() {
@@ -135,7 +135,7 @@ void MainWindow::open_files(const std::vector<std::wstring>& paths, bool append)
 
 void MainWindow::apply_import(PlaylistBatch batch) {
     const auto previous_size = queue_.model().size();
-    switch (queue_.apply(std::move(batch))) {
+    switch (playback_.apply_import(std::move(batch))) {
         case PlaylistChange::EmptyInput:
             overlay_.show_osd(L"В папке нет доступных видео");
             break;
@@ -146,40 +146,21 @@ void MainWindow::apply_import(PlaylistBatch batch) {
             overlay_.show_osd(std::format(L"Добавлено файлов: {}", queue_.model().size() - previous_size));
             break;
         case PlaylistChange::OpenCurrent:
-            load_current_playlist_item();
             break;
     }
 }
 
-void MainWindow::load_current_playlist_item() {
-    const auto* item = queue_.model().current();
-    if (!item) return;
-    if (!initialized_) {
-        update_media_title(item->title);
-        return;
-    }
-
-    prepare_media(item->path);
-    if (!item->remote) current_local_ = item->path;
-    mpv_.load_file(*item);
-    update_media_title(item->title);
-}
-
 void MainWindow::open_pending_streams() {
-    if (!initialized_) return;
+    if (!playback_.ready()) return;
     auto latest = ipc_bridge_.take_latest_request();
     if (!latest) return;
     if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
     SetForegroundWindow(hwnd_);
-    prepare_media(latest->url);
     playback_.open_stream(*latest);
-    update_media_title(mpv_.state().media_title);
     overlay_.show_osd(L"Загрузка потока…");
 }
 
 void MainWindow::prepare_media(std::wstring_view path) {
-    persist_current_media();
-    current_local_.clear();
     overlay_.set_home(false);
     show_hud_temporarily();
     overlay_.finish_scrubbing(true);

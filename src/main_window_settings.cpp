@@ -200,7 +200,7 @@ void MainWindow::open_settings_dialog() {
     state.config = config_;
     state.picture_in_picture = picture_in_picture_;
     state.open_log = [this] { open_mpv_log(); };
-    if (initialized_) {
+    if (playback_.ready()) {
         state.config.volume = mpv_.state().volume;
         state.config.speed = clamp_playback_speed(mpv_.state().speed);
     }
