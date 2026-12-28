@@ -1,6 +1,6 @@
 # NoxPlayer — реестр всех реализованных функций
 
-> **Актуальная версия:** `1.6.15` · **Расширение:** `NoxPlayer Bridge 1.3.5` (Manifest V3)
+> **Актуальная версия:** `1.6.16` · **Расширение:** `NoxPlayer Bridge 1.3.5` (Manifest V3)
 > **Назначение файла:** единая карта возможностей проекта для быстрого и глубокого погружения разработчиков и AI-агентов.
 
 ---
@@ -10,7 +10,7 @@
 | Функция | Реализация | Примечания |
 |---|---|---|
 | Локальные видеофайлы и папки | [mpv_engine.cpp](../src/mpv_engine.cpp), [main_window_playback.cpp](../src/main_window_playback.cpp), [playlist_import.cpp](../src/playlist_import.cpp) | При открытии одного файла соседние видео из папки автоматически подгружаются в очередь в фоновом потоке (натуральная сортировка: `2` перед `10`). Расширения: MP4, MKV, AVI, MOV, WebM, TS, M4V, MPG, MPEG, M2TS, WMV, FLV, OGV, VOB. |
-| Прямые HTTP/HTTPS-ссылки | [main_window_url.cpp](../src/main_window_url.cpp), [http_media_url.cpp](../src/http_media_url.cpp) | Диалог `IDD_OPEN_URL` (`LWA_ALPHA` 22%). Валидация URL, опция временного дискового кэша (`stream_cache/`), удаление кэша при закрытии/смене видео. |
+| Прямые HTTP/HTTPS-ссылки | [main_window_url.cpp](../src/main_window_url.cpp), [http_media_url.cpp](../src/http_media_url.cpp) | Диалог `IDD_OPEN_URL` (`LWA_ALPHA` 22%). Валидация URL, всегда включён временный дисковый кэш (`stream_cache/`), удаление кэша при закрытии/смене видео. |
 | Потоки из браузера (HLS/DASH/MP4/WebM) | [ipc_bridge.cpp](../src/ipc_bridge.cpp), [media_request.cpp](../src/media_request.cpp), [mpv_engine.cpp](../src/mpv_engine.cpp) | Принимает URL, `title`, `referer`, `origin`, `user_agent`, `cookie` и список вариантов качества через Named Pipe `\\.\pipe\MiniPlayerIpc`. На локальных файлах заголовки обязательно сбрасываются. |
 | Буферизация сетевых потоков в ОЗУ | [mpv_commands.cpp](../src/mpv_commands.cpp), [playback_options.hpp](../src/playback_options.hpp), [main_window_settings.cpp](../src/main_window_settings.cpp) | Пресеты в настройках: `64 МБ`, `256 МБ`, `512 МБ`, `1 ГБ`. `demuxer-seekable-cache=yes`, перемотка по ключевым кадрам (`absolute+keyframes`). |
 | Выбор качества видео | [quality.hpp](../src/quality.hpp), [quality.cpp](../src/quality.cpp), [overlay_menus.cpp](../src/overlay_menus.cpp) | В меню «аудио и субтитры»: выбор из адаптивного HLS-плейлиста или из нескольких вариантов ссылок, переданных **NoxPlayer Bridge**. |
@@ -38,7 +38,7 @@
 | Автоматическое мини-окно (PiP) | [main_window_layout.cpp](../src/main_window_layout.cpp), [overlay_draw.cpp](../src/overlay_draw.cpp) | Автоматически открывается при перекрытии окна другими окнами ≥ 70% (`DWMWA_EXTENDED_FRAME_BOUNDS` + `CombineRgn`) или при сворачивании во время воспроизведения. Скрытая верхняя панель, кнопка `×` без мерцания, компактный HUD с кнопкой скорости и вертикальным слайдером громкости при наведении (0–150%). |
 | Миниатюры на шкале времени | [thumb_decoder.cpp](../src/thumb_decoder.cpp), [thumb_generator.cpp](../src/thumb_generator.cpp), [thumb_cache.cpp](../src/thumb_cache.cpp) | Встроенный `libmpv` (`vo=libmpv`, `MPV_RENDER_API_TYPE_SW`), без `ffmpeg.exe`. Для сетевых URL отключены. |
 | Всплывающие меню и тултипы | [overlay_menus.cpp](../src/overlay_menus.cpp), [overlay_draw.cpp](../src/overlay_draw.cpp) | Стеклянные меню (скорость, аудио/субтитры, качество, `AI`) с привязкой к капсуле нижней панели, тултипы на всех кнопках HUD. |
-| Диалог настроек | [main_window_settings.cpp](../src/main_window_settings.cpp), [window_appearance.cpp](../src/window_appearance.cpp) | `IDD_SETTINGS` (`LWA_ALPHA` 54%): буфер ОЗУ, громкость, скорость, автопереключение, мини-окно при переключении, окно в окне, временный дисковый кэш, путь к `mpv.log`. |
+| Диалог настроек | [main_window_settings.cpp](../src/main_window_settings.cpp), [window_appearance.cpp](../src/window_appearance.cpp) | `IDD_SETTINGS` (`LWA_ALPHA` 54%): буфер ОЗУ, автопереключение, мини-окно при переключении, окно в окне, проверка обновлений с индикатором загрузки, путь к `mpv.log`. |
 | Конструктор дизайна | `design/editor/` | Интерактивный HTML/JS редактор темы (`theme.js` ↔ `src/design_theme.hpp`). |
 
 ## 4. Интеграция с Windows и браузером
@@ -57,7 +57,7 @@
 
 | Файл / папка | Назначение |
 |---|---|
-| `player.ini` | Окно, громкость, скорость, буфер ОЗУ, `upscaler`, автопереключение, `always_on_top` (мини-окно при переключении), дисковый кэш. |
+| `player.ini` | Окно, громкость, скорость, буфер ОЗУ, `upscaler`, автопереключение, `always_on_top` (мини-окно при переключении). |
 | `watch_later/` | Позиции для продолжения просмотра (`libmpv`). |
 | `recent.txt` | История незаконченных локальных видео (до 4 карточек на старте). |
 | `stream_cache/` | Временные файлы дискового кэша URL. |

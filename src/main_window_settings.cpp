@@ -2,10 +2,9 @@
 #include "window_appearance.hpp"
 
 #include <windows.h>
-#include <shellapi.h>
+#include <commctrl.h>
 
 #include <algorithm>
-#include <cmath>
 #include <filesystem>
 #include <format>
 #include <functional>
@@ -17,11 +16,15 @@ namespace {
 
 struct SettingsDialogState {
     AppConfig config;
+    HANDLE updater = nullptr;
     bool picture_in_picture = false;
     std::function<void()> open_log;
 };
 
-void check_for_updates(HWND dialog) {
+constexpr UINT kUpdateProgress = WM_APP + 42;
+constexpr UINT_PTR kUpdateTimer = 1;
+
+void check_for_updates(HWND dialog, SettingsDialogState& state) {
     std::wstring executable(32768, L'\0');
     const DWORD length = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
     if (!length || length >= executable.size()) {
@@ -40,9 +43,22 @@ void check_for_updates(HWND dialog) {
     const UINT system_length = GetSystemDirectoryW(system_dir, MAX_PATH);
     if (system_length && system_length < MAX_PATH) {
         const auto powershell = std::filesystem::path(system_dir) / L"WindowsPowerShell\\v1.0\\powershell.exe";
-        const auto arguments = std::format(L"-NoProfile -ExecutionPolicy Bypass -File \"{}\"", updater.native());
-        if (reinterpret_cast<INT_PTR>(ShellExecuteW(dialog, L"open", powershell.c_str(), arguments.c_str(),
-                system_dir, SW_SHOWNORMAL)) > 32) return;
+        auto command = std::format(L"\"{}\" -NoProfile -ExecutionPolicy Bypass -File \"{}\" -Dialog {}",
+            powershell.native(), updater.native(), reinterpret_cast<INT_PTR>(dialog));
+        STARTUPINFOW startup{sizeof(STARTUPINFOW)};
+        PROCESS_INFORMATION process{};
+        if (CreateProcessW(powershell.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+                           nullptr, system_dir, &startup, &process)) {
+            CloseHandle(process.hThread);
+            state.updater = process.hProcess;
+            EnableWindow(GetDlgItem(dialog, IDC_SETTINGS_CHECK_UPDATES), FALSE);
+            HWND bar = GetDlgItem(dialog, IDC_UPDATE_PROGRESS);
+            SetWindowLongPtrW(bar, GWL_STYLE, GetWindowLongPtrW(bar, GWL_STYLE) | PBS_MARQUEE);
+            SendMessageW(bar, PBM_SETMARQUEE, TRUE, 30);
+            ShowWindow(bar, SW_SHOW);
+            SetTimer(dialog, kUpdateTimer, 150, nullptr);
+            return;
+        }
     }
     MessageBoxW(dialog, L"Не удалось запустить проверку обновлений.", L"NoxPlayer", MB_OK | MB_ICONERROR);
 }
@@ -62,21 +78,6 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
         }
         SendMessageW(ram_combo, CB_SETCURSEL, static_cast<WPARAM>(selected_ram), 0);
 
-        const int vol = static_cast<int>(std::llround(clamp_volume(state->config.volume)));
-        SetDlgItemTextW(dialog, IDC_SETTINGS_VOLUME, std::to_wstring(vol).c_str());
-
-        const HWND speed_combo = GetDlgItem(dialog, IDC_SETTINGS_SPEED);
-        int selected_speed = 2; // 1.0x
-        const double cur_speed = clamp_playback_speed(state->config.speed);
-        for (int i = 0; i < static_cast<int>(kSpeedPresets.size()); ++i) {
-            const std::wstring label = format_speed_chip(kSpeedPresets[static_cast<size_t>(i)]);
-            SendMessageW(speed_combo, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
-            if (std::abs(kSpeedPresets[static_cast<size_t>(i)] - cur_speed) < 0.01) selected_speed = i;
-        }
-        SendMessageW(speed_combo, CB_SETCURSEL, static_cast<WPARAM>(selected_speed), 0);
-
-        CheckDlgButton(dialog, IDC_SETTINGS_DISK_CACHE,
-            state->config.network_disk_cache ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(dialog, IDC_SETTINGS_MAXIMIZED,
             state->config.maximized ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(dialog, IDC_SETTINGS_ON_TOP,
@@ -89,13 +90,31 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
         return TRUE;
     }
 
-    if (message != WM_COMMAND) return FALSE;
     auto* state = reinterpret_cast<SettingsDialogState*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (!state) return FALSE;
 
+    if (message == kUpdateProgress && state->updater && wp == GetProcessId(state->updater)) {
+        HWND bar = GetDlgItem(dialog, IDC_UPDATE_PROGRESS);
+        SendMessageW(bar, PBM_SETMARQUEE, FALSE, 0);
+        SetWindowLongPtrW(bar, GWL_STYLE, GetWindowLongPtrW(bar, GWL_STYLE) & ~PBS_MARQUEE);
+        SendMessageW(bar, PBM_SETPOS, std::clamp<LPARAM>(lp, 0, 100), 0);
+        ShowWindow(bar, lp < 0 ? SW_HIDE : SW_SHOW);
+        return TRUE;
+    }
+    if (message == WM_TIMER && wp == kUpdateTimer && state->updater) {
+        if (WaitForSingleObject(state->updater, 0) == WAIT_OBJECT_0) {
+            KillTimer(dialog, kUpdateTimer);
+            CloseHandle(state->updater);
+            state->updater = nullptr;
+            ShowWindow(GetDlgItem(dialog, IDC_UPDATE_PROGRESS), SW_HIDE);
+            EnableWindow(GetDlgItem(dialog, IDC_SETTINGS_CHECK_UPDATES), TRUE);
+        }
+        return TRUE;
+    }
+    if (message != WM_COMMAND) return FALSE;
     switch (LOWORD(wp)) {
         case IDC_SETTINGS_CHECK_UPDATES:
-            check_for_updates(dialog);
+            if (!state->updater) check_for_updates(dialog, *state);
             return TRUE;
 
         case IDC_SETTINGS_OPEN_LOG:
@@ -108,18 +127,6 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
                 state->config.ram_cache_mb = kRamCachePresets[ram_idx].total_mb;
             }
 
-            BOOL translated = FALSE;
-            const UINT vol = GetDlgItemInt(dialog, IDC_SETTINGS_VOLUME, &translated, FALSE);
-            if (translated) {
-                state->config.volume = clamp_volume(vol);
-            }
-
-            const LRESULT speed_idx = SendDlgItemMessageW(dialog, IDC_SETTINGS_SPEED, CB_GETCURSEL, 0, 0);
-            if (speed_idx >= 0 && speed_idx < static_cast<LRESULT>(kSpeedPresets.size())) {
-                state->config.speed = kSpeedPresets[static_cast<size_t>(speed_idx)];
-            }
-
-            state->config.network_disk_cache = IsDlgButtonChecked(dialog, IDC_SETTINGS_DISK_CACHE) == BST_CHECKED;
             state->config.maximized = IsDlgButtonChecked(dialog, IDC_SETTINGS_MAXIMIZED) == BST_CHECKED;
             state->config.always_on_top = IsDlgButtonChecked(dialog, IDC_SETTINGS_ON_TOP) == BST_CHECKED;
             state->picture_in_picture = IsDlgButtonChecked(dialog, IDC_SETTINGS_PIP) == BST_CHECKED;
@@ -141,6 +148,8 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
 
 void MainWindow::open_settings_dialog() {
     if (modal_dialog_open_) return;
+    INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX), ICC_PROGRESS_CLASS};
+    InitCommonControlsEx(&controls);
     SettingsDialogState state{};
     state.config = config_;
     state.picture_in_picture = picture_in_picture_;
@@ -154,6 +163,7 @@ void MainWindow::open_settings_dialog() {
         return DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_SETTINGS), hwnd_,
             settings_dialog_proc, reinterpret_cast<LPARAM>(&state));
     });
+    if (state.updater) CloseHandle(state.updater);
     if (result == -1) {
         overlay_.show_osd(L"Не удалось открыть окно настроек");
         return;

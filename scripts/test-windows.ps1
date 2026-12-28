@@ -252,7 +252,9 @@ public static class NoxSmokeWindow {
     }
 
     public static bool HasUpdateButton(IntPtr dialog) {
-        return IsWindowVisible(GetDlgItem(dialog, 1112));
+        return IsWindowVisible(GetDlgItem(dialog, 1112)) && GetDlgItem(dialog, 1113) != IntPtr.Zero &&
+            GetDlgItem(dialog, 1102) == IntPtr.Zero && GetDlgItem(dialog, 1103) == IntPtr.Zero &&
+            GetDlgItem(dialog, 1104) == IntPtr.Zero;
     }
 
     public static bool SendVideoDoubleClick(IntPtr overlay) {
@@ -346,7 +348,7 @@ public static class NoxSmokeWindow {
         int count = 0;
         EnumThreadWindows(GetWindowThreadProcessId(owner, out _), (hwnd, _) => {
             if (GetWindow(hwnd, 4) == owner && IsWindowVisible(hwnd) &&
-                (GetDlgItem(hwnd, 1002) != IntPtr.Zero || GetDlgItem(hwnd, 1101) != IntPtr.Zero)) count++;
+                (GetDlgItem(hwnd, 1001) != IntPtr.Zero || GetDlgItem(hwnd, 1101) != IntPtr.Zero)) count++;
             return true;
         }, IntPtr.Zero);
         return count;
@@ -355,18 +357,17 @@ public static class NoxSmokeWindow {
     public static IntPtr FindUrlDialog(IntPtr owner) {
         IntPtr dialog = IntPtr.Zero;
         EnumThreadWindows(GetWindowThreadProcessId(owner, out _), (hwnd, _) => {
-            if (GetWindow(hwnd, 4) != owner || GetDlgItem(hwnd, 1002) == IntPtr.Zero) return true;
+            if (GetWindow(hwnd, 4) != owner || GetDlgItem(hwnd, 1001) == IntPtr.Zero) return true;
             dialog = hwnd;
             return false;
         }, IntPtr.Zero);
         return dialog;
     }
 
-    public static bool EnterUrl(IntPtr dialog, string url, bool cache) {
+    public static bool EnterUrl(IntPtr dialog, string url) {
         IntPtr input = GetDlgItem(dialog, 1001);
-        return input != IntPtr.Zero &&
+        return input != IntPtr.Zero && GetDlgItem(dialog, 1002) == IntPtr.Zero &&
             SendMessage(input, 0x000c, UIntPtr.Zero, url) != IntPtr.Zero &&
-            CheckDlgButton(dialog, 1002, cache ? 1u : 0u) &&
             PostMessage(input, 0x0100, new UIntPtr(0x0d), IntPtr.Zero);
     }
 
@@ -565,7 +566,7 @@ public static class NoxSmokeWindow {
         }
 
         Copy-Item $first (Join-Path $work 'stream')
-        Copy-Item $first (Join-Path $work 'memory-stream')
+        Copy-Item $first (Join-Path $work 'next-stream')
         $serverOut = Join-Path $work 'http-out.log'
         $serverErr = Join-Path $work 'http-err.log'
         $serverScript = Join-Path $work 'http-test.py'
@@ -741,7 +742,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             [NoxSmokeWindow]::FindUrlDialog($owner) -ne $dialog) {
             throw 'Opening the URL dialog again created a second modal window.'
         }
-        if (![NoxSmokeWindow]::EnterUrl($dialog, 'file:///local.mkv', $false)) {
+        if (![NoxSmokeWindow]::EnterUrl($dialog, 'file:///local.mkv')) {
             throw 'Could not submit an unsupported URL for validation.'
         }
         Start-Sleep -Milliseconds 250
@@ -749,7 +750,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             throw 'The input dialog accepted an unsupported URL.'
         }
 
-        if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/missing.mkv", $false)) {
+        if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/missing.mkv")) {
             throw 'Could not submit a missing HTTP video.'
         }
         $failedAsExpected = $false
@@ -812,7 +813,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, dir
         $failures = @(Select-String -LiteralPath $log -Pattern '[error] Playback failed:' -SimpleMatch).Count
         $beforeTls = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
         $dialog = Open-UrlTestDialog
-        if (![NoxSmokeWindow]::EnterUrl($dialog, "https://127.0.0.1:$tlsPort/stream", $false)) {
+        if (![NoxSmokeWindow]::EnterUrl($dialog, "https://127.0.0.1:$tlsPort/stream")) {
             throw 'Could not submit the untrusted HTTPS URL.'
         }
         $rejected = $false
@@ -832,7 +833,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, dir
 
         $dialog = Open-UrlTestDialog
         $restartCount = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
-        if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/stream?example=1", $true)) {
+        if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/stream?example=1")) {
             throw 'Could not submit the HTTP URL in the dialog.'
         }
         Wait-ForPlayback 'stream' ($restartCount + 1)
@@ -844,18 +845,19 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, dir
             !(Get-ChildItem -LiteralPath $cacheDir -Filter 'mpv-cache-*.dat' -File -Force)) {
             throw 'HTTP playback did not write the requested temporary disk cache.'
         }
-        # Verify that switching to memory removes the previous stream's cache.
+        $previousCache = @(Get-ChildItem -LiteralPath $cacheDir -File -Force).FullName
         $restartCount = @(Select-String -LiteralPath $log -Pattern '[info] Playback restarted' -SimpleMatch).Count
         $dialog = Open-UrlTestDialog
-        if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/memory-stream", $false)) {
-            throw 'Could not submit the HTTP URL with disk cache disabled.'
+        if (![NoxSmokeWindow]::EnterUrl($dialog, "$origin/next-stream")) {
+            throw 'Could not submit the second HTTP URL.'
         }
-        Wait-ForPlayback 'memory-stream' ($restartCount + 1)
-        if (Get-ChildItem -LiteralPath $cacheDir -File -Force) {
+        Wait-ForPlayback 'next-stream' ($restartCount + 1)
+        $currentCache = @(Get-ChildItem -LiteralPath $cacheDir -File -Force)
+        if (!$currentCache.Count -or ($currentCache | Where-Object { $_.FullName -in $previousCache })) {
             throw 'Switching streams did not remove the previous stream disk cache.'
         }
         Close-UrlPlayer
-        Write-Host 'Verified URL dialog, HTTP failure recovery, playback, and switching from disk to memory cache.'
+        Write-Host 'Verified URL dialog, HTTP failure recovery, playback, and disk cache replacement.'
     }
 }
 finally {

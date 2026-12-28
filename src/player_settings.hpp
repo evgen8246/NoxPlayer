@@ -10,7 +10,6 @@ struct PlayerSettings {
     bool maximized = false;
     bool always_on_top = false;
     bool auto_next = true;
-    bool network_disk_cache = false;
     int ram_cache_mb = 1024;
     int upscaler = 0;
     double volume = 100.0;

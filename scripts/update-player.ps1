@@ -1,10 +1,50 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿param([long]$Dialog = 0)
+
+$ProgressPreference = "SilentlyContinue"
+$ErrorActionPreference = 'Stop'
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -Namespace NoxPlayer -Name UpdatePaths -MemberDefinition @'
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     public static extern uint GetLongPathName(string path, System.Text.StringBuilder output, uint capacity);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    public static extern bool PostMessageW(IntPtr window, uint message, IntPtr sender, IntPtr value);
 '@
+
+function Send-UpdateProgress([int]$percent) {
+    if ($Dialog) {
+        $null = [NoxPlayer.UpdatePaths]::PostMessageW([IntPtr]$Dialog, 0x802A, [IntPtr]$PID, [IntPtr]$percent)
+    }
+}
+
+function Save-Installer($url, $path) {
+    $request = [Net.WebRequest]::Create($url)
+    $request.Timeout = 300000
+    $response = $inputStream = $output = $null
+    try {
+        $response = $request.GetResponse()
+        $inputStream = $response.GetResponseStream()
+        $output = [IO.File]::Create($path)
+        $buffer = New-Object byte[] 131072
+        $last = 0
+        while (($count = $inputStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+            $output.Write($buffer, 0, $count)
+            if ($response.ContentLength -le 0) { continue }
+            $percent = [Math]::Floor(100.0 * $output.Position / $response.ContentLength)
+            if ($percent -gt $last) {
+                Send-UpdateProgress $percent
+                $last = $percent
+            }
+        }
+        Send-UpdateProgress 100
+    }
+    finally {
+        if ($output) { $output.Dispose() }
+        if ($inputStream) { $inputStream.Dispose() }
+        if ($response) { $response.Dispose() }
+    }
+}
 
 function Get-LongPath($path) {
     if (!$path) { return }
@@ -14,6 +54,7 @@ function Get-LongPath($path) {
 }
 
 function Show-UpdateMessage($text, $buttons = 'OK', $icon = 'Information') {
+    if ($buttons -eq 'YesNo') { Send-UpdateProgress 0 } else { Send-UpdateProgress -1 }
     $default = if ($buttons -eq 'YesNo') { 'Button2' } else { 'Button1' }
     [System.Windows.Forms.MessageBox]::Show(
         $text, 'Обновление NoxPlayer', $buttons, $icon,
@@ -71,7 +112,7 @@ try {
     New-Item -Path $workDir -ItemType Directory | Out-Null
     $installer = Join-Path $workDir $name
     Write-Host "Скачивание NoxPlayer $version…"
-    Invoke-WebRequest -Uri "$releases/download/v$version/$name" -UseBasicParsing -OutFile $installer -TimeoutSec 300
+    Save-Installer "$releases/download/v$version/$name" $installer
     $installerFile = [IO.File]::OpenRead($installer)
     if ((Get-FileHash -InputStream $installerFile -Algorithm SHA256).Hash -ne $expectedHash) {
         throw 'Контрольная сумма установщика не совпала.'

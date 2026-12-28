@@ -169,7 +169,7 @@ void MainWindow::load_current_playlist_item() {
 
     prepare_media(item->path);
     if (!item->remote) current_local_ = item->path;
-    mpv_.load_file(*item, config_.network_disk_cache);
+    mpv_.load_file(*item);
     update_media_title(item->title);
 }
 

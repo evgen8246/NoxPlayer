@@ -285,7 +285,7 @@ bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
     return true;
 }
 
-void MpvEngine::load_file(const PlaylistItem& item, bool disk_cache) {
+void MpvEngine::load_file(const PlaylistItem& item) {
     if (!mpv_ || item.path.empty()) return;
     previous_quality_.reset();
     finish_stream_confirmation(false);
@@ -296,9 +296,7 @@ void MpvEngine::load_file(const PlaylistItem& item, bool disk_cache) {
     const std::string utf8 = utf16_to_utf8(item.path);
     const char* local[] = {"loadfile", utf8.c_str(), "replace", nullptr};
     const char* network[] = {"loadfile", utf8.c_str(), "replace", "-1",
-        disk_cache
-            ? "cache=yes,cache-on-disk=yes,demuxer-cache-unlink-files=whendone,tls-verify=yes"
-            : "cache=yes,cache-on-disk=no,tls-verify=yes",
+        "cache=yes,cache-on-disk=yes,demuxer-cache-unlink-files=whendone,tls-verify=yes",
         nullptr};
     const int result = submit_command(item.remote ? network : local);
     if (result < 0) {
@@ -311,7 +309,7 @@ void MpvEngine::load_file(const PlaylistItem& item, bool disk_cache) {
         observing_stream_cache_ = false;
     }
     remote_media_ = item.remote;
-    log_disk_cache_pending_ = remote_media_ && disk_cache;
+    log_disk_cache_pending_ = remote_media_;
     state_.media_title = item.title;
 }
 
@@ -360,7 +358,7 @@ void MpvEngine::load_stream(const MediaOpenRequest& req) {
 // master playlist (0 keeps mpv's default, the best one).
 void MpvEngine::start_stream(double position, int64_t hls_bitrate) {
     const std::string url_u8 = utf16_to_utf8(stream_.url);
-    std::string options = "cache=yes,cache-on-disk=no,demuxer-seekable-cache=yes,hr-seek=no,tls-verify=yes";
+    std::string options = "cache=yes,cache-on-disk=yes,demuxer-cache-unlink-files=whendone,demuxer-seekable-cache=yes,hr-seek=no,tls-verify=yes";
     if (position > 0.0) options += std::format(",start={:.3f}", position);
     if (hls_bitrate > 0) options += std::format(",hls-bitrate={}", hls_bitrate);
     const char* cmd[] = {"loadfile", url_u8.c_str(), "replace", "-1", options.c_str(), nullptr};

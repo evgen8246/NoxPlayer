@@ -14,7 +14,6 @@ constexpr unsigned kRevealDuration = 160;
 
 struct OpenUrlDialog {
     std::wstring url;
-    bool disk_cache = false;
     RECT anchor{};
     RECT destination{};
     LONG reveal_offset = 0;
@@ -27,7 +26,6 @@ INT_PTR CALLBACK url_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp
         style_player_dialog(dialog, message, wp, lp, &options->anchor);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(options));
         SendDlgItemMessageW(dialog, IDC_URL_INPUT, EM_SETLIMITTEXT, media::max_url_length + 1, 0);
-        CheckDlgButton(dialog, IDC_URL_DISK_CACHE, options->disk_cache ? BST_CHECKED : BST_UNCHECKED);
 
         BOOL animate = FALSE;
         if (options->anchor.right > options->anchor.left &&
@@ -83,7 +81,6 @@ INT_PTR CALLBACK url_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp
             options->url = url->url;
             const auto scheme_end = options->url.find(L':');
             options->url.replace(0, scheme_end, scheme_end == 4 ? L"http" : L"https");
-            options->disk_cache = IsDlgButtonChecked(dialog, IDC_URL_DISK_CACHE) == BST_CHECKED;
             EndDialog(dialog, IDOK);
             return TRUE;
         }
@@ -99,7 +96,7 @@ INT_PTR CALLBACK url_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp
 
 void MainWindow::open_url_dialog(bool home_button) {
     if (modal_dialog_open_) return;
-    OpenUrlDialog options{{}, config_.network_disk_cache, overlay_.url_anchor(home_button)};
+    OpenUrlDialog options{{}, overlay_.url_anchor(home_button)};
     const auto result = run_player_dialog([&] {
         return DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_OPEN_URL), hwnd_,
             url_dialog_proc, reinterpret_cast<LPARAM>(&options));
@@ -107,7 +104,6 @@ void MainWindow::open_url_dialog(bool home_button) {
     if (result == -1) overlay_.show_osd(L"Не удалось открыть окно ввода URL");
     if (result != IDOK) return;
 
-    config_.network_disk_cache = options.disk_cache;
     apply_import(queue_.open_url(options.url));
     mpv_.set_pause(false);
 }

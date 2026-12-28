@@ -38,7 +38,7 @@ public:
     void process_events();
     void log_startup(const StartupTimings& times);
 
-    void load_file(const PlaylistItem& item, bool disk_cache = false);
+    void load_file(const PlaylistItem& item);
     void load_stream(const MediaOpenRequest& req);
     void select_quality(size_t index);  // Into state().qualities.
     void toggle_pause();

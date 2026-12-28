@@ -45,7 +45,6 @@ void PlayerSettings::read(std::istream& input) {
         if (key == "maximized") read_flag(val, maximized);
         else if (key == "always_on_top") read_flag(val, always_on_top);
         else if (key == "auto_next") read_flag(val, auto_next);
-        else if (key == "network_disk_cache") read_flag(val, network_disk_cache);
         else if (key == "volume" && read_number(val, scalar)) volume = clamp_volume(scalar);
         else if (key == "speed" && read_number(val, scalar)) speed = clamp_playback_speed(scalar);
         else if (read_number(val, number)) {
@@ -67,7 +66,6 @@ void PlayerSettings::write(std::ostream& out) const {
     out << std::format("maximized={}\n", maximized ? 1 : 0);
     out << std::format("always_on_top={}\n", always_on_top ? 1 : 0);
     out << std::format("auto_next={}\n", auto_next ? 1 : 0);
-    out << std::format("network_disk_cache={}\n", network_disk_cache ? 1 : 0);
     out << std::format("ram_cache_mb={}\n", ram_cache_preset(ram_cache_mb).total_mb);
     out << std::format("upscaler={}\n", clamp_upscaler_preset(upscaler));
     out << std::format("volume={:.1f}\n", clamp_volume(volume));

@@ -22,18 +22,19 @@ int main() {
     PlayerSettings settings;
     std::istringstream input(
         "win_x=-300\r\nwin_y=52\nwin_w=10\nwin_h=9000\n"
-        "  auto_next = false \r\nnetwork_disk_cache=true\nalways_on_top=1\nmaximized=1\n"
+        "  auto_next = false \r\nnetwork_disk_cache=false\nalways_on_top=1\nmaximized=1\n"
         "ram_cache_mb=257\nvolume=202\nspeed=1.27\n"
         "volume=nan\nspeed=inf\nauto_next=oops\nwin_w=800px\nwin_x=99999999999999\n");
     settings.read(input);
     assert(settings.win_x == -300 && settings.win_y == 52);
     assert(settings.win_w == 480 && settings.win_h == 4320);
-    assert(!settings.auto_next && settings.network_disk_cache && settings.always_on_top && settings.maximized);
+    assert(!settings.auto_next && settings.always_on_top && settings.maximized);
     assert(settings.ram_cache_mb == 512 && settings.volume == 150 && settings.speed == 1.25);
     std::stringstream saved;
     settings.write(saved);
     PlayerSettings loaded;
     loaded.read(saved);
+    assert(saved.str().find("network_disk_cache") == std::string::npos);
     std::ostringstream again;
     loaded.write(again);
     assert(again.str() == saved.str());
