@@ -202,14 +202,12 @@ void MainWindow::hide_hud_and_cursor() {
 }
 
 void MainWindow::capture_normal_window_rect() {
-    WINDOWPLACEMENT wp{sizeof(wp)};
-    if (picture_in_picture_ || fullscreen_ || GetWindowPlacement(hwnd_, &wp)) {
-        if (picture_in_picture_) wp = pip_restore_;
-        else if (fullscreen_) wp = prev_placement_;  // Not the monitor-sized rect.
-        config_.win_x = wp.rcNormalPosition.left;
-        config_.win_y = wp.rcNormalPosition.top;
-        config_.win_w = wp.rcNormalPosition.right - wp.rcNormalPosition.left;
-        config_.win_h = wp.rcNormalPosition.bottom - wp.rcNormalPosition.top;
+    RECT bounds{};
+    if (modes_.normal_bounds(hwnd_, bounds)) {
+        config_.win_x = bounds.left;
+        config_.win_y = bounds.top;
+        config_.win_w = bounds.right - bounds.left;
+        config_.win_h = bounds.bottom - bounds.top;
     }
     config_.volume = mpv_.state().volume;
     config_.speed = clamp_playback_speed(mpv_.state().speed);
@@ -304,7 +302,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_NCCALCSIZE:
             if (wp == TRUE) {
-                if (IsZoomed(hwnd_) && !fullscreen_) {
+                if (IsZoomed(hwnd_) && !modes_.fullscreen()) {
                     auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lp);
                     MONITORINFO mi{sizeof(mi)};
                     if (GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &mi)) {
@@ -351,7 +349,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             break;
 
         case WM_SYSCOMMAND:
-            if (picture_in_picture_ && (wp & 0xfff0) == SC_MAXIMIZE) {
+            if (modes_.pip() && (wp & 0xfff0) == SC_MAXIMIZE) {
                 set_picture_in_picture(false);
                 return 0;
             }
@@ -363,12 +361,12 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_GETMINMAXINFO: {
             auto* limits = reinterpret_cast<MINMAXINFO*>(lp);
             const UINT dpi = GetDpiForWindow(hwnd_);
-            limits->ptMinTrackSize.x = MulDiv(picture_in_picture_ ? 420 : 800, dpi ? dpi : 96, 96);
-            limits->ptMinTrackSize.y = MulDiv(picture_in_picture_ ? 200 : 500, dpi ? dpi : 96, 96);
+            limits->ptMinTrackSize.x = MulDiv(modes_.pip() ? 420 : 800, dpi ? dpi : 96, 96);
+            limits->ptMinTrackSize.y = MulDiv(modes_.pip() ? 200 : 500, dpi ? dpi : 96, 96);
             // Windows maximizes a window without a caption over the whole
             // monitor, which hides the taskbar. Keep it inside the work area.
             MONITORINFO mi{sizeof(mi)};
-            if (!fullscreen_ && GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &mi)) {
+            if (!modes_.fullscreen() && GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &mi)) {
                 limits->ptMaxPosition = {mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top};
                 limits->ptMaxSize = {mi.rcWork.right - mi.rcWork.left, mi.rcWork.bottom - mi.rcWork.top};
             }
@@ -378,8 +376,8 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_SIZE:
             if (wp != SIZE_MINIMIZED) {
                 const bool maximized = IsZoomed(hwnd_) != FALSE;
-                overlay_.update_state(fullscreen_, maximized, picture_in_picture_);
-                set_window_corners(hwnd_, !fullscreen_ && !maximized);
+                overlay_.update_state(modes_.fullscreen(), maximized, modes_.pip());
+                set_window_corners(hwnd_, !modes_.fullscreen() && !maximized);
             }
             [[fallthrough]];
         case WM_MOVE:
@@ -396,7 +394,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                              suggested->bottom - suggested->top,
                              SWP_NOZORDER | SWP_NOACTIVATE);
             }
-            set_window_corners(hwnd_, !fullscreen_ && !IsZoomed(hwnd_));
+            set_window_corners(hwnd_, !modes_.fullscreen() && !IsZoomed(hwnd_));
             overlay_.set_dpi(new_dpi);
             overlay_.sync_bounds_to_owner();
             return 0;

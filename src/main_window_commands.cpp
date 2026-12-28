@@ -66,11 +66,11 @@ bool MainWindow::handle_key_down(WPARAM key, LPARAM flags) {
             if (!ctrl) toggle_always_on_top();
             break;
         case 'M': playback_.toggle_mute(); break;
-        case 'I': if (!ctrl) set_picture_in_picture(!picture_in_picture_); break;
+        case 'I': if (!ctrl) set_picture_in_picture(!modes_.pip()); break;
         case VK_ESCAPE:
             if (overlay_.is_playlist_open()) overlay_.set_playlist_open(false);
-            else if (fullscreen_) toggle_fullscreen();
-            else if (picture_in_picture_) set_picture_in_picture(false);
+            else if (modes_.fullscreen()) toggle_fullscreen();
+            else if (modes_.pip()) set_picture_in_picture(false);
             break;
         default: return false;
     }
@@ -105,7 +105,7 @@ void MainWindow::show_context_menu(POINT screen_pt) {
                 kCmdTogglePlaylist, L"Боковая панель плейлиста (P)");
     AppendMenuW(menu, MF_STRING | (config_.always_on_top ? MF_CHECKED : 0),
                 kCmdAlwaysOnTop, L"Мини-окно при переключении\tT");
-    AppendMenuW(menu, MF_STRING | (picture_in_picture_ ? MF_CHECKED : 0),
+    AppendMenuW(menu, MF_STRING | (modes_.pip() ? MF_CHECKED : 0),
                 kCmdPictureInPicture, L"Окно в окне\tI");
 
     HMENU zoom_menu = CreatePopupMenu();
@@ -143,7 +143,7 @@ void MainWindow::run_menu_command(UINT cmd) {
         case kCmdAppendFiles:      open_file_dialog(true); break;
         case kCmdOpenUrl:          open_url_dialog(); break;
         case kCmdTogglePlaylist:   overlay_.toggle_playlist(); break;
-        case kCmdPictureInPicture: set_picture_in_picture(!picture_in_picture_); break;
+        case kCmdPictureInPicture: set_picture_in_picture(!modes_.pip()); break;
         case kCmdAlwaysOnTop:      toggle_always_on_top(); break;
         case kCmdSettings:         open_settings_dialog(); break;
         case kCmdOpenMpvLog:       open_mpv_log(); break;

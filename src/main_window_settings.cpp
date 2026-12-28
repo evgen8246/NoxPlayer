@@ -198,7 +198,7 @@ void MainWindow::open_settings_dialog() {
     InitCommonControlsEx(&controls);
     SettingsDialogState state{};
     state.config = config_;
-    state.picture_in_picture = picture_in_picture_;
+    state.picture_in_picture = modes_.pip();
     state.open_log = [this] { open_mpv_log(); };
     if (playback_.ready()) {
         state.config.volume = mpv_.state().volume;

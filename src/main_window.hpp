@@ -15,6 +15,7 @@
 #include "playback_events.hpp"
 #include "smtc_controller.hpp"
 #include "playback_controller.hpp"
+#include "window_modes.hpp"
 #include "single_instance.hpp"
 #include "taskbar_progress.hpp"
 #include "startup_clock.hpp"
@@ -95,12 +96,12 @@ private:
             const bool was_enabled = panel && IsWindowEnabled(panel);
             if (was_enabled) EnableWindow(panel, FALSE);
             RECT compact{};
-            const bool restore_compact = picture_in_picture_ && GetWindowRect(hwnd_, &compact);
+            const bool restore_compact = modes_.pip() && GetWindowRect(hwnd_, &compact);
             const auto result = [&] {
                 const DialogGlass glass(overlay_);
                 return show();
             }();
-            if (restore_compact && picture_in_picture_) {
+            if (restore_compact && modes_.pip()) {
                 SetWindowPos(hwnd_, nullptr, compact.left, compact.top,
                              compact.right - compact.left, compact.bottom - compact.top,
                              SWP_NOZORDER | SWP_NOACTIVATE);
@@ -127,7 +128,7 @@ private:
     bool can_enter_auto_pip() const;
     bool enter_auto_pip();
     void minimize_from_pip();
-    void clear_pip_state();
+    void enter_pip(WindowModes::Mode target, bool show_osd);
     void exit_pip(bool restore_fullscreen);
     void check_pip_window();
     void apply_window_topmost(bool force = false);
@@ -161,17 +162,11 @@ private:
     bool modal_dialog_open_ = false;
     BufferingNotice buffering_notice_;
 
-    bool fullscreen_ = false;
-    bool picture_in_picture_ = false;
-    bool auto_pip_active_ = false;
-    bool auto_pip_restore_fullscreen_ = false;
+    WindowModes modes_;
     bool pip_transition_ = false;
     bool in_size_move_ = false;
     bool window_topmost_ = false;
     bool auto_pip_timer_armed_ = false;
-    WINDOWPLACEMENT pip_restore_{sizeof(WINDOWPLACEMENT)};
-    bool fs_restore_maximized_ = false;
-    WINDOWPLACEMENT prev_placement_{sizeof(WINDOWPLACEMENT)};
     POINT last_mouse_pos_{-1, -1};
     bool cursor_hidden_ = false;
 };
