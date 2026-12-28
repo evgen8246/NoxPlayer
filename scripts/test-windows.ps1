@@ -256,8 +256,18 @@ public static class NoxSmokeWindow {
 
     public static bool HasUpdateButton(IntPtr dialog) {
         return IsWindowVisible(GetDlgItem(dialog, 1112)) && GetDlgItem(dialog, 1113) != IntPtr.Zero &&
+            IsWindowVisible(GetDlgItem(dialog, 1114)) &&
+            GetDlgItem(dialog, 1115) != IntPtr.Zero && !IsWindowVisible(GetDlgItem(dialog, 1115)) &&
+            GetDlgItem(dialog, 1116) != IntPtr.Zero && !IsWindowVisible(GetDlgItem(dialog, 1116)) &&
             GetDlgItem(dialog, 1102) == IntPtr.Zero && GetDlgItem(dialog, 1103) == IntPtr.Zero &&
             GetDlgItem(dialog, 1104) == IntPtr.Zero && GetDlgItem(dialog, 1105) == IntPtr.Zero;
+    }
+
+    public static bool CheckPortableUpdateNotice(IntPtr dialog) {
+        // BM_CLICK must return without a message box and the status label must contain text.
+        return PingWindow(GetDlgItem(dialog, 1112), 0x00F5, UIntPtr.Zero, IntPtr.Zero, 2, 2000, out _) != IntPtr.Zero &&
+            PingWindow(GetDlgItem(dialog, 1114), 0x000E, UIntPtr.Zero, IntPtr.Zero, 2, 2000, out var length) != IntPtr.Zero &&
+            length != UIntPtr.Zero && !IsWindowVisible(GetDlgItem(dialog, 1113));
     }
 
     public static bool SendVideoDoubleClick(IntPtr overlay) {
@@ -446,6 +456,10 @@ public static class NoxSmokeWindow {
     }
     if ($settingsDialog -eq [IntPtr]::Zero) { throw 'Settings did not show the PiP checkbox.' }
     if (![NoxSmokeWindow]::HasUpdateButton($settingsDialog)) { throw 'Settings did not show the update button.' }
+    if (!(Test-Path -LiteralPath (Join-Path (Split-Path $Player) 'update-player.ps1')) -and
+        ![NoxSmokeWindow]::CheckPortableUpdateNotice($settingsDialog)) {
+        throw 'Portable update notice did not appear inside Settings.'
+    }
     $normalBounds = [NoxSmokeWindow]::Bounds($process.MainWindowHandle)
     if (![NoxSmokeWindow]::EnablePictureInPicture($settingsDialog)) { throw 'Could not set PiP in settings.' }
     for ($attempt = 0; $attempt -lt 50; $attempt++) {

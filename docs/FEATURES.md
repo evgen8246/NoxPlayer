@@ -1,6 +1,6 @@
 # NoxPlayer — реестр всех реализованных функций
 
-> **Актуальная версия:** `1.6.17` · **Расширение:** `NoxPlayer Bridge 1.3.5` (Manifest V3)
+> **Актуальная версия:** `1.6.18` · **Расширение:** `NoxPlayer Bridge 1.3.5` (Manifest V3)
 > **Назначение файла:** единая карта возможностей проекта для быстрого и глубокого погружения разработчиков и AI-агентов.
 
 ---
@@ -46,7 +46,7 @@
 | Функция | Реализация | Примечания |
 |---|---|---|
 | Один экземпляр + передача файлов | [single_instance.cpp](../src/single_instance.cpp), [launch_inputs.cpp](../src/launch_inputs.cpp) | Файлы из Проводника открываются в уже работающем плеере с тем же каталогом настроек. |
-| Обновление плеера | [main_window_settings.cpp](../src/main_window_settings.cpp), [update-player.ps1](../scripts/update-player.ps1), [installer.iss](../installer.iss) | В установленной версии выберите «Настройки → Проверить обновления». После подтверждения плеер скачивает установщик из GitHub Releases, сверяет SHA-256 и обновляет файлы в текущей папке. Windows может запросить права администратора. |
+| Обновление плеера | [main_window_settings.cpp](../src/main_window_settings.cpp), [update-player.ps1](../scripts/update-player.ps1), [installer.iss](../installer.iss) | В установленной версии выберите «Настройки → Проверить обновления». Результат и ошибки видны прямо в настройках. При наличии новой версии выберите «Скачать и установить» или «Позже». После подтверждения плеер скачивает установщик из GitHub Releases, сверяет SHA-256 и обновляет файлы в текущей папке. Windows может запросить права администратора. |
 | SMTC (системные медиакнопки) | [smtc_controller.cpp](../src/smtc_controller.cpp) | Управление воспроизведением с клавиатуры и оверлея Windows через WinRT ABI. |
 | Прогресс на панели задач | [taskbar_progress.cpp](../src/taskbar_progress.cpp) | `ITaskbarList3`: прогресс и состояние (воспроизведение / пауза). |
 | Native Messaging + регистрация браузера | [browser_registration.cpp](../src/browser_registration.cpp), [ipc_bridge.cpp](../src/ipc_bridge.cpp), [main.cpp](../src/main.cpp) | CLI-флаги `--native-host` и `--register-browser <ID>`. Создаёт `native_host.json` / `native_host.bat` и пишет в `HKCU`. |

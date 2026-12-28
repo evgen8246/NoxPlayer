@@ -79,6 +79,9 @@ BEGIN
     PUSHBUTTON      "Открыть mpv.log", IDC_SETTINGS_OPEN_LOG, 12, 150, 92, 16
     PUSHBUTTON      "Проверить обновления", IDC_SETTINGS_CHECK_UPDATES, 112, 150, 114, 16
     CONTROL         "", IDC_UPDATE_PROGRESS, "msctls_progress32", NOT WS_VISIBLE, 234, 154, 74, 8
+    PUSHBUTTON      "Скачать и установить", IDC_UPDATE_INSTALL, 112, 150, 114, 16, NOT WS_VISIBLE
+    PUSHBUTTON      "Позже", IDC_UPDATE_LATER, 234, 150, 74, 16, NOT WS_VISIBLE
+    LTEXT           "", IDC_UPDATE_STATUS, 12, 169, 176, 22
     DEFPUSHBUTTON   "Сохранить", IDOK, 194, 172, 56, 16
     PUSHBUTTON      "Отмена", IDCANCEL, 254, 172, 56, 16
 

@@ -1,12 +1,36 @@
-﻿param([long]$Dialog = 0)
+﻿param([long]$Dialog = 0, [string]$ResultPath)
 
 $ProgressPreference = "SilentlyContinue"
 $ErrorActionPreference = 'Stop'
 
-Add-Type -AssemblyName System.Windows.Forms
 Add-Type -Namespace NoxPlayer -Name UpdatePaths -MemberDefinition @'
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     public static extern uint GetLongPathName(string path, System.Text.StringBuilder output, uint capacity);
+
+    public enum Notice { Info = 1, Error, Offer, Busy }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct CopyData {
+        public IntPtr kind;
+        public int bytes;
+        public string text;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessageTimeoutW(IntPtr window, uint message, IntPtr sender,
+        ref CopyData data, uint flags, uint timeout, out IntPtr result);
+
+    public static bool Notify(IntPtr window, int pid, Notice kind, string text) {
+        var data = new CopyData { kind = (IntPtr)kind, bytes = text.Length * 2, text = text };
+        // WM_COPYDATA copies the UTF-16 text into the dialog process. Closing it declines the offer.
+        while (true) {
+            IntPtr reply;
+            if (SendMessageTimeoutW(window, 0x4A, (IntPtr)pid, ref data, 2, 5000, out reply) == IntPtr.Zero)
+                return false;
+            if (kind != Notice.Offer || reply != (IntPtr)2) return reply == (IntPtr)1;
+            System.Threading.Thread.Sleep(250);
+        }
+    }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     public static extern bool PostMessageW(IntPtr window, uint message, IntPtr sender, IntPtr value);
@@ -53,89 +77,103 @@ function Get-LongPath($path) {
     if ($length -gt 0 -and $length -lt $output.Capacity) { $output.ToString().TrimEnd('\') }
 }
 
-function Show-UpdateMessage($text, $buttons = 'OK', $icon = 'Information') {
-    if ($buttons -eq 'YesNo') { Send-UpdateProgress 0 } else { Send-UpdateProgress -1 }
-    $default = if ($buttons -eq 'YesNo') { 'Button2' } else { 'Button1' }
-    [System.Windows.Forms.MessageBox]::Show(
-        $text, 'Обновление NoxPlayer', $buttons, $icon,
-        $default,
-        [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly)
+function Send-UpdateStatus($text, $kind = 'Info') {
+    $sent = [NoxPlayer.UpdatePaths]::Notify([IntPtr]$Dialog, $PID, $kind, $text)
+    # Setup normally closes the player. Keep the final result for the next Settings dialog.
+    if (!$sent -and $approved -and $ResultPath -and $kind -in 'Info', 'Error') {
+        try { [IO.File]::WriteAllText($ResultPath, "[Update]`r`n$kind=$text`r`n", [Text.Encoding]::Unicode) }
+        catch { Write-Warning $_.Exception.Message }
+    }
+    return $sent
 }
 
 $mutex = New-Object System.Threading.Mutex($false, 'Local\NoxPlayer.Update')
 $ownsMutex = $false
+$approved = $false
 $workDir = $null
 $installerFile = $null
+$failure = 'Не удалось запустить проверку обновлений.'
 try {
     try { $ownsMutex = $mutex.WaitOne(0) }
     catch [System.Threading.AbandonedMutexException] { $ownsMutex = $true }
     if (!$ownsMutex) {
-        $null = Show-UpdateMessage 'Проверка или установка обновления уже выполняется.'
+        $null = Send-UpdateStatus 'Проверка или установка обновления уже выполняется.'
         return
     }
 
     $installDir = Get-LongPath $PSScriptRoot
-    if (!$installDir) { throw 'Не удалось определить папку плеера.' }
+    if (!$installDir) {
+        $null = Send-UpdateStatus 'Не удалось определить папку плеера.' Error
+        return
+    }
     $player = Join-Path $installDir 'NoxPlayer.exe'
     $registryPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{8F6A2C9D-4A9E-4B1E-9B0A-45D1C8E7A201}_is1'
     $registration = Get-ItemProperty -LiteralPath $registryPath -ErrorAction SilentlyContinue
     if ((Get-LongPath $registration.InstallLocation) -ne $installDir -or
         !(Test-Path -LiteralPath $player -PathType Leaf)) {
-        $null = Show-UpdateMessage 'Автообновление доступно для копии NoxPlayer, установленной через установщик.'
+        $null = Send-UpdateStatus 'Автообновление доступно только после установки NoxPlayer.'
         return
     }
 
     $installed = [version](Get-Item -LiteralPath $player).VersionInfo.FileVersion
     $releases = 'https://github.com/evgen8246/NoxPlayer/releases'
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Write-Host 'Проверка обновлений NoxPlayer…'
+    $failure = 'Не удалось проверить обновления. Проверьте подключение к интернету.'
     $checksums = (Invoke-WebRequest -Uri "$releases/latest/download/SHA256SUMS.txt" -UseBasicParsing -TimeoutSec 20).Content
     if ($checksums -is [byte[]]) { $checksums = [Text.Encoding]::ASCII.GetString($checksums) }
     $entries = [regex]::Matches($checksums, '(?m)^([a-f0-9]{64})  (NoxPlayer_Setup_([0-9]+\.[0-9]+\.[0-9]+)\.exe)\r?$')
     if ($entries.Count -ne 1) {
-        throw 'Для установщика последнего релиза не найдена однозначная контрольная сумма SHA-256.'
+        $null = Send-UpdateStatus 'Не удалось определить контрольную сумму установщика.' Error
+        return
     }
     $expectedHash = $entries[0].Groups[1].Value
     $name = $entries[0].Groups[2].Value
     $version = $entries[0].Groups[3].Value
     $target = [version]"$version.0"
     if ($target -le $installed) {
-        $null = Show-UpdateMessage 'Установлена последняя версия NoxPlayer.'
+        $null = Send-UpdateStatus 'Установлена последняя версия NoxPlayer.'
         return
     }
 
-    if ((Show-UpdateMessage "Доступен NoxPlayer $version. Скачать и установить обновление? Во время установки плеер закроется." 'YesNo' 'Question') -ne 'Yes') {
-        return
-    }
+    $approved = Send-UpdateStatus "Доступен NoxPlayer $version.`r`nПри установке плеер закроется." Offer
+    if (!$approved) { return }
 
+    $failure = 'Не удалось скачать обновление. Повторите попытку.'
     $workDir = Join-Path ([IO.Path]::GetTempPath()) ('NoxPlayer-update-' + [guid]::NewGuid().ToString('N'))
     New-Item -Path $workDir -ItemType Directory | Out-Null
     $installer = Join-Path $workDir $name
-    Write-Host "Скачивание NoxPlayer $version…"
     Save-Installer "$releases/download/v$version/$name" $installer
+    $failure = 'Не удалось проверить установщик.'
+    $null = Send-UpdateStatus 'Проверяем установщик…' Busy
     $installerFile = [IO.File]::OpenRead($installer)
     if ((Get-FileHash -InputStream $installerFile -Algorithm SHA256).Hash -ne $expectedHash) {
-        throw 'Контрольная сумма установщика не совпала.'
+        $null = Send-UpdateStatus 'Контрольная сумма не совпала. Установка отменена.' Error
+        return
     }
     if ([version](Get-Item -LiteralPath $player).VersionInfo.FileVersion -ge $target) {
-        $null = Show-UpdateMessage 'Плеер уже обновлён.'
+        $null = Send-UpdateStatus 'Плеер уже обновлён.'
         return
     }
 
-    Write-Host 'Установка обновления…'
-    $arguments = '/SP- /SILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /NOFORCECLOSEAPPLICATIONS /NORESTARTAPPLICATIONS /NORESTART /RESTARTEXITCODE=3010 /DIR="{0}"' -f $installDir
+    $failure = 'Установка отменена или не удалось запустить установщик.'
+    $null = Send-UpdateStatus 'Устанавливаем обновление…' Busy
+    $arguments = '/SP- /VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /NOFORCECLOSEAPPLICATIONS /NORESTARTAPPLICATIONS /NORESTART /RESTARTEXITCODE=3010 /DIR="{0}"' -f $installDir
     $setup = Start-Process -FilePath $installer -ArgumentList $arguments -WorkingDirectory $workDir -Wait -PassThru
     if ($setup.ExitCode -eq 3010) {
-        $null = Show-UpdateMessage 'Для завершения обновления требуется перезагрузка Windows.'
+        $null = Send-UpdateStatus 'Для завершения обновления требуется перезагрузка Windows.'
         return
     }
+    $failure = "Установка не завершена. Код установщика: $($setup.ExitCode)."
     if ($setup.ExitCode -ne 0 -or [version](Get-Item -LiteralPath $player).VersionInfo.FileVersion -ne $target) {
-        throw "Установка не завершена. Код установщика: $($setup.ExitCode)."
+        $null = Send-UpdateStatus $failure Error
+        return
     }
+    $failure = 'Обновление установлено. Запустите плеер вручную.'
+    $null = Send-UpdateStatus "NoxPlayer обновлён до версии $version."
     Start-Process -FilePath $player -WorkingDirectory $installDir
 }
 catch {
-    $null = Show-UpdateMessage ("Не удалось обновить NoxPlayer. " + $_.Exception.Message) 'OK' 'Error'
+    $null = Send-UpdateStatus $failure Error
 }
 finally {
     if ($installerFile) { $installerFile.Dispose() }

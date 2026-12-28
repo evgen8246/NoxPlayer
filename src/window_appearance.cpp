@@ -208,7 +208,7 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
         return forward_and_repaint(button, message, wp, lp);
 
     return paint_over_panel(button, message, wp, [&](HDC dc, RECT r) {
-        const bool primary = GetDlgCtrlID(button) == IDOK;
+        const bool primary = GetDlgCtrlID(button) == IDOK || GetDlgCtrlID(button) == IDC_UPDATE_INSTALL;
         const auto state = SendMessageW(button, BM_GETSTATE, 0, 0);
         const bool pressed = (state & BST_PUSHED) != 0;
         const bool checked = is_toggle && (state & BST_CHECKED);
@@ -300,9 +300,18 @@ LRESULT CALLBACK paint_label(HWND label, UINT message, WPARAM wp, LPARAM lp, UIN
         return forward_and_repaint(label, message, wp, lp);
     return paint_over_panel(label, message, wp, [&](HDC dc, RECT r) {
         if (is_title && panel.title_font) SelectObject(dc, panel.title_font);
-        if (GetDlgCtrlID(label) == IDC_URL_ERROR) SetTextColor(dc, RGB(255, 166, 186));
+        const bool update = GetDlgCtrlID(label) == IDC_UPDATE_STATUS;
+        if (GetDlgCtrlID(label) == IDC_URL_ERROR || (update && GetWindowLongPtrW(label, GWLP_USERDATA)))
+            SetTextColor(dc, RGB(255, 166, 186));
         wchar_t value[256]{};
         GetWindowTextW(label, value, static_cast<int>(std::size(value)));
+        if (update) {
+            RECT measured = r;
+            DrawTextW(dc, value, -1, &measured, DT_WORDBREAK | DT_NOPREFIX | DT_CALCRECT);
+            r.top = std::max(0L, (r.bottom - measured.bottom) / 2);
+            DrawTextW(dc, value, -1, &r, DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS);
+            return;
+        }
         const auto type = GetWindowLongPtrW(label, GWL_STYLE) & SS_TYPEMASK;
         DrawTextW(dc, value, -1, &r, DT_WORDBREAK | (type == SS_RIGHT ? DT_RIGHT : DT_LEFT));
     });
