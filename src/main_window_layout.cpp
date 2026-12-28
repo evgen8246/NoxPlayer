@@ -102,62 +102,51 @@ void MainWindow::set_auto_pip_timer(bool enabled) {
 bool MainWindow::can_enter_auto_pip() const {
     return !pip_transition_ && playback_.ready() && hwnd_ &&
         config_.always_on_top && mpv_.state().has_media &&
-        !picture_in_picture_ && !modal_dialog_open_ && !IsIconic(hwnd_);
+        !modes_.pip() && !modal_dialog_open_ && !IsIconic(hwnd_);
 }
 
 void MainWindow::apply_window_topmost(bool force) {
     if (!hwnd_) return;
-    if (auto_pip_active_ && !mpv_.state().has_media && !pip_transition_) {
+    if (modes_.automatic() && !mpv_.state().has_media && !pip_transition_) {
         exit_pip(false);
     }
     const HWND foreground = GetForegroundWindow();
-    set_auto_pip_timer(picture_in_picture_ ||
+    set_auto_pip_timer(modes_.pip() ||
         (can_enter_auto_pip() && foreground != hwnd_ && foreground != overlay_.hwnd()));
-    const bool topmost = picture_in_picture_;
-    if (!force && topmost == window_topmost_) return;
-    window_topmost_ = topmost;
-    SetWindowPos(hwnd_, topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
-                 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    const bool topmost = modes_.pip();
+    const bool actual = (GetWindowLongW(hwnd_, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+    if (!force && topmost == actual) return;
+    constexpr UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    const HWND hud = overlay_.hwnd();
+    if (topmost && !actual && hud && (GetWindowLongW(hud, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
+        // Reset a separately promoted HUD before raising the owner and its owned windows together.
+        SetWindowPos(hud, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+    }
+    SetWindowPos(hwnd_, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, flags);
 }
 
 bool MainWindow::enter_auto_pip() {
     if (!can_enter_auto_pip()) return false;
     set_auto_pip_timer(false);
     const TransitionGuard guard(pip_transition_);
-    auto_pip_restore_fullscreen_ = fullscreen_;
-    auto_pip_active_ = true;
-    set_picture_in_picture(true, false);
-    if (!picture_in_picture_) {
-        auto_pip_active_ = false;
-        auto_pip_restore_fullscreen_ = false;
-    }
-    return picture_in_picture_;
-}
-
-void MainWindow::clear_pip_state() {
-    picture_in_picture_ = false;
-    auto_pip_active_ = false;
-    auto_pip_restore_fullscreen_ = false;
+    const auto target = modes_.fullscreen() ? WindowModes::Mode::AutoPipFromFullscreen
+                                            : WindowModes::Mode::AutoPip;
+    enter_pip(target, false);
+    return modes_.pip();
 }
 
 void MainWindow::exit_pip(bool restore_fullscreen) {
-    if (!picture_in_picture_) return;
+    if (!modes_.pip()) return;
     const TransitionGuard guard(pip_transition_);
-    const bool should_restore_fs = restore_fullscreen && auto_pip_restore_fullscreen_;
+    const bool should_restore_fs = restore_fullscreen && modes_.restore_fullscreen();
     set_picture_in_picture(false, false);
-    if (should_restore_fs && !fullscreen_) toggle_fullscreen();
+    if (should_restore_fs && !modes_.pip() && !modes_.fullscreen()) toggle_fullscreen();
 }
 
 // Close button of the mini window: go to the taskbar, restoring to the full window.
 void MainWindow::minimize_from_pip() {
-    if (!picture_in_picture_) return;
-    const bool was_maximized = (pip_restore_.showCmd == SW_SHOWMAXIMIZED);
-    clear_pip_state();
-    // Minimize first via placement so the restored full window never flashes on screen.
-    WINDOWPLACEMENT minimized = pip_restore_;
-    minimized.showCmd = SW_SHOWMINNOACTIVE;
-    if (was_maximized) minimized.flags |= WPF_RESTORETOMAXIMIZED;
-    SetWindowPlacement(hwnd_, &minimized);
+    if (!modes_.pip()) return;
+    if (!modes_.leave_pip(hwnd_, true)) return;
     apply_window_topmost(true);
     sync_overlay_state();
 }
@@ -166,7 +155,7 @@ void MainWindow::set_always_on_top(bool enabled, bool show_osd) {
     config_.always_on_top = enabled;
     if (!enabled) {
         set_auto_pip_timer(false);
-        if (auto_pip_active_) exit_pip(true);
+        if (modes_.automatic()) exit_pip(true);
     }
     apply_window_topmost(true);
     if (show_osd) {
@@ -177,9 +166,15 @@ void MainWindow::set_always_on_top(bool enabled, bool show_osd) {
 }
 
 void MainWindow::check_pip_window() {
-    if (picture_in_picture_) {
+    if (modes_.pip()) {
         const HWND hud = overlay_.hwnd();
         if (pip_transition_ || modal_dialog_open_ || !hud || IsIconic(hwnd_)) return;
+
+        // Restoring a maximized owner can reset its z-order after WM_SIZE.
+        if (!(GetWindowLongW(hwnd_, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
+            apply_window_topmost();
+            return;
+        }
 
         // A foreground switch can leave another window between the HUD and video.
         // Only repair that gap, leaving windows above the entire player alone.
@@ -218,8 +213,8 @@ void MainWindow::update_auto_pip_on_activate(bool active, HWND other_hwnd) {
             set_auto_pip_timer(true);
         }
     } else {
-        set_auto_pip_timer(picture_in_picture_);
-        if (auto_pip_active_) {
+        set_auto_pip_timer(modes_.pip());
+        if (modes_.automatic()) {
             // Clicking/dragging/resizing the mini-window should not unexpectedly expand it.
             if (in_size_move_ || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0) return;
             exit_pip(true);
@@ -231,86 +226,36 @@ void MainWindow::toggle_always_on_top() {
     set_always_on_top(!config_.always_on_top, true);
 }
 
-void MainWindow::set_picture_in_picture(bool enabled, bool show_osd) {
-    if (!hwnd_ || picture_in_picture_ == enabled) return;
-    if (enabled) {
-        MONITORINFO monitor{sizeof(monitor)};
-        if (!GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &monitor)) return;
-        if (fullscreen_) toggle_fullscreen();
-        if (!GetWindowPlacement(hwnd_, &pip_restore_)) return;
-
-        picture_in_picture_ = true;
-        if (IsZoomed(hwnd_) || IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
-        overlay_.set_playlist_open(false);
-        const RECT& work = monitor.rcWork;
-        const UINT dpi = GetDpiForWindow(hwnd_);
-        const int margin = MulDiv(16, dpi, 96);
-        const int width = std::min(MulDiv(480, dpi, 96), static_cast<int>(work.right - work.left));
-        const int height = std::min(MulDiv(270, dpi, 96), static_cast<int>(work.bottom - work.top));
-        if (!SetWindowPos(hwnd_, HWND_TOPMOST,
-                         std::max(work.left, work.right - width - margin),
-                         std::max(work.top, work.bottom - height - margin), width, height,
-                         SWP_NOACTIVATE)) {
-            clear_pip_state();
-            SetWindowPlacement(hwnd_, &pip_restore_);
-            return;
-        }
-    } else {
-        clear_pip_state();
-        SetWindowPlacement(hwnd_, &pip_restore_);
-        apply_window_topmost(true);
-    }
+void MainWindow::enter_pip(WindowModes::Mode target, bool show_osd) {
+    MONITORINFO monitor{sizeof(monitor)};
+    if (!GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &monitor)) return;
+    if (modes_.fullscreen()) toggle_fullscreen();
+    overlay_.set_playlist_open(false);
+    if (!modes_.enter_pip(hwnd_, target, monitor.rcWork)) return;
     sync_overlay_state();
     overlay_.sync_bounds_to_owner();
     show_hud_temporarily();
-    if (show_osd)
-        overlay_.show_osd(enabled ? L"Окно в окне (I)" : L"Обычное окно");
+    if (show_osd) overlay_.show_osd(L"Окно в окне (I)");
+}
+
+void MainWindow::set_picture_in_picture(bool enabled, bool show_osd) {
+    if (!hwnd_ || modes_.pip() == enabled) return;
+    if (enabled) {
+        enter_pip(WindowModes::Mode::ManualPip, show_osd);
+        return;
+    }
+    if (!modes_.leave_pip(hwnd_, false)) return;
+    apply_window_topmost(true);
+    sync_overlay_state();
+    overlay_.sync_bounds_to_owner();
+    show_hud_temporarily();
+    if (show_osd) overlay_.show_osd(L"Обычное окно");
 }
 
 void MainWindow::toggle_fullscreen() {
-    if (picture_in_picture_) set_picture_in_picture(false, false);
-    const DWORD style = static_cast<DWORD>(GetWindowLongW(hwnd_, GWL_STYLE));
-
-    if (!fullscreen_) {
-        fs_restore_maximized_ = (IsZoomed(hwnd_) != FALSE);
-        GetWindowPlacement(hwnd_, &prev_placement_);
-        MONITORINFO mi{sizeof(mi)};
-        if (!GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTOPRIMARY), &mi)) return;
-
-        fullscreen_ = true;
-        SetWindowLongW(hwnd_, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
-        SetWindowPos(hwnd_, HWND_TOP,
-                     mi.rcMonitor.left, mi.rcMonitor.top,
-                     mi.rcMonitor.right - mi.rcMonitor.left,
-                     mi.rcMonitor.bottom - mi.rcMonitor.top,
-                     SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
-    } else {
-        fullscreen_ = false;
-        SetWindowLongW(hwnd_, GWL_STYLE, style | WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU);
-        const bool topmost = picture_in_picture_;
-        window_topmost_ = topmost;
-        const HWND z_order = topmost ? HWND_TOPMOST : HWND_NOTOPMOST;
-        if (fs_restore_maximized_) {
-            fs_restore_maximized_ = false;
-            ShowWindow(hwnd_, SW_MAXIMIZE);
-            // The window never stopped being maximized, so Windows keeps the
-            // fullscreen size unless it is moved back to the work area.
-            MONITORINFO mi{sizeof(mi)};
-            if (GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &mi)) {
-                SetWindowPos(hwnd_, nullptr, mi.rcWork.left, mi.rcWork.top,
-                             mi.rcWork.right - mi.rcWork.left, mi.rcWork.bottom - mi.rcWork.top,
-                             SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
-            }
-        } else {
-            // Placement uses workspace coordinates, so it must be restored with
-            // SetWindowPlacement: SetWindowPos shifts the window when the
-            // taskbar is on the top or left edge.
-            SetWindowPlacement(hwnd_, &prev_placement_);
-        }
-        SetWindowPos(hwnd_, z_order, 0, 0, 0, 0,
-                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
-    }
-    set_window_corners(hwnd_, !fullscreen_ && !IsZoomed(hwnd_));
+    if (modes_.pip()) set_picture_in_picture(false, false);
+    if (!modes_.toggle_fullscreen(hwnd_)) return;
+    set_window_corners(hwnd_, !modes_.fullscreen() && !IsZoomed(hwnd_));
     sync_overlay_state();
     overlay_.sync_bounds_to_owner();
 }

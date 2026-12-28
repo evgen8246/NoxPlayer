@@ -288,6 +288,43 @@ public static class NoxSmokeWindow {
         return (GetWindowLong(owner, -16) & 0x00040000) == 0;
     }
 
+    [DllImport("user32.dll")]
+    private static extern bool IsZoomed(IntPtr hwnd);
+
+    public static void ExercisePipTransitions(IntPtr owner, IntPtr overlay) {
+        string normal = Bounds(owner);
+        bool Key(uint key) => PostMessage(owner, 0x0100, new UIntPtr(key), IntPtr.Zero);
+        bool Fullscreen() => IsFullscreen(owner) && OverlayAligned(owner, overlay);
+        bool Compact() => IsCompactTopmost(owner) && (GetWindowLong(overlay, -20) & 8) != 0 &&
+                          OverlayAligned(owner, overlay);
+
+        // Enable automatic PiP, minimize from fullscreen, then disable it to restore fullscreen.
+        void Check(bool ok, string step) {
+            if (!ok) throw new Exception($"{step}: owner {Bounds(owner)}, HUD {Bounds(overlay)}, original {normal}");
+        }
+        Check(Key('F') && WaitForWindow(Fullscreen), "Enter fullscreen");
+        Check(Key('T') && PostMessage(owner, 0x0112, new UIntPtr(0xF020), IntPtr.Zero) &&
+              WaitForWindow(Compact), "Minimize to automatic PiP");
+        Check(Key('T') && WaitForWindow(Fullscreen), "Restore fullscreen");
+
+        // Manual PiP exits to the original window even when entered from fullscreen.
+        Check(Key('I') && WaitForWindow(Compact), "Enter manual PiP");
+        Check(Key(0x1B) && WaitForWindow(() => !IsFullscreen(owner) && Bounds(owner) == normal &&
+              OverlayAligned(owner, overlay)), "Restore normal window");
+
+        Check(ShowWindowAsync(owner, 3) && WaitForWindow(() => IsZoomed(owner) &&
+              OverlayAligned(owner, overlay)), "Maximize before PiP");
+        string maximized = Bounds(owner);
+        Check(Key('F') && WaitForWindow(Fullscreen), "Fullscreen from maximized");
+        Check(Key('F') && WaitForWindow(() => !IsFullscreen(owner) && Bounds(owner) == maximized &&
+              OverlayAligned(owner, overlay)), "Restore maximized window");
+        Check(Key('I') && WaitForWindow(Compact), "Raise both PiP windows after maximize");
+        Check(Key(0x1B) && WaitForWindow(() => IsZoomed(owner) && Bounds(owner) == maximized &&
+              OverlayAligned(owner, overlay)), "Restore maximized window from PiP");
+        Check(ShowWindowAsync(owner, 9) && WaitForWindow(() => Bounds(owner) == normal &&
+              OverlayAligned(owner, overlay)), "Restore initial bounds");
+    }
+
     public static bool ClickFullscreenPlaylistButton(IntPtr owner, IntPtr overlay) {
         // The fullscreen style changes before SetWindowPos and HUD layout finish.
         if (PingWindow(owner, 0, UIntPtr.Zero, IntPtr.Zero, 2, 5000, out _) == IntPtr.Zero ||
@@ -444,6 +481,8 @@ public static class NoxSmokeWindow {
         throw 'The overlay did not hide on minimize or realign with the restored player.'
     }
     Write-Host "Verified minimize and restore on $monitorsTested monitor(s)."
+    [NoxSmokeWindow]::ExercisePipTransitions($process.MainWindowHandle, [NoxSmokeWindow]::FindOverlay($process.MainWindowHandle))
+    Write-Host 'Verified fullscreen restoration after automatic PiP and window restoration after manual PiP.'
     $watchLater = Join-Path $config 'watch_later'
     # libmpv may already have saved the previous playlist item.
     $previousEntries = @(Get-ChildItem -LiteralPath $watchLater -File | ForEach-Object Name)

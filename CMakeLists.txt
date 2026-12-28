@@ -137,6 +137,7 @@ add_executable(NoxPlayer WIN32
     src/overlay_input.cpp
     src/main_window.cpp
     src/main_window_layout.cpp
+    src/window_modes.cpp
     src/main_window_playback.cpp
     src/playback_controller.cpp
     src/main_window_commands.cpp

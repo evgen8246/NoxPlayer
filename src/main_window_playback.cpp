@@ -103,11 +103,11 @@ void MainWindow::wire_callbacks() {
         ShowWindow(hwnd_, SW_MINIMIZE);
     };
     overlay_.on_maximize_restore = [this]() {
-        if (picture_in_picture_) {
+        if (modes_.pip()) {
             set_picture_in_picture(false);
             return;
         }
-        if (fullscreen_) {
+        if (modes_.fullscreen()) {
             toggle_fullscreen();
             return;
         }
@@ -176,7 +176,7 @@ void MainWindow::update_media_title(const std::wstring& title) {
 void MainWindow::sync_overlay_state() {
     const PlaybackState& s = mpv_.state();
     apply_window_topmost();
-    overlay_.update_state(fullscreen_, IsZoomed(hwnd_) != FALSE, picture_in_picture_);
+    overlay_.update_state(modes_.fullscreen(), IsZoomed(hwnd_) != FALSE, modes_.pip());
 
     taskbar_.update(s.has_media, s.paused, s.time_pos, s.duration);
     smtc_.update_playback(s.has_media, s.paused, queue_.model().has_prev(), queue_.model().has_next());
