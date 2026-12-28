@@ -111,7 +111,11 @@ public static class NoxSmokeWindow {
                     break;
                 }
             }
-            if (!resized) return false;
+            if (!resized) {
+                GetWindowRect(hwnd, out Rect actual);
+                GetWindowRect(overlay, out Rect layer);
+                throw new Exception($"Expected {width}x{height}, window {actual.Right-actual.Left}x{actual.Bottom-actual.Top}, HUD {layer.Right-layer.Left}x{layer.Bottom-layer.Top}, scale {scale}");
+            }
             if (PingWindow(hwnd, 0, UIntPtr.Zero, IntPtr.Zero, 2, 5000, out _) == IntPtr.Zero ||
                 PingWindow(overlay, 0, UIntPtr.Zero, IntPtr.Zero, 2, 5000, out _) == IntPtr.Zero)
                 return false;
