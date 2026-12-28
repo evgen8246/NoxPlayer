@@ -49,7 +49,7 @@ ISCC.exe "/DBridgeVersion=$version" installer-bridge.iss
 | [thumb_generator.cpp](../src/thumb_generator.cpp), [thumb_decoder.cpp](../src/thumb_decoder.cpp), [thumb_cache.cpp](../src/thumb_cache.cpp) | Рабочий поток миниатюр, ленивый libmpv (`MPV_RENDER_API_TYPE_SW`) и LRU |
 | [player_settings.cpp](../src/player_settings.cpp), [app_config.cpp](../src/app_config.cpp), [smtc_controller.cpp](../src/smtc_controller.cpp), [taskbar_progress.cpp](../src/taskbar_progress.cpp) | Настройки, системные медиакнопки и прогресс на панели задач |
 
-Для работы над макетом используйте [конструктор дизайна](../design/editor/README.md). Нативный интерфейс определяется ресурсами и кодом Win32. Пакеты содержат [mpv.conf](../mpv.conf), а режим буферизации и проверку TLS при открытии URL задаёт `MpvEngine` через параметры конкретного сетевого файла.
+Для работы над макетом используйте [конструктор дизайна](../design/editor/README.md). Нативный интерфейс определяется ресурсами и кодом Win32. Проверяя стартовую страницу, используйте отдельный каталог NOXPLAYER_CONFIG_DIR с несколькими незавершёнными локальными файлами в recent.txt. После загрузки libmpv проверьте соответствие кадров файлам, а при наведении — блики кнопок открытия и верхней панели. Пакеты содержат [mpv.conf](../mpv.conf), а режим буферизации и проверку TLS при открытии URL задаёт `MpvEngine` через параметры конкретного сетевого файла.
 
 ## Обновление и установка
 
