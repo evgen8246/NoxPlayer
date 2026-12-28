@@ -42,7 +42,7 @@ bool MainWindow::handle_key_down(WPARAM key, LPARAM flags) {
             if (!ctrl) return false;
             if (!(flags & (1LL << 30))) open_file_dialog((GetKeyState(VK_SHIFT) & 0x8000) != 0);
             break;
-        case VK_SPACE: mpv_.toggle_pause(); break;
+        case VK_SPACE: playback_.toggle_pause(); break;
         case VK_LEFT:
         case VK_RIGHT: {
             const int direction = key == VK_LEFT ? -1 : 1;
@@ -57,15 +57,15 @@ bool MainWindow::handle_key_down(WPARAM key, LPARAM flags) {
             }
             break;
         }
-        case VK_PRIOR: handle_smtc_action(SmtcAction::Previous); break;
-        case VK_NEXT: handle_smtc_action(SmtcAction::Next); break;
+        case VK_PRIOR: playback_.dispatch(SmtcAction::Previous); break;
+        case VK_NEXT: playback_.dispatch(SmtcAction::Next); break;
         case 'P': overlay_.toggle_playlist(); break;
         case 'F':
         case VK_F11: toggle_fullscreen(); break;
         case 'T':
             if (!ctrl) toggle_always_on_top();
             break;
-        case 'M': mpv_.toggle_mute(); break;
+        case 'M': playback_.toggle_mute(); break;
         case 'I': if (!ctrl) set_picture_in_picture(!picture_in_picture_); break;
         case VK_ESCAPE:
             if (overlay_.is_playlist_open()) overlay_.set_playlist_open(false);

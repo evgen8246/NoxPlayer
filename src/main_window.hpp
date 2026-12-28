@@ -14,7 +14,7 @@
 #include "overlay_window.hpp"
 #include "playback_events.hpp"
 #include "smtc_controller.hpp"
-#include "scrub_throttle.hpp"
+#include "playback_controller.hpp"
 #include "single_instance.hpp"
 #include "taskbar_progress.hpp"
 #include "startup_clock.hpp"
@@ -115,7 +115,6 @@ private:
     void sync_overlay_state();
     void load_current_playlist_item();
     void apply_import(PlaylistBatch batch);
-    void handle_smtc_action(SmtcAction action);
 
     void show_hud_temporarily();
     void note_pointer_movement();
@@ -154,7 +153,7 @@ private:
     ThumbGenerator thumb_gen_{};
     SmtcController smtc_{};
     TaskbarProgress taskbar_{};
-    ScrubThrottle scrub_throttle_;
+    PlaybackController playback_{mpv_, queue_, config_, [this] { load_current_playlist_item(); }};
     SingleInstance& instance_;
     IpcBridge ipc_bridge_{};
 

@@ -38,21 +38,16 @@ void MainWindow::wire_callbacks() {
         overlay_.show_osd(L"Качество недоступно. Возврат к прежнему потоку.");
     };
     mpv_.on_eof_reached = [this]() {
-        if (config_.auto_next && queue_.next()) {
-            load_current_playlist_item();
-            mpv_.set_pause(false);
-        }
+        playback_.end_of_file();
     };
 
     overlay_.on_recent = [this](const std::wstring& path) { open_files({path}); };
     overlay_.on_open_file = [this]() { open_file_dialog(false); };
     overlay_.on_open_url = [this](bool home_button) { open_url_dialog(home_button); };
     overlay_.on_open_settings = [this]() { open_settings_dialog(); };
-    overlay_.on_toggle_play = [this]() { mpv_.toggle_pause(); };
+    overlay_.on_toggle_play = [this]() { playback_.toggle_pause(); };
     overlay_.on_seek_fraction = [this](double fraction, ScrubPhase phase) {
-        if (scrub_throttle_.should_seek(phase)) {
-            mpv_.seek_fraction(fraction, phase == ScrubPhase::Commit);
-        }
+        playback_.scrub(fraction, phase);
     };
     thumb_gen_.set_ready_callback([hwnd = hwnd_] { PostMessageW(hwnd, kMsgThumbReady, 0, 0); });
     overlay_.on_request_thumbnail = [this](double seconds) {
@@ -71,8 +66,7 @@ void MainWindow::wire_callbacks() {
     };
 
     overlay_.on_select_speed = [this](double speed) {
-        mpv_.set_speed(speed);
-        config_.speed = clamp_playback_speed(speed);
+        playback_.set_speed(speed);
         overlay_.show_osd(L"Скорость: " + format_speed_chip(speed));
     };
     overlay_.on_select_audio = [this](int64_t id) { mpv_.select_audio_track(id); };
@@ -95,11 +89,9 @@ void MainWindow::wire_callbacks() {
         config_.save();
         overlay_.show_osd(std::format(L"Апскейлер: {}", upscaler_preset_label(clamped)));
     };
-    overlay_.on_toggle_mute = [this]() { mpv_.toggle_mute(); };
+    overlay_.on_toggle_mute = [this]() { playback_.toggle_mute(); };
     overlay_.on_set_volume = [this](double vol) {
-        if (mpv_.state().muted && vol > 0.5) mpv_.toggle_mute();
-        mpv_.set_volume(vol);
-        config_.volume = clamp_volume(vol);
+        playback_.set_volume(vol);
     };
     overlay_.on_toggle_fullscreen = [this]() { toggle_fullscreen(); };
     overlay_.on_exit_pip = [this]() { exit_pip(true); };
@@ -200,24 +192,6 @@ void MainWindow::prepare_media(std::wstring_view path) {
 void MainWindow::update_media_title(const std::wstring& title) {
     SetWindowTextW(hwnd_, (title + L" — NoxPlayer").c_str());
     sync_overlay_state();
-}
-
-void MainWindow::handle_smtc_action(SmtcAction action) {
-    switch (action) {
-        case SmtcAction::Play:
-            mpv_.set_pause(false);
-            break;
-        case SmtcAction::Pause:
-        case SmtcAction::Stop:
-            mpv_.set_pause(true);
-            break;
-        case SmtcAction::Next:
-            if (queue_.next()) load_current_playlist_item();
-            break;
-        case SmtcAction::Previous:
-            if (queue_.previous()) load_current_playlist_item();
-            break;
-    }
 }
 
 void MainWindow::sync_overlay_state() {

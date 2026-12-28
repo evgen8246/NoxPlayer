@@ -292,7 +292,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
 
         case kMsgSmtcAction:
-            handle_smtc_action(static_cast<SmtcAction>(wp));
+            playback_.dispatch(static_cast<SmtcAction>(wp));
             return 0;
 
         case kMsgSmtcSeek: {
