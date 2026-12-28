@@ -114,10 +114,15 @@ void MainWindow::apply_window_topmost(bool force) {
     set_auto_pip_timer(modes_.pip() ||
         (can_enter_auto_pip() && foreground != hwnd_ && foreground != overlay_.hwnd()));
     const bool topmost = modes_.pip();
-    if (!force && topmost == window_topmost_) return;
-    window_topmost_ = topmost;
-    SetWindowPos(hwnd_, topmost ? HWND_TOPMOST : HWND_NOTOPMOST,
-                 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    const bool actual = (GetWindowLongW(hwnd_, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+    if (!force && topmost == actual) return;
+    constexpr UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    const HWND hud = overlay_.hwnd();
+    if (topmost && !actual && hud && (GetWindowLongW(hud, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
+        // Reset a separately promoted HUD before raising the owner and its owned windows together.
+        SetWindowPos(hud, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+    }
+    SetWindowPos(hwnd_, topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, flags);
 }
 
 bool MainWindow::enter_auto_pip() {
@@ -164,6 +169,12 @@ void MainWindow::check_pip_window() {
     if (modes_.pip()) {
         const HWND hud = overlay_.hwnd();
         if (pip_transition_ || modal_dialog_open_ || !hud || IsIconic(hwnd_)) return;
+
+        // Restoring a maximized owner can reset its z-order after WM_SIZE.
+        if (!(GetWindowLongW(hwnd_, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
+            apply_window_topmost();
+            return;
+        }
 
         // A foreground switch can leave another window between the HUD and video.
         // Only repair that gap, leaving windows above the entire player alone.
@@ -244,7 +255,6 @@ void MainWindow::set_picture_in_picture(bool enabled, bool show_osd) {
 void MainWindow::toggle_fullscreen() {
     if (modes_.pip()) set_picture_in_picture(false, false);
     if (!modes_.toggle_fullscreen(hwnd_)) return;
-    if (!modes_.fullscreen()) window_topmost_ = false;
     set_window_corners(hwnd_, !modes_.fullscreen() && !IsZoomed(hwnd_));
     sync_overlay_state();
     overlay_.sync_bounds_to_owner();

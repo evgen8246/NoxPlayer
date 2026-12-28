@@ -288,11 +288,15 @@ public static class NoxSmokeWindow {
         return (GetWindowLong(owner, -16) & 0x00040000) == 0;
     }
 
+    [DllImport("user32.dll")]
+    private static extern bool IsZoomed(IntPtr hwnd);
+
     public static void ExercisePipTransitions(IntPtr owner, IntPtr overlay) {
         string normal = Bounds(owner);
         bool Key(uint key) => PostMessage(owner, 0x0100, new UIntPtr(key), IntPtr.Zero);
         bool Fullscreen() => IsFullscreen(owner) && OverlayAligned(owner, overlay);
-        bool Compact() => IsCompactTopmost(owner) && OverlayAligned(owner, overlay);
+        bool Compact() => IsCompactTopmost(owner) && (GetWindowLong(overlay, -20) & 8) != 0 &&
+                          OverlayAligned(owner, overlay);
 
         // Enable automatic PiP, minimize from fullscreen, then disable it to restore fullscreen.
         void Check(bool ok, string step) {
@@ -307,6 +311,18 @@ public static class NoxSmokeWindow {
         Check(Key('I') && WaitForWindow(Compact), "Enter manual PiP");
         Check(Key(0x1B) && WaitForWindow(() => !IsFullscreen(owner) && Bounds(owner) == normal &&
               OverlayAligned(owner, overlay)), "Restore normal window");
+
+        Check(ShowWindowAsync(owner, 3) && WaitForWindow(() => IsZoomed(owner) &&
+              OverlayAligned(owner, overlay)), "Maximize before PiP");
+        string maximized = Bounds(owner);
+        Check(Key('F') && WaitForWindow(Fullscreen), "Fullscreen from maximized");
+        Check(Key('F') && WaitForWindow(() => !IsFullscreen(owner) && Bounds(owner) == maximized &&
+              OverlayAligned(owner, overlay)), "Restore maximized window");
+        Check(Key('I') && WaitForWindow(Compact), "Raise both PiP windows after maximize");
+        Check(Key(0x1B) && WaitForWindow(() => IsZoomed(owner) && Bounds(owner) == maximized &&
+              OverlayAligned(owner, overlay)), "Restore maximized window from PiP");
+        Check(ShowWindowAsync(owner, 9) && WaitForWindow(() => Bounds(owner) == normal &&
+              OverlayAligned(owner, overlay)), "Restore initial bounds");
     }
 
     public static bool ClickFullscreenPlaylistButton(IntPtr owner, IntPtr overlay) {

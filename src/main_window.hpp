@@ -165,7 +165,6 @@ private:
     WindowModes modes_;
     bool pip_transition_ = false;
     bool in_size_move_ = false;
-    bool window_topmost_ = false;
     bool auto_pip_timer_armed_ = false;
     POINT last_mouse_pos_{-1, -1};
     bool cursor_hidden_ = false;
