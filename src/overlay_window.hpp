@@ -14,6 +14,8 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <atomic>
+#include <mutex>
 #include <vector>
 
 #include "backdrop_capture.hpp"
@@ -66,6 +68,7 @@ public:
     void set_upscaler_preset(int preset) { upscaler_preset_ = preset; }
     void set_hud_visible(bool visible);
     void set_home(bool visible);
+    void enable_home_frames();
     bool is_home() const { return home_; }
     bool is_hud_visible() const { return hud_visible_; }
     bool is_cursor_over_controls() const;
@@ -175,8 +178,24 @@ private:
     void layout_hud(float dip_w, float dip_h);
     void draw_home(float width, float height);
     void load_home_logo();
+    static constexpr UINT kMsgHomeFrames = WM_APP + 1;
+    struct HomeFrame {
+        std::wstring path;
+        ThumbFramePtr pixels;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap1> bitmap;
+    };
+    void refresh_home_frames();
+    std::vector<HomeFrame> home_frames_;
+    std::vector<HomeFrame> decoded_home_frames_;
+    std::mutex home_frames_mutex_;
+    std::thread home_frames_worker_;
+    bool home_frames_enabled_ = false;
+    std::atomic_bool stop_home_frames_{false};
+    std::atomic_bool home_frames_busy_{false};
+
     D2D1_RECT_F home_file_{}, home_url_{}, home_drop_{}, cards_[4]{};
     void draw_top_bar();
+    void draw_button_hover(const D2D1_RECT_F& rect, float radius, bool light = false);
     // Glass (overlay_glass.cpp)
     bool ensure_glass_resources();
     bool update_backdrop();

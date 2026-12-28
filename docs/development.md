@@ -100,7 +100,7 @@ CMake собирает переносимое ядро `nox_core` для при�
 Для быстрой проверки расширения выполните `node tests/extension_background.test.js`. Для проверки регистрации и передачи видео в Chrome на чистой Windows используйте PowerShell 7 и Node.js. Для генерации видео нужен `third_party/mpv/bin/ffmpeg.exe` из `scripts/setup-libmpv.ps1`. После сборки обоих установщиков из корня проекта выполните
 
 ```powershell
-$installer = (Resolve-Path ./out_installer/NoxPlayer_Setup_1.6.18.exe).Path
+$installer = (Resolve-Path ./out_installer/NoxPlayer_Setup_1.6.19.exe).Path
 $bridgeInstaller = (Resolve-Path ./out_installer/NoxPlayer_Bridge_Setup.exe).Path
 $chrome = "$env:ProgramFiles/Google/Chrome/Application/chrome.exe"
 ./scripts/test-installer.ps1 -Installer $installer -BridgeInstaller $bridgeInstaller -Browser $chrome
@@ -117,7 +117,7 @@ cmake --build build-tests
 ctest --test-dir build-tests --output-on-failure
 ```
 
-[Windows CI](../.github/workflows/windows.yml) собирает Release x64 на Windows Server 2022 и 2025. Тесты охватывают распакованный портативный пакет, установленную копию, двойной клик для входа и выхода из полного экрана, кнопку плейлиста в развёрнутом окне, миниатюры через `libmpv`, перемотку и возобновление просмотра. Диалог URL проверяется на локальном HTTP-видео, HTTP 404 и HTTPS с недоверенным сертификатом. Также проверяются запись и удаление временного кэша, чистая установка, удаление и отдельная установка и удаление Bridge, обновление плеера с 1.1.0 на Server 2022 и с 1.6.14 на Server 2025. Скрипт `scripts/test-windows.ps1` запускается через **PowerShell 7 (`pwsh`)**. [Сборки по тегу v1.6.18](https://github.com/evgen8246/NoxPlayer/actions/workflows/windows.yml?query=branch%3Av1.6.18)
+[Windows CI](../.github/workflows/windows.yml) собирает Release x64 на Windows Server 2022 и 2025. Тесты охватывают распакованный портативный пакет, установленную копию, двойной клик для входа и выхода из полного экрана, кнопку плейлиста в развёрнутом окне, миниатюры через `libmpv`, перемотку и возобновление просмотра. Диалог URL проверяется на локальном HTTP-видео, HTTP 404 и HTTPS с недоверенным сертификатом. Также проверяются запись и удаление временного кэша, чистая установка, удаление и отдельная установка и удаление Bridge, обновление плеера с 1.1.0 на Server 2022 и с 1.6.14 на Server 2025. Скрипт `scripts/test-windows.ps1` запускается через **PowerShell 7 (`pwsh`)**. [Сборки по тегу v1.6.19](https://github.com/evgen8246/NoxPlayer/actions/workflows/windows.yml?query=branch%3Av1.6.19)
 
 Для ручного QA на физических ПК остаются аппаратные медиакнопки, видеокарты, мониторы с разным DPI, дорожки и внешние субтитры. Сканирование папок отменяется между файловыми операциями. Если сетевой вызов завис в ОС, закрытие может ждать его возврата.
 

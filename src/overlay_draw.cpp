@@ -42,6 +42,29 @@ void OverlayWindow::draw_volume_popover() {
     }
 }
 
+void OverlayWindow::draw_button_hover(const D2D1_RECT_F& rect, float radius, bool light) {
+    if (!pt_in_rect(rect, cursor_dip_.x, cursor_dip_.y)) return;
+
+    using namespace D2D1;
+    auto* dc = d2d_context_.Get();
+    const auto shape = RoundedRect(rect, radius, radius);
+    // A cool reflection stays visible on white buttons as well as on tinted glass.
+    const D2D1_GRADIENT_STOP stops[] = {
+        {0.f, ColorF(light ? 0xb4c9ff : 0xffffff, light ? .78f : .48f)},
+        {.43f, ColorF(0xe7efff, .22f)},
+        {1.f, ColorF(0xb4c9ff, 0.f)}
+    };
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> colors;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> reflection;
+    if (SUCCEEDED(dc->CreateGradientStopCollection(stops, 3, &colors)) &&
+        SUCCEEDED(dc->CreateLinearGradientBrush(
+            LinearGradientBrushProperties(Point2F(rect.left, rect.top),
+                Point2F(rect.left + (rect.right - rect.left) * .48f, rect.bottom)),
+            colors.Get(), &reflection))) {
+        dc->FillRoundedRectangle(shape, reflection.Get());
+    }
+}
+
 void OverlayWindow::draw_top_bar() {
     if (home_) {
         draw_themed_glass(hud_.top_bar, fullscreen_ || maximized_ ? .5f : design_theme::top_radius,
@@ -75,15 +98,12 @@ void OverlayWindow::draw_top_bar() {
     const auto center = [](const D2D1_RECT_F& r) {
         return D2D1::Point2F((r.left + r.right) * .5f, (r.top + r.bottom) * .5f);
     };
-    const auto hover = [&](const D2D1_RECT_F& r) {
-        if (glass_hover_ && pt_in_rect(r, cursor_dip_.x, cursor_dip_.y))
-            d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(r, 8.f, 8.f), glass_hover_.Get());
-    };
-    hover(hud_.playlist_btn);
+    const auto hover = [&](const D2D1_RECT_F& r) { draw_button_hover(r, 8.f); };
     if (playlist_open_ && glass_chip_active_) {
         d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(hud_.playlist_btn, 8.f, 8.f),
                                            glass_chip_active_.Get());
     }
+    hover(hud_.playlist_btn);
     const auto list = center(hud_.playlist_btn);
     for (float dy : {-4.f, 0.f, 4.f})
         d2d_context_->DrawLine({list.x - 6.f, list.y + dy}, {list.x + 6.f, list.y + dy},

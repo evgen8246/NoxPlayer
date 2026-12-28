@@ -139,7 +139,8 @@ int OverlayWindow::hover_target_id(float x, float y) const {
     }
     if (home_) {
         if (pt_in_rect(home_url_, x, y)) return 20;
-        if (pt_in_rect(home_file_, x, y) || pt_in_rect(home_drop_, x, y)) return 21;
+        if (pt_in_rect(home_file_, x, y)) return 21;
+        if (pt_in_rect(home_drop_, x, y)) return 22;
         for (size_t i = 0; i < recent.items().size(); ++i) {
             if (pt_in_rect(cards_[i], x, y)) return 30 + static_cast<int>(i);
         }
@@ -181,6 +182,9 @@ LRESULT CALLBACK OverlayWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 
 LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+        case kMsgHomeFrames:
+            if (is_home()) render();
+            return 0;
         case WM_PAINT: {
             PAINTSTRUCT paint{};
             BeginPaint(hwnd_, &paint);

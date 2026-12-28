@@ -116,6 +116,7 @@ void OverlayWindow::release_device_resources() {
     tone_.Reset();
     blur_.Reset();
     home_logo_.Reset();
+    for (auto& frame : home_frames_) frame.bitmap.Reset();
     dcomp_visual_.Reset();
     dcomp_target_.Reset();
     dcomp_device_.Reset();

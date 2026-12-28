@@ -116,6 +116,7 @@ void MainWindow::finish_engine_startup() {
         return;
     }
     initialized_ = true;
+    overlay_.enable_home_frames();
     mpv_.log_startup(startup_);
     apply_playback_settings();
 

@@ -101,6 +101,8 @@ void OverlayWindow::finish_graphics() {
 }
 
 void OverlayWindow::destroy() {
+    stop_home_frames_ = true;
+    if (home_frames_worker_.joinable()) home_frames_worker_.join();
     if (device_worker_.joinable()) device_worker_.join();
     prepared_device_.Reset();
     if (hwnd_) {

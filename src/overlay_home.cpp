@@ -1,10 +1,66 @@
 #include "overlay_window.hpp"
+#include "thumb_decoder.hpp"
+#include "thumbnail_request.hpp"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <format>
 
 using Microsoft::WRL::ComPtr;
+
+void OverlayWindow::enable_home_frames() {
+    home_frames_enabled_ = true;
+    if (is_home()) render();
+}
+
+void OverlayWindow::refresh_home_frames() {
+    if (!home_frames_enabled_) return;
+    const auto& items = recent.items();
+    const auto contains = [](const auto& list, const auto& path) {
+        return std::ranges::any_of(list, [&](const auto& item) { return item.path == path; });
+    };
+    {
+        std::lock_guard lock(home_frames_mutex_);
+        for (auto& frame : decoded_home_frames_)
+            if (contains(items, frame.path)) home_frames_.push_back(std::move(frame));
+        decoded_home_frames_.clear();
+    }
+    std::erase_if(home_frames_, [&](const auto& frame) { return !contains(items, frame.path); });
+    if (home_frames_busy_.load() || stop_home_frames_.load()) return;
+    if (home_frames_worker_.joinable()) {
+        home_frames_worker_.join();
+        // A frame may have arrived after draining the results above.
+        std::lock_guard lock(home_frames_mutex_);
+        if (!decoded_home_frames_.empty()) return;
+    }
+
+    std::vector<RecentVideo> requests;
+    for (const auto& item : items)
+        if (!contains(home_frames_, item.path) && !contains(requests, item.path)) requests.push_back(item);
+    if (requests.empty()) return;
+
+    home_frames_busy_ = true;
+    home_frames_worker_ = std::thread([this, window = hwnd_, requests = std::move(requests)] {
+        {
+            ThumbDecoder decoder;
+            for (const auto& item : requests) {
+                if (stop_home_frames_.load()) break;
+                HomeFrame result{item.path};
+                if (supports_thumbnails(item.path)) {
+                    if (auto frame = decoder.decode(item.path, item.position, 0, stop_home_frames_))
+                        result.pixels = std::make_shared<const ThumbFrame>(std::move(*frame));
+                }
+                {
+                    std::lock_guard lock(home_frames_mutex_);
+                    decoded_home_frames_.push_back(std::move(result));
+                }
+                PostMessageW(window, kMsgHomeFrames, 0, 0);
+            }
+        }
+        home_frames_busy_ = false;
+        PostMessageW(window, kMsgHomeFrames, 0, 0);
+    });
+}
 
 void OverlayWindow::draw_home(float w, float h) {
     using namespace D2D1;
@@ -93,10 +149,13 @@ void OverlayWindow::draw_home(float w, float h) {
     glass(home_url_, 22, design_theme::home_link);
     draw_shadow(RoundedRect(home_file_, 22*scale, 22*scale), design_theme::home_link.shadow * scale,
                 4*scale, ColorF(0x000000, .467f));
-    dc->FillRoundedRectangle(RoundedRect(home_file_,22*scale,22*scale),white(hover(home_file_) ? .86f : 1.f));
+    dc->FillRoundedRectangle(RoundedRect(home_file_,22*scale,22*scale),white());
+    draw_button_hover(home_url_, 22 * scale);
+    draw_button_hover(home_file_, 22 * scale, true);
     label(L"Открыть ссылку",home_url_,14,true);
     label(L"Открыть файл",home_file_,14,true,true);
 
+    refresh_home_frames();
     constexpr UINT32 first[] = {0xf3a46a,0x4fb3bf,0x8fbf6a,0xe07a9b};
     constexpr UINT32 last[] = {0x3b2a5e,0x0f2a4a,0x173826,0x2b1746};
     if (recent.items().empty())
@@ -117,6 +176,27 @@ void OverlayWindow::draw_home(float w, float h) {
                 LinearGradientBrushProperties({mid.x-reach.x,mid.y-reach.y},{mid.x+reach.x,mid.y+reach.y}),
                 colors.Get(),fill.GetAddressOf())))
             dc->FillRoundedRectangle(shape,fill.Get());
+        auto frame = std::ranges::find(home_frames_, item.path, &HomeFrame::path);
+        if (frame != home_frames_.end() && frame->pixels) {
+            const auto& pixels = *frame->pixels;
+            if (!frame->bitmap) {
+                const auto props = BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE,
+                    PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
+                dc->CreateBitmap(SizeU(pixels.width, pixels.height), pixels.bgra.data(),
+                                 pixels.width * 4, &props, &frame->bitmap);
+            }
+            ComPtr<ID2D1RoundedRectangleGeometry> clip;
+            if (frame->bitmap && SUCCEEDED(d2d_factory_->CreateRoundedRectangleGeometry(shape, &clip))) {
+                const float zoom = std::max((r.right - r.left) / pixels.width, (r.bottom - r.top) / pixels.height);
+                const float half_w = pixels.width * zoom / 2;
+                const float half_h = pixels.height * zoom / 2;
+                dc->PushLayer(LayerParameters1(r, clip.Get()), nullptr);
+                dc->DrawBitmap(frame->bitmap.Get(),
+                    RectF(mid.x - half_w, mid.y - half_h, mid.x + half_w, mid.y + half_h),
+                    1.f, D2D1_INTERPOLATION_MODE_LINEAR);
+                dc->PopLayer();
+            }
+        }
         dc->DrawRoundedRectangle(shape,white(hover(cards_[i]) ? .9f : .16f));
         auto bar = box(x+12,card_top+card_height-14,card_width-24,4);
         dc->FillRoundedRectangle(RoundedRect(bar,2,2),white(.3f));
