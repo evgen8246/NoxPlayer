@@ -187,7 +187,7 @@ private:
     HomeFrameLoader home_loader_;
     bool home_frames_enabled_ = false;
 
-    D2D1_RECT_F home_file_{}, home_url_{}, home_drop_{}, cards_[4]{};
+    HomeLayout home_layout_{};
     void draw_top_bar();
     void draw_button_hover(const D2D1_RECT_F& rect, float radius, bool light = false);
     // Glass (overlay_glass.cpp)

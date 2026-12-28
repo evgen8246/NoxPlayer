@@ -10,6 +10,7 @@ using Microsoft::WRL::ComPtr;
 
 void OverlayWindow::layout_hud(float dip_w, float dip_h) {
     hud_ = compute_hud_layout({dip_w, dip_h, pip_, fullscreen_, maximized_});
+    if (home_) home_layout_ = compute_home_layout(dip_w, dip_h, hud_.top_bar.bottom);
 }
 
 void OverlayWindow::draw_volume_popover() {

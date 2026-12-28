@@ -368,7 +368,7 @@ void OverlayWindow::step_animation() {
 }
 
 RECT OverlayWindow::url_anchor(bool home_button) const {
-    const auto& rect = home_button ? home_url_ : hud_.url_btn;
+    const auto& rect = home_button ? home_layout_.url : hud_.url_btn;
     POINT origin{};
     if (rect.right <= rect.left || !ClientToScreen(hwnd_, &origin)) return {};
     const float scale = dpi_ / 96.f;

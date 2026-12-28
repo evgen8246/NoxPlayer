@@ -1,6 +1,8 @@
 #include "hud_layout.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <iterator>
 
 #include "design_theme.hpp"
 
@@ -107,4 +109,45 @@ HudLayout player_layout(const HudInput& in) {
 
 HudLayout compute_hud_layout(const HudInput& input) {
     return input.pip ? mini_window_layout(input) : player_layout(input);
+}
+
+HomeLayout compute_home_layout(float w, float h, float toolbar_bottom) {
+    // Keep the header below the fixed toolbar. Only compact windows need smaller text.
+    const float start = toolbar_bottom + 22.f;
+    const float scale = std::min({1.f, w / 800.f, (h - start) / 412.f});
+    if (scale <= 0) return {};
+    const float width = std::min(1152.f, w * .9f / scale);
+    const float left = (w - width * scale) * .5f;
+    const float room = std::clamp(((h - start) / scale - 412.f) / 220.f, 0.f, 1.f);
+    const float gap = std::lerp(16.f, 24.f, room);
+    const float card_width = (width - 3 * gap) / 4;
+    const float card_top = std::lerp(64.f, 96.f, room);
+    const float card_height = std::lerp(100.f, 168.f, room);
+    const float drop_top = card_top + card_height + std::lerp(74.f, 120.f, room);
+    const float drop_height = std::lerp(144.f, 200.f, room);
+    auto box = [&](float x, float y, float dx, float dy) {
+        return UiRect{left + x * scale, start + y * scale,
+                     left + (x + dx) * scale, start + (y + dy) * scale};
+    };
+    HomeLayout out{};
+    out.scale = scale;
+    out.heading = box(0, 0, width-352, 44);
+    out.url = box(width-336, 0, 168, 44);
+    out.file = box(width-156, 0, 156, 44);
+    out.empty_row = box(0, card_top, width, card_height);
+    for (size_t i = 0; i < std::size(out.cards); ++i) {
+        auto& card = out.cards[i];
+        const float x = (card_width + gap) * static_cast<float>(i);
+        const float bottom = card_top + card_height;
+        card.bounds = box(x, card_top, card_width, card_height+50);
+        card.frame = box(x, card_top, card_width, card_height);
+        card.progress = box(x+12, bottom-14, card_width-24, 4);
+        card.title = box(x, bottom+10, card_width, 19);
+        card.remaining = box(x, bottom+32, card_width, 17);
+    }
+    out.drop = box(0, drop_top, width, drop_height);
+    const float center = drop_top + drop_height * .5f;
+    out.prompt = box(0, center-5, width, 24);
+    out.formats = box(0, center+29, width, 18);
+    return out;
 }

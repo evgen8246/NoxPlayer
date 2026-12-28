@@ -27,23 +27,9 @@ void OverlayWindow::draw_home(float w, float h) {
     auto* dc = d2d_context_.Get();
     dc->Clear(ColorF(0x111119, .17f));
     ensure_glass_brushes();
-    // Keep the header below the fixed toolbar. Only compact windows need smaller text.
-    const float start = hud_.top_bar.bottom + 22.f;
-    const float scale = std::min({1.f, w / 800.f, (h - start) / 412.f});
+    const auto& layout = home_layout_;
+    const float scale = layout.scale;
     if (scale <= 0 || !dwrite_factory_) return;
-    const float width = std::min(1152.f, w * .9f / scale);
-    const float left = (w - width * scale) * .5f;
-    const float room = std::clamp(((h - start) / scale - 412.f) / 220.f, 0.f, 1.f);
-    const float gap = std::lerp(16.f, 24.f, room);
-    const float card_width = (width - 3 * gap) / 4;
-    const float card_top = std::lerp(64.f, 96.f, room);
-    const float card_height = std::lerp(100.f, 168.f, room);
-    const float drop_top = card_top + card_height + std::lerp(74.f, 120.f, room);
-    const float drop_height = std::lerp(144.f, 200.f, room);
-    auto box = [&](float x, float y, float dx, float dy) {
-        return RectF(left + x * scale, start + y * scale,
-                     left + (x + dx) * scale, start + (y + dy) * scale);
-    };
     auto hover = [&](D2D1_RECT_F r) { return pt_in_rect(r, cursor_dip_.x, cursor_dip_.y); };
     auto stops = [&](ColorF a, ColorF b) {
         D2D1_GRADIENT_STOP colors[] = {{0, a}, {1, b}};
@@ -103,31 +89,28 @@ void OverlayWindow::draw_home(float w, float h) {
         dc->DrawTextW(value.data(), static_cast<UINT32>(value.size()), font, rect,
                       ink.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
     };
-    label(L"Продолжить просмотр", box(0,0,width-352,44), 32);
-    home_url_ = box(width-336,0,168,44);
-    home_file_ = box(width-156,0,156,44);
-    glass(home_url_, 22, design_theme::home_link);
-    draw_shadow(RoundedRect(home_file_, 22*scale, 22*scale), design_theme::home_link.shadow * scale,
+    label(L"Продолжить просмотр", layout.heading, 32);
+    glass(layout.url, 22, design_theme::home_link);
+    draw_shadow(RoundedRect(layout.file, 22*scale, 22*scale), design_theme::home_link.shadow * scale,
                 4*scale, ColorF(0x000000, .467f));
-    dc->FillRoundedRectangle(RoundedRect(home_file_,22*scale,22*scale),white());
-    draw_button_hover(home_url_, 22 * scale);
-    draw_button_hover(home_file_, 22 * scale, true);
-    label(L"Открыть ссылку",home_url_,14,true);
-    label(L"Открыть файл",home_file_,14,true,true);
+    dc->FillRoundedRectangle(RoundedRect(layout.file,22*scale,22*scale),white());
+    draw_button_hover(layout.url, 22 * scale);
+    draw_button_hover(layout.file, 22 * scale, true);
+    label(L"Открыть ссылку",layout.url,14,true);
+    label(L"Открыть файл",layout.file,14,true,true);
 
     constexpr UINT32 first[] = {0xf3a46a,0x4fb3bf,0x8fbf6a,0xe07a9b};
     constexpr UINT32 last[] = {0x3b2a5e,0x0f2a4a,0x173826,0x2b1746};
     if (recent_.items().empty())
-        label(L"Здесь появятся видео, которые вы начали смотреть", box(0,card_top,width,card_height),18,true);
-    for (size_t i = 0; i < recent_.items().size(); ++i) {
+        label(L"Здесь появятся видео, которые вы начали смотреть", layout.empty_row,18,true);
+    for (size_t i = 0; i < recent_.items().size() && i < std::size(layout.cards); ++i) {
         const auto& item = recent_.items()[i];
-        const float x = (card_width + gap) * static_cast<float>(i);
-        cards_[i] = box(x,card_top,card_width,card_height+50);
-        const auto r = box(x,card_top,card_width,card_height);
+        const auto& card = layout.cards[i];
+        const auto& r = card.frame;
         const auto shape = RoundedRect(r,18*scale,18*scale);
         // linear-gradient(63deg): from the lower left to the upper right corner.
-        const float length = card_width*.89101f + card_height*.45399f;
-        const auto reach = Point2F(.89101f*length/2*scale, -.45399f*length/2*scale);
+        const float length = (r.right-r.left)*.89101f + (r.bottom-r.top)*.45399f;
+        const auto reach = Point2F(.89101f*length/2, -.45399f*length/2);
         const auto mid = Point2F((r.left+r.right)/2, (r.top+r.bottom)/2);
         auto colors = stops(ColorF(first[i]),ColorF(last[i]));
         ComPtr<ID2D1LinearGradientBrush> fill;
@@ -156,27 +139,26 @@ void OverlayWindow::draw_home(float w, float h) {
                 dc->PopLayer();
             }
         }
-        dc->DrawRoundedRectangle(shape,white(hover(cards_[i]) ? .9f : .16f));
-        auto bar = box(x+12,card_top+card_height-14,card_width-24,4);
+        dc->DrawRoundedRectangle(shape,white(hover(card.bounds) ? .9f : .16f));
+        auto bar = card.progress;
         dc->FillRoundedRectangle(RoundedRect(bar,2,2),white(.3f));
         bar.right = bar.left + (bar.right-bar.left)*static_cast<float>(item.position/item.duration);
         dc->FillRoundedRectangle(RoundedRect(bar,2,2),white());
-        label(std::filesystem::path(item.path).stem().wstring(),box(x,card_top+card_height+10,card_width,19),14);
+        label(std::filesystem::path(item.path).stem().wstring(),card.title,14);
         label(std::format(L"Осталось {:.0f} мин",std::ceil((item.duration-item.position)/60)),
-              box(x,card_top+card_height+32,card_width,17),12);
+              card.remaining,12);
     }
-    home_drop_ = box(0,drop_top,width,drop_height);
-    glass(home_drop_, 32, design_theme::home_drop);
+    glass(layout.drop, 32, design_theme::home_drop);
     constexpr D2D1_POINT_2F folder[] = {
         {627,550}, {627,532}, {630,529}, {637,529}, {640,532},
         {651,532}, {654,535}, {654,550}, {651,553}, {630,553}, {627,550}
     };
-    const float center = drop_top + drop_height * .5f;
+    const float center = (layout.drop.top + layout.drop.bottom) * .5f;
     auto point = [&](D2D1_POINT_2F p) {
-        return Point2F(w * .5f + (p.x - 640) * scale, start + (center + p.y - 572) * scale);
+        return Point2F(w * .5f + (p.x - 640) * scale, center + (p.y - 572) * scale);
     };
     for (size_t i = 1; i < std::size(folder); ++i)
         dc->DrawLine(point(folder[i-1]),point(folder[i]),white(),2*scale);
-    label(L"Перетащите видео или папку",box(0,center-5,width,24),18,true);
-    label(L"MP4, MKV, MOV, AVI",box(0,center+29,width,18),13,true);
+    label(L"Перетащите видео или папку",layout.prompt,18,true);
+    label(L"MP4, MKV, MOV, AVI",layout.formats,13,true);
 }

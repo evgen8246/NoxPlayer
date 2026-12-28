@@ -15,6 +15,30 @@ bool inside(const UiRect& r, float w, float h) {
 }
 
 int main() {
+    assert(compute_home_layout(800, 80, 66).scale == 0);
+    const auto compact = compute_home_layout(800, 500, 66);
+    assert(compact.cards[0].frame.left == 40 && compact.cards[0].frame.top == 152);
+    assert(compact.cards[3].frame.right == 760 && compact.drop.bottom == 470);
+    for (float w : {480.f, 800.f, 960.5f, 1280.f, 3840.f}) {
+        for (float h : {320.f, 500.f, 600.5f, 720.f, 2160.f}) {
+            const auto top = compute_hud_layout({w, h}).top_bar.bottom;
+            const auto home = compute_home_layout(w, h, top);
+            assert(home.heading.top > top && home.heading.right < home.url.left);
+            assert(home.url.right < home.file.left && inside(home.file, w, h));
+            assert(inside(home.drop, w, h) && !empty(home.drop));
+            float previous = 0;
+            for (const auto& card : home.cards) {
+                assert(card.bounds.left > previous && card.bounds.top > home.file.bottom);
+                assert(card.bounds.bottom < home.drop.top && inside(card.bounds, w, h));
+                for (const auto& r : {card.frame, card.progress, card.title, card.remaining}) {
+                    assert(!empty(r) && r.left >= card.bounds.left && r.right <= card.bounds.right);
+                    assert(r.top >= card.bounds.top && r.bottom <= card.bounds.bottom);
+                }
+                previous = card.bounds.right;
+            }
+        }
+    }
+
     // Every window size the player allows, from the 480x320 minimum up.
     for (int w = 480; w <= 3840; w += 7) {
         for (int h = 320; h <= 2160; h += 160) {
