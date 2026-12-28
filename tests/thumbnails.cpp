@@ -1,4 +1,5 @@
 #include "thumb_generator.hpp"
+#include "home_frame_loader.hpp"
 
 #include <chrono>
 #include <condition_variable>
@@ -37,5 +38,35 @@ int wmain(int argc, wchar_t** argv) {
     }
     thumbnails.request_thumbnail(0.0, 1);
     thumbnails.shutdown();
+
+    HomeFrameLoader cards;
+    const auto notify = [&] {
+        std::lock_guard lock(mutex);
+        ready.notify_one();
+    };
+    const RecentVideo first{argv[1], 1.0, 16.0};
+    const RecentVideo second{argv[2], 2.0, 16.0};
+    cards.request({first, second}, notify);
+    cards.cancel();
+    cards.request({second}, notify);
+    std::vector<HomeFrameLoader::Result> frames;
+    {
+        std::unique_lock lock(mutex);
+        if (!ready.wait_for(lock, 8s, [&] {
+            frames = cards.take_ready();
+            return !frames.empty();
+        })) {
+            std::cerr << "Timed out waiting for a recent video frame.\n";
+            return 3;
+        }
+    }
+    if (frames.size() != 1 || frames.front().path != second.path ||
+        !frames.front().pixels || frames.front().pixels->bgra.empty()) {
+        std::cerr << "Unexpected frame after replacing home requests.\n";
+        return 4;
+    }
+    cards.request({first, second}, notify);
+    cards.shutdown();
+    if (!cards.take_ready().empty()) return 5;
     return 0;
 }

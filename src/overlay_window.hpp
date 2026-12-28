@@ -14,11 +14,10 @@
 #include <optional>
 #include <string>
 #include <thread>
-#include <atomic>
-#include <mutex>
 #include <vector>
 
 #include "backdrop_capture.hpp"
+#include "home_frame_loader.hpp"
 #include "recent.hpp"
 #include "playback_state.hpp"
 #include "design_theme.hpp"
@@ -183,14 +182,10 @@ private:
         ThumbFramePtr pixels;
         Microsoft::WRL::ComPtr<ID2D1Bitmap1> bitmap;
     };
-    void refresh_home_frames();
+    void request_home_frames();
     std::vector<HomeFrame> home_frames_;
-    std::vector<HomeFrame> decoded_home_frames_;
-    std::mutex home_frames_mutex_;
-    std::thread home_frames_worker_;
+    HomeFrameLoader home_loader_;
     bool home_frames_enabled_ = false;
-    std::atomic_bool stop_home_frames_{false};
-    std::atomic_bool home_frames_busy_{false};
 
     D2D1_RECT_F home_file_{}, home_url_{}, home_drop_{}, cards_[4]{};
     void draw_top_bar();

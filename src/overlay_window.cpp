@@ -101,8 +101,7 @@ void OverlayWindow::finish_graphics() {
 }
 
 void OverlayWindow::destroy() {
-    stop_home_frames_ = true;
-    if (home_frames_worker_.joinable()) home_frames_worker_.join();
+    home_loader_.shutdown();
     if (device_worker_.joinable()) device_worker_.join();
     prepared_device_.Reset();
     if (hwnd_) {
@@ -194,7 +193,11 @@ void OverlayWindow::set_hud_visible(bool visible) {
 
 void OverlayWindow::set_home(bool visible) {
     if (hwnd_) KillTimer(hwnd_, kTimerVideoClick);
-    home_ = visible;
+    if (home_ != visible) {
+        home_ = visible;
+        if (visible) request_home_frames();
+        else home_loader_.cancel();
+    }
     if (!home_) return;
     active_popup_ = ActivePopupMenu::None;
     target_popup_ = ActivePopupMenu::None;

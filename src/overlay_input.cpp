@@ -181,7 +181,11 @@ LRESULT CALLBACK OverlayWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 LRESULT OverlayWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case kMsgHomeFrames:
-            if (is_home()) render();
+            if (is_home()) {
+                for (auto& frame : home_loader_.take_ready())
+                    home_frames_.push_back({std::move(frame.path), std::move(frame.pixels)});
+                render();
+            }
             return 0;
         case WM_PAINT: {
             PAINTSTRUCT paint{};
