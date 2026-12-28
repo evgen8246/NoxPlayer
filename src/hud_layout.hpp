@@ -37,3 +37,15 @@ struct HudLayout {
 };
 
 HudLayout compute_hud_layout(const HudInput& input);
+
+struct HomeCardLayout {
+    UiRect bounds{}, frame{}, progress{}, title{}, remaining{};
+};
+
+struct HomeLayout {
+    float scale{};
+    UiRect heading{}, url{}, file{}, empty_row{}, drop{}, prompt{}, formats{};
+    HomeCardLayout cards[4]{};
+};
+
+HomeLayout compute_home_layout(float w, float h, float toolbar_bottom);

@@ -138,9 +138,9 @@ int OverlayWindow::hover_target_id(float x, float y) const {
         if (pt_in_rect(hud_.win_buttons[i], x, y)) return 4 + i;
     }
     if (home_) {
-        if (pt_in_rect(home_url_, x, y)) return 20;
-        if (pt_in_rect(home_file_, x, y)) return 21;
-        if (pt_in_rect(home_drop_, x, y)) return 22;
+        if (pt_in_rect(home_layout_.url, x, y)) return 20;
+        if (pt_in_rect(home_layout_.file, x, y)) return 21;
+        if (pt_in_rect(home_layout_.drop, x, y)) return 22;
         if (auto index = home_card_at(x, y)) return 30 + static_cast<int>(*index);
         return 0;
     }
@@ -461,11 +461,11 @@ bool OverlayWindow::click_top_bar_button(float x, float y) {
 }
 
 void OverlayWindow::click_home(float x, float y) {
-    if (pt_in_rect(home_url_, x, y)) {
+    if (pt_in_rect(home_layout_.url, x, y)) {
         if (on_open_url) on_open_url(true);
         return;
     }
-    if (pt_in_rect(home_file_, x, y) || pt_in_rect(home_drop_, x, y)) {
+    if (pt_in_rect(home_layout_.file, x, y) || pt_in_rect(home_layout_.drop, x, y)) {
         if (on_open_file) on_open_file();
         return;
     }
@@ -477,8 +477,8 @@ void OverlayWindow::click_home(float x, float y) {
 }
 
 std::optional<size_t> OverlayWindow::home_card_at(float x, float y) const {
-    for (size_t i = 0; i < recent_.items().size() && i < std::size(cards_); ++i) {
-        if (pt_in_rect(cards_[i], x, y)) return i;
+    for (size_t i = 0; i < recent_.items().size() && i < std::size(home_layout_.cards); ++i) {
+        if (pt_in_rect(home_layout_.cards[i].bounds, x, y)) return i;
     }
     return std::nullopt;
 }
