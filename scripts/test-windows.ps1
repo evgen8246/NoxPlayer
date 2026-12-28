@@ -288,7 +288,10 @@ public static class NoxSmokeWindow {
         return (GetWindowLong(owner, -16) & 0x00040000) == 0;
     }
 
-    public static bool ClickFullscreenPlaylistButton(IntPtr overlay) {
+    public static bool ClickFullscreenPlaylistButton(IntPtr owner, IntPtr overlay) {
+        // The fullscreen style changes before SetWindowPos and HUD layout finish.
+        if (PingWindow(owner, 0, UIntPtr.Zero, IntPtr.Zero, 2, 5000, out _) == IntPtr.Zero ||
+            !WaitForWindow(() => OverlayAligned(owner, overlay))) return false;
         if (overlay == IntPtr.Zero || !GetClientRect(overlay, out Rect rect)) return false;
         double scale = GetDpiForWindow(overlay) / 96.0;
         if (scale <= 0) return false;
@@ -492,7 +495,7 @@ public static class NoxSmokeWindow {
     }
     if (![NoxSmokeWindow]::SendVideoDoubleClick($overlay)) { throw 'Could not double-click the video.' }
     Wait-FullscreenState $true
-    if (![NoxSmokeWindow]::ClickFullscreenPlaylistButton($overlay) -or
+    if (![NoxSmokeWindow]::ClickFullscreenPlaylistButton($ownerForFullscreen, $overlay) -or
         ![NoxSmokeWindow]::PostMessage($overlay, 0x0100, [UIntPtr]0x1b, [IntPtr]0)) {
         throw 'Could not open and close the playlist using the expanded top bar.'
     }
