@@ -15,7 +15,7 @@ void OverlayWindow::enable_home_frames() {
 
 void OverlayWindow::refresh_home_frames() {
     if (!home_frames_enabled_) return;
-    const auto& items = recent.items();
+    const auto& items = recent_.items();
     const auto contains = [](const auto& list, const auto& path) {
         return std::ranges::any_of(list, [&](const auto& item) { return item.path == path; });
     };
@@ -158,10 +158,10 @@ void OverlayWindow::draw_home(float w, float h) {
     refresh_home_frames();
     constexpr UINT32 first[] = {0xf3a46a,0x4fb3bf,0x8fbf6a,0xe07a9b};
     constexpr UINT32 last[] = {0x3b2a5e,0x0f2a4a,0x173826,0x2b1746};
-    if (recent.items().empty())
+    if (recent_.items().empty())
         label(L"Здесь появятся видео, которые вы начали смотреть", box(0,card_top,width,card_height),18,true);
-    for (size_t i = 0; i < recent.items().size(); ++i) {
-        const auto& item = recent.items()[i];
+    for (size_t i = 0; i < recent_.items().size(); ++i) {
+        const auto& item = recent_.items()[i];
         const float x = (card_width + gap) * static_cast<float>(i);
         cards_[i] = box(x,card_top,card_width,card_height+50);
         const auto r = box(x,card_top,card_width,card_height);

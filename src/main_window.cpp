@@ -25,7 +25,7 @@ MainWindow::~MainWindow() {
 bool MainWindow::create(HINSTANCE hInstance) {
     startup_.entry = startup_ms();
     config_.load();
-    overlay_.recent.load();
+    recent_.load();
     startup_.settings = startup_ms();
 
     WNDCLASSEXW wc{};
@@ -128,7 +128,7 @@ void MainWindow::finish_engine_startup() {
 
 void MainWindow::persist_current_media() {
     if (!current_local_.empty() && mpv_.state().has_media) {
-        overlay_.recent.remember(current_local_, mpv_.state().time_pos, mpv_.state().duration);
+        recent_.remember(current_local_, mpv_.state().time_pos, mpv_.state().duration);
         mpv_.write_watch_later();
     }
 }

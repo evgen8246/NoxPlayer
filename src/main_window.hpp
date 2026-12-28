@@ -129,6 +129,7 @@ private:
     bool can_enter_auto_pip() const;
     bool enter_auto_pip();
     void minimize_from_pip();
+    void clear_pip_state();
     void exit_pip(bool restore_fullscreen);
     void check_pip_window();
     void apply_window_topmost(bool force = false);
@@ -149,7 +150,8 @@ private:
     std::wstring current_local_;
     MpvEngine mpv_{};
     PlaybackQueue queue_;
-    OverlayWindow overlay_{mpv_.state(), queue_.model()};
+    RecentVideos recent_;
+    OverlayWindow overlay_{mpv_.state(), queue_.model(), recent_};
     ThumbGenerator thumb_gen_{};
     SmtcController smtc_{};
     TaskbarProgress taskbar_{};

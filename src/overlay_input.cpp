@@ -141,9 +141,7 @@ int OverlayWindow::hover_target_id(float x, float y) const {
         if (pt_in_rect(home_url_, x, y)) return 20;
         if (pt_in_rect(home_file_, x, y)) return 21;
         if (pt_in_rect(home_drop_, x, y)) return 22;
-        for (size_t i = 0; i < recent.items().size(); ++i) {
-            if (pt_in_rect(cards_[i], x, y)) return 30 + static_cast<int>(i);
-        }
+        if (auto index = home_card_at(x, y)) return 30 + static_cast<int>(*index);
         return 0;
     }
     if (playlist_open_) {
@@ -467,13 +465,18 @@ void OverlayWindow::click_home(float x, float y) {
         if (on_open_file) on_open_file();
         return;
     }
-    for (size_t i = 0; i < recent.items().size(); ++i) {
-        if (pt_in_rect(cards_[i], x, y)) {
-            if (on_recent) on_recent(recent.items()[i].path);
-            return;
-        }
+    if (auto index = home_card_at(x, y)) {
+        if (on_recent) on_recent(recent_.items()[*index].path);
+        return;
     }
     if (owner_hwnd_) drag_owner(HTCAPTION);
+}
+
+std::optional<size_t> OverlayWindow::home_card_at(float x, float y) const {
+    for (size_t i = 0; i < recent_.items().size() && i < std::size(cards_); ++i) {
+        if (pt_in_rect(cards_[i], x, y)) return i;
+    }
+    return std::nullopt;
 }
 
 bool OverlayWindow::click_controls(float x, float y) {
