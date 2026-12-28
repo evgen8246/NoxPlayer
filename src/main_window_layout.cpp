@@ -134,12 +134,16 @@ bool MainWindow::enter_auto_pip() {
     return picture_in_picture_;
 }
 
+void MainWindow::clear_pip_state() {
+    picture_in_picture_ = false;
+    auto_pip_active_ = false;
+    auto_pip_restore_fullscreen_ = false;
+}
+
 void MainWindow::exit_pip(bool restore_fullscreen) {
     if (!picture_in_picture_) return;
     const TransitionGuard guard(pip_transition_);
     const bool should_restore_fs = restore_fullscreen && auto_pip_restore_fullscreen_;
-    auto_pip_active_ = false;
-    auto_pip_restore_fullscreen_ = false;
     set_picture_in_picture(false, false);
     if (should_restore_fs && !fullscreen_) toggle_fullscreen();
 }
@@ -148,9 +152,7 @@ void MainWindow::exit_pip(bool restore_fullscreen) {
 void MainWindow::minimize_from_pip() {
     if (!picture_in_picture_) return;
     const bool was_maximized = (pip_restore_.showCmd == SW_SHOWMAXIMIZED);
-    auto_pip_active_ = false;
-    auto_pip_restore_fullscreen_ = false;
-    picture_in_picture_ = false;
+    clear_pip_state();
     // Minimize first via placement so the restored full window never flashes on screen.
     WINDOWPLACEMENT minimized = pip_restore_;
     minimized.showCmd = SW_SHOWMINNOACTIVE;
@@ -249,14 +251,12 @@ void MainWindow::set_picture_in_picture(bool enabled, bool show_osd) {
                          std::max(work.left, work.right - width - margin),
                          std::max(work.top, work.bottom - height - margin), width, height,
                          SWP_NOACTIVATE)) {
-            picture_in_picture_ = false;
+            clear_pip_state();
             SetWindowPlacement(hwnd_, &pip_restore_);
             return;
         }
     } else {
-        picture_in_picture_ = false;
-        auto_pip_active_ = false;
-        auto_pip_restore_fullscreen_ = false;
+        clear_pip_state();
         SetWindowPlacement(hwnd_, &pip_restore_);
         apply_window_topmost(true);
     }

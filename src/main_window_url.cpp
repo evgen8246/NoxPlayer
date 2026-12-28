@@ -104,6 +104,5 @@ void MainWindow::open_url_dialog(bool home_button) {
     if (result == -1) overlay_.show_osd(L"Не удалось открыть окно ввода URL");
     if (result != IDOK) return;
 
-    apply_import(queue_.open_url(options.url));
-    mpv_.set_pause(false);
+    playback_.open_url(options.url);
 }

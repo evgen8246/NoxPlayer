@@ -4,12 +4,11 @@
 #include <windows.h>
 #include <commctrl.h>
 
-#include <filesystem>
 #include <format>
 #include <functional>
 
 #include "playback_format.hpp"
-#include "win_util.hpp"
+#include "update_helper.hpp"
 #include "../resources/resource.h"
 
 namespace {
@@ -35,23 +34,6 @@ void update_text(HWND dialog, const wchar_t* text, bool error = false) {
     SetWindowTextW(label, text);
 }
 
-std::filesystem::path update_result_path() {
-    return std::filesystem::path(AppConfig::config_dir()) / L"update-result.ini";
-}
-
-// Setup can close the player before the helper knows the outcome.
-void show_update_result(HWND dialog) {
-    const auto path = update_result_path();
-    wchar_t text[256]{};
-    for (const auto key : {L"Info", L"Error"}) {
-        if (GetPrivateProfileStringW(L"Update", key, L"", text, 256, path.c_str())) {
-            update_text(dialog, text, lstrcmpW(key, L"Error") == 0);
-            DeleteFileW(path.c_str());
-            break;
-        }
-    }
-}
-
 void show_update_choice(HWND dialog, bool offer) {
     ShowWindow(GetDlgItem(dialog, IDC_SETTINGS_CHECK_UPDATES), offer ? SW_HIDE : SW_SHOW);
     ShowWindow(GetDlgItem(dialog, IDC_UPDATE_INSTALL), offer ? SW_SHOW : SW_HIDE);
@@ -69,39 +51,17 @@ void update_progress(HWND dialog, int percent) {
 }
 
 void check_for_updates(HWND dialog, SettingsDialogState& state) {
-    const auto executable = current_exe_path();
-    if (executable.empty()) {
-        update_text(dialog, L"Не удалось определить папку плеера.", true);
+    const auto launch = update_helper::start(dialog);
+    if (!launch.process) {
+        update_text(dialog, launch.message, launch.error);
         return;
     }
-    const auto updater = std::filesystem::path(executable).parent_path() / L"update-player.ps1";
-    if (GetFileAttributesW(updater.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        update_text(dialog, L"Для портативной версии скачайте обновление вручную.");
-        return;
-    }
-
-    wchar_t system_dir[MAX_PATH];
-    const UINT system_length = GetSystemDirectoryW(system_dir, MAX_PATH);
-    if (system_length && system_length < MAX_PATH) {
-        const auto powershell = std::filesystem::path(system_dir) / L"WindowsPowerShell\\v1.0\\powershell.exe";
-        auto command = std::format(L"\"{}\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{}\" "
-                                   L"-Dialog {} -ResultPath \"{}\"", powershell.native(), updater.native(),
-                                   reinterpret_cast<INT_PTR>(dialog), update_result_path().native());
-        STARTUPINFOW startup{sizeof(STARTUPINFOW)};
-        PROCESS_INFORMATION process{};
-        if (CreateProcessW(powershell.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
-                           nullptr, system_dir, &startup, &process)) {
-            CloseHandle(process.hThread);
-            state.updater = process.hProcess;
-            state.update = UpdatePhase::Checking;
-            EnableWindow(GetDlgItem(dialog, IDC_SETTINGS_CHECK_UPDATES), FALSE);
-            update_text(dialog, L"Проверяем обновления…");
-            update_progress(dialog, -1);
-            SetTimer(dialog, kUpdateTimer, 150, nullptr);
-            return;
-        }
-    }
-    update_text(dialog, L"Не удалось запустить проверку обновлений.", true);
+    state.updater = launch.process;
+    state.update = UpdatePhase::Checking;
+    EnableWindow(GetDlgItem(dialog, IDC_SETTINGS_CHECK_UPDATES), FALSE);
+    update_text(dialog, L"Проверяем обновления…");
+    update_progress(dialog, -1);
+    SetTimer(dialog, kUpdateTimer, 150, nullptr);
 }
 
 INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPARAM lp) {
@@ -126,7 +86,9 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
             state->config.auto_next ? BST_CHECKED : BST_UNCHECKED);
         SetDlgItemTextW(dialog, IDC_SETTINGS_CONFIG_DIR, AppConfig::config_dir().c_str());
         SetDlgItemTextW(dialog, IDC_SETTINGS_VERSION, L"NoxPlayer " NOXPLAYER_VERSION);
-        show_update_result(dialog);
+        if (auto result = update_helper::take_result()) {
+            update_text(dialog, result->text.c_str(), result->error);
+        }
         return TRUE;
     }
 

@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$Installer,
     [switch]$Upgrade,
-    [ValidateSet('1.1.0', '1.6.14')][string]$UpgradeFrom = '1.1.0',
+    [ValidateSet('1.1.0', '1.6.14', '1.6.19')][string]$UpgradeFrom = '1.1.0',
     [string]$BridgeInstaller,
     [string]$Browser
 )
@@ -24,7 +24,10 @@ function Install-Package([string]$package, [string]$directory = $dest) {
 try {
     if ($Upgrade) {
         $baseline = Join-Path $work "NoxPlayer_Setup_$UpgradeFrom.exe"
-        if ($UpgradeFrom -eq '1.6.14') {
+        if ($UpgradeFrom -eq '1.6.19') {
+            $asset = 'v1.6.19/NoxPlayer_Setup_1.6.19.exe'
+            $hash = '737dc2ac270254d03aed493095895d84b878a040b2b6038c71fc49e0fcfe74d8'
+        } elseif ($UpgradeFrom -eq '1.6.14') {
             $asset = 'v1.6.14/NoxPlayer_Setup_1.6.14.exe'
             $hash = '8878e6bdb9be0d85cdb67492899bff82744a7d978a35ffb8e3dfa2608aa910bd'
         } else {
@@ -42,6 +45,13 @@ try {
     }
 
     Install-Package $Installer
+    if ($UpgradeFrom -eq '1.6.19' -and $Upgrade) {
+        # Both builds may report the same version during the refactor.
+        $candidate = Join-Path $PSScriptRoot '../dist/NoxPlayer.exe'
+        if ((Get-FileHash $player).Hash -ne (Get-FileHash $candidate).Hash) {
+            throw 'Setup did not replace the baseline executable with the candidate.'
+        }
+    }
     $basename = [IO.Path]::GetFileName($Installer)
     if ($basename -notmatch '^NoxPlayer_Setup_(\d+\.\d+\.\d+)\.exe$') {
         throw 'Installer name does not contain a release version.'

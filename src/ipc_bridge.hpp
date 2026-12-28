@@ -14,7 +14,7 @@ class IpcBridge {
 public:
     static constexpr const wchar_t* kPipeName = L"\\\\.\\pipe\\MiniPlayerIpc";
 
-    IpcBridge() = default;
+    explicit IpcBridge(std::wstring_view server_pipe = kPipeName) : server_pipe_(server_pipe) {}
     ~IpcBridge();
 
     IpcBridge(const IpcBridge&) = delete;
@@ -40,6 +40,7 @@ private:
     void serve_client(HANDLE pipe, HANDLE io_done);
 
 
+    const std::wstring server_pipe_;
     HWND target_hwnd_ = nullptr;
     UINT notify_msg_ = 0;
     HANDLE stop_event_ = nullptr;  // Manual reset; interrupts every server wait.

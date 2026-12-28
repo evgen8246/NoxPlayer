@@ -5,6 +5,27 @@
 
 namespace fs = std::filesystem;
 
+// Explorer returns either one absolute path or a directory followed by names.
+std::vector<std::wstring> media::dialog_selection(std::span<const wchar_t> buffer) {
+    if (buffer.empty()) return {};
+    std::wstring_view remaining(buffer.data(), buffer.size());
+    const auto end = remaining.find(L'\0');
+    if (end == 0 || end == remaining.npos) return {};
+    const std::wstring first(remaining.substr(0, end));
+    remaining.remove_prefix(end + 1);
+    if (remaining.empty() || remaining.front() == L'\0') return {first};
+
+    std::vector<std::wstring> paths;
+    const fs::path directory(first);
+    while (!remaining.empty() && remaining.front() != L'\0') {
+        const auto length = remaining.find(L'\0');
+        if (length == remaining.npos) return {};
+        paths.push_back((directory / remaining.substr(0, length)).wstring());
+        remaining.remove_prefix(length + 1);
+    }
+    return paths;
+}
+
 namespace {
 bool video(const fs::path& file) {
     const auto ext = file.extension().native();

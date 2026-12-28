@@ -138,9 +138,11 @@ add_executable(NoxPlayer WIN32
     src/main_window.cpp
     src/main_window_layout.cpp
     src/main_window_playback.cpp
+    src/playback_controller.cpp
     src/main_window_commands.cpp
     src/main_window_url.cpp
     src/main_window_settings.cpp
+    src/update_helper.cpp
     src/ipc_bridge.cpp
     src/browser_registration.cpp
     resources/NoxPlayer.rc

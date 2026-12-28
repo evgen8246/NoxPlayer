@@ -9,9 +9,11 @@
 #include <cstdlib>
 
 namespace {
+const std::wstring test_pipe = std::wstring(IpcBridge::kPipeName) + L"-test-" + std::to_wstring(GetCurrentProcessId());
+
 HANDLE connect() {
     for (int i = 0; i < 1000; ++i) {
-        const HANDLE pipe = CreateFileW(IpcBridge::kPipeName, GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        const HANDLE pipe = CreateFileW(test_pipe.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
         if (pipe != INVALID_HANDLE_VALUE) return pipe;
         Sleep(10);
     }
@@ -38,7 +40,7 @@ std::optional<MediaOpenRequest> wait_request(IpcBridge& bridge) {
 }
 
 int main() {
-    IpcBridge bridge;
+    IpcBridge bridge(test_pipe);
     bridge.start_server(nullptr, 0);
 
     send(R"({"url":"file:///c:/secret.txt"})");  // Rejected.

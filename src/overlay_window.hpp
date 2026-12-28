@@ -48,9 +48,9 @@ struct PopupRowHit {
 
 class OverlayWindow {
 public:
-    // Both models belong to MainWindow and are updated only on the UI thread.
-    OverlayWindow(const PlaybackState& state, const PlaylistModel& playlist)
-        : state_(state), playlist_(playlist) {}
+    // The models outlive the overlay and are updated on the UI thread.
+    OverlayWindow(const PlaybackState& state, const PlaylistModel& playlist, const RecentVideos& history)
+        : state_(state), playlist_(playlist), recent_(history) {}
     ~OverlayWindow();
 
     OverlayWindow(const OverlayWindow&) = delete;
@@ -105,7 +105,6 @@ public:
     std::function<void()> on_add_sub_file;
     std::function<void(int preset)> on_select_upscaler;
     std::function<void(size_t index)> on_select_quality;
-    RecentVideos recent;
     std::function<void(const std::wstring&)> on_recent;
     std::function<void()> on_open_file;
     std::function<void(bool home_button)> on_open_url;
@@ -267,6 +266,8 @@ private:
 
     const PlaybackState& state_;
     const PlaylistModel& playlist_;
+    const RecentVideos& recent_;
+    std::optional<size_t> home_card_at(float x, float y) const;
     bool fullscreen_ = false;
     bool maximized_ = false;
     bool pip_ = false;

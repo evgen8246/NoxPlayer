@@ -11,7 +11,7 @@ void PlaybackQueue::shutdown() {
 }
 
 void PlaybackQueue::open(const std::vector<std::wstring>& paths, bool append) {
-    imports_.submit(media::resolve_inputs(paths), append);
+    submit(paths, append, false);
 }
 
 void PlaybackQueue::open_launch(const std::vector<std::wstring>& paths, uint64_t now_ms) {
@@ -19,7 +19,11 @@ void PlaybackQueue::open_launch(const std::vector<std::wstring>& paths, uint64_t
     constexpr uint64_t burst_ms = 1000;
     const bool append = last_launch_ms_ != 0 && now_ms - last_launch_ms_ < burst_ms;
     last_launch_ms_ = now_ms;
-    imports_.submit(media::resolve_inputs(paths), append, append);
+    submit(paths, append, append);
+}
+
+void PlaybackQueue::submit(const std::vector<std::wstring>& paths, bool append, bool skip_duplicates) {
+    imports_.submit(media::resolve_inputs(paths), append, skip_duplicates);
 }
 
 PlaylistBatch PlaybackQueue::open_url(const std::wstring& url) {

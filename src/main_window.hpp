@@ -14,7 +14,7 @@
 #include "overlay_window.hpp"
 #include "playback_events.hpp"
 #include "smtc_controller.hpp"
-#include "scrub_throttle.hpp"
+#include "playback_controller.hpp"
 #include "single_instance.hpp"
 #include "taskbar_progress.hpp"
 #include "startup_clock.hpp"
@@ -115,7 +115,6 @@ private:
     void sync_overlay_state();
     void load_current_playlist_item();
     void apply_import(PlaylistBatch batch);
-    void handle_smtc_action(SmtcAction action);
 
     void show_hud_temporarily();
     void note_pointer_movement();
@@ -130,6 +129,7 @@ private:
     bool can_enter_auto_pip() const;
     bool enter_auto_pip();
     void minimize_from_pip();
+    void clear_pip_state();
     void exit_pip(bool restore_fullscreen);
     void check_pip_window();
     void apply_window_topmost(bool force = false);
@@ -150,11 +150,12 @@ private:
     std::wstring current_local_;
     MpvEngine mpv_{};
     PlaybackQueue queue_;
-    OverlayWindow overlay_{mpv_.state(), queue_.model()};
+    RecentVideos recent_;
+    OverlayWindow overlay_{mpv_.state(), queue_.model(), recent_};
     ThumbGenerator thumb_gen_{};
     SmtcController smtc_{};
     TaskbarProgress taskbar_{};
-    ScrubThrottle scrub_throttle_;
+    PlaybackController playback_{mpv_, queue_, config_, [this] { load_current_playlist_item(); }};
     SingleInstance& instance_;
     IpcBridge ipc_bridge_{};
 
