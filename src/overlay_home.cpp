@@ -1,6 +1,4 @@
 #include "overlay_window.hpp"
-#include "thumb_decoder.hpp"
-#include "thumbnail_request.hpp"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -10,54 +8,16 @@ using Microsoft::WRL::ComPtr;
 
 void OverlayWindow::enable_home_frames() {
     home_frames_enabled_ = true;
-    if (is_home()) render();
+    if (is_home()) {
+        request_home_frames();
+        render();
+    }
 }
 
-void OverlayWindow::refresh_home_frames() {
+void OverlayWindow::request_home_frames() {
     if (!home_frames_enabled_) return;
-    const auto& items = recent_.items();
-    const auto contains = [](const auto& list, const auto& path) {
-        return std::ranges::any_of(list, [&](const auto& item) { return item.path == path; });
-    };
-    {
-        std::lock_guard lock(home_frames_mutex_);
-        for (auto& frame : decoded_home_frames_)
-            if (contains(items, frame.path)) home_frames_.push_back(std::move(frame));
-        decoded_home_frames_.clear();
-    }
-    std::erase_if(home_frames_, [&](const auto& frame) { return !contains(items, frame.path); });
-    if (home_frames_busy_.load() || stop_home_frames_.load()) return;
-    if (home_frames_worker_.joinable()) {
-        home_frames_worker_.join();
-        // A frame may have arrived after draining the results above.
-        std::lock_guard lock(home_frames_mutex_);
-        if (!decoded_home_frames_.empty()) return;
-    }
-
-    std::vector<RecentVideo> requests;
-    for (const auto& item : items)
-        if (!contains(home_frames_, item.path) && !contains(requests, item.path)) requests.push_back(item);
-    if (requests.empty()) return;
-
-    home_frames_busy_ = true;
-    home_frames_worker_ = std::thread([this, window = hwnd_, requests = std::move(requests)] {
-        {
-            ThumbDecoder decoder;
-            for (const auto& item : requests) {
-                if (stop_home_frames_.load()) break;
-                HomeFrame result{item.path};
-                if (supports_thumbnails(item.path)) {
-                    if (auto frame = decoder.decode(item.path, item.position, 0, stop_home_frames_))
-                        result.pixels = std::make_shared<const ThumbFrame>(std::move(*frame));
-                }
-                {
-                    std::lock_guard lock(home_frames_mutex_);
-                    decoded_home_frames_.push_back(std::move(result));
-                }
-                PostMessageW(window, kMsgHomeFrames, 0, 0);
-            }
-        }
-        home_frames_busy_ = false;
+    home_frames_.clear();
+    home_loader_.request(recent_.items(), [window = hwnd_] {
         PostMessageW(window, kMsgHomeFrames, 0, 0);
     });
 }
@@ -155,7 +115,6 @@ void OverlayWindow::draw_home(float w, float h) {
     label(L"Открыть ссылку",home_url_,14,true);
     label(L"Открыть файл",home_file_,14,true,true);
 
-    refresh_home_frames();
     constexpr UINT32 first[] = {0xf3a46a,0x4fb3bf,0x8fbf6a,0xe07a9b};
     constexpr UINT32 last[] = {0x3b2a5e,0x0f2a4a,0x173826,0x2b1746};
     if (recent_.items().empty())

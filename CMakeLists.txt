@@ -90,7 +90,7 @@ add_library(nox_platform STATIC src/win_util.cpp src/single_instance.cpp)
 target_include_directories(nox_platform PUBLIC src)
 target_link_libraries(nox_platform PUBLIC nox_core user32)
 
-add_library(nox_thumbnails STATIC src/thumb_generator.cpp src/thumb_decoder.cpp)
+add_library(nox_thumbnails STATIC src/home_frame_loader.cpp src/thumb_generator.cpp src/thumb_decoder.cpp)
 target_link_libraries(nox_thumbnails PUBLIC nox_core PRIVATE nox_platform nox_mpv)
 
 if (BUILD_TESTING)
