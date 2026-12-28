@@ -163,7 +163,7 @@ void MainWindow::open_file_dialog(bool append_to_playlist) {
     ofn.nMaxFile = static_cast<DWORD>(buf.size());
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
     if (run_modal([&] { return GetOpenFileNameW(&ofn); })) {
-        queue_.open(media::dialog_selection(buf), append_to_playlist);
+        open_files(media::dialog_selection(buf), append_to_playlist);
     }
 }
 

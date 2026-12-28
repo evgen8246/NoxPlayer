@@ -15,6 +15,8 @@ public:
                        std::function<void()> load_current)
         : mpv_(engine), queue_(queue), settings_(settings), load_current_(std::move(load_current)) {}
 
+    void open_url(const std::wstring& url);
+    void open_stream(const MediaOpenRequest& request);
     void dispatch(SmtcAction action);
     void end_of_file();
     void scrub(double fraction, ScrubPhase phase);

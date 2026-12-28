@@ -2,6 +2,19 @@
 #include "playback_options.hpp"
 #include "playback_format.hpp"
 
+void PlaybackController::open_url(const std::wstring& url) {
+    if (queue_.apply(queue_.open_url(url)) == PlaylistChange::OpenCurrent) {
+        load_current_();
+        mpv_.set_pause(false);
+    }
+}
+
+void PlaybackController::open_stream(const MediaOpenRequest& request) {
+    queue_.clear();
+    mpv_.load_stream(request);
+    mpv_.set_pause(false);
+}
+
 void PlaybackController::dispatch(SmtcAction action) {
     switch (action) {
         case SmtcAction::Play:

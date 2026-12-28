@@ -23,6 +23,8 @@ public:
     const PlaylistModel& model() const { return playlist_; }
 
 private:
+    void submit(const std::vector<std::wstring>& paths, bool append, bool skip_duplicates);
+
     PlaylistModel playlist_;
     media::ImportWorker imports_;
     uint64_t last_launch_ms_ = 0;

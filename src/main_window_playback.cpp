@@ -171,10 +171,8 @@ void MainWindow::open_pending_streams() {
     if (!latest) return;
     if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
     SetForegroundWindow(hwnd_);
-    queue_.clear();
     prepare_media(latest->url);
-    mpv_.load_stream(*latest);
-    mpv_.set_pause(false);
+    playback_.open_stream(*latest);
     update_media_title(mpv_.state().media_title);
     overlay_.show_osd(L"Загрузка потока…");
 }
