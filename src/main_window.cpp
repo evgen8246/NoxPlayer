@@ -105,7 +105,7 @@ void MainWindow::open_launch_inputs(const std::vector<std::wstring>& inputs) {
 }
 
 void MainWindow::finish_engine_startup() {
-    if (initialized_ || startup_failed_) return;
+    if (playback_.ready() || startup_failed_) return;
     if (!mpv_.finish_init([hwnd = hwnd_] {
         return PostMessageW(hwnd, kMsgMpvWakeup, 0, 0) != FALSE;
     })) {
@@ -115,22 +115,12 @@ void MainWindow::finish_engine_startup() {
         DestroyWindow(hwnd_);
         return;
     }
-    initialized_ = true;
     overlay_.enable_home_frames();
     mpv_.log_startup(startup_);
     apply_playback_settings();
 
-    // A folder import or URL dialog can finish before the engine. Play only
-    // the current selection, even if it changed several times during startup.
-    if (!queue_.model().empty()) load_current_playlist_item();
+    playback_.engine_ready();
     open_pending_streams();
-}
-
-void MainWindow::persist_current_media() {
-    if (!current_local_.empty() && mpv_.state().has_media) {
-        recent_.remember(current_local_, mpv_.state().time_pos, mpv_.state().duration);
-        mpv_.write_watch_later();
-    }
 }
 
 void MainWindow::shutdown() {
@@ -138,11 +128,10 @@ void MainWindow::shutdown() {
     KillTimer(hwnd_, kTimerHideHud);
     set_auto_pip_timer(false);
     ensure_cursor_visible();
-    if (initialized_) {
-        persist_current_media();
+    if (playback_.ready()) {
+        playback_.shutdown();
         capture_normal_window_rect();
         config_.save();
-        initialized_ = false;
     }
     overlay_.invalidate_visual_cache();
     ipc_bridge_.request_stop();
@@ -310,7 +299,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
 
         case kMsgIpcOpenStream:
-            if (initialized_) open_pending_streams();
+            if (playback_.ready()) open_pending_streams();
             return 0;
 
         case WM_NCCALCSIZE:
