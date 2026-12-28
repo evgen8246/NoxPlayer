@@ -14,6 +14,12 @@
 namespace fs = std::filesystem;
 
 int main() {
+    assert(media::dialog_selection(L"").empty());
+    assert(media::dialog_selection(L"one.mp4") == std::vector<std::wstring>{L"one.mp4"});
+    const auto selected = media::dialog_selection(L"folder\0first file.mkv\0second.mp4\0");
+    assert(selected.size() == 2);
+    assert(selected[0] == (fs::path("folder") / "first file.mkv").wstring());
+    assert(selected[1] == (fs::path("folder") / "second.mp4").wstring());
     const auto dir = fs::temp_directory_path() /
         ("player-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     if (!fs::create_directory(dir)) return 1;

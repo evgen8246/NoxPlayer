@@ -20,26 +20,6 @@ namespace {
 constexpr double kZoomPresets[] = {-0.25, 0.0, 0.25, 0.5, 1.0};
 constexpr const wchar_t* kZoomLabels[] = {L"75%", L"100% (Обычный)", L"125%", L"150%", L"200%"};
 
-std::vector<std::wstring> parse_multi_select_dialog_buffer(const wchar_t* buf) {
-    std::vector<std::wstring> out;
-    if (!buf || buf[0] == L'\0') return out;
-
-    const std::wstring first = buf;
-    const wchar_t* next = buf + first.size() + 1;
-    if (*next == L'\0') {
-        out.push_back(first);
-        return out;
-    }
-
-    const fs::path dir(first);
-    while (*next != L'\0') {
-        const std::wstring fname = next;
-        out.push_back((dir / fname).wstring());
-        next += fname.size() + 1;
-    }
-    return out;
-}
-
 // Pairs of a label and its patterns, each ending with a null character.
 std::wstring video_file_filter() {
     using namespace std::string_literals;
@@ -183,8 +163,7 @@ void MainWindow::open_file_dialog(bool append_to_playlist) {
     ofn.nMaxFile = static_cast<DWORD>(buf.size());
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
     if (run_modal([&] { return GetOpenFileNameW(&ofn); })) {
-        const auto files = parse_multi_select_dialog_buffer(buf.data());
-        open_files(files, append_to_playlist);
+        queue_.open(media::dialog_selection(buf), append_to_playlist);
     }
 }
 

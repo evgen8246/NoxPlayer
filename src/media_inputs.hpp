@@ -2,6 +2,8 @@
 #include <array>
 #include <filesystem>
 #include <stop_token>
+#include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -15,5 +17,6 @@ inline constexpr std::array<std::u8string_view, 14> video_extensions{
     u8".mpg", u8".mpeg", u8".m2ts", u8".wmv", u8".flv", u8".ogv", u8".vob"
 };
 
+std::vector<std::wstring> dialog_selection(std::span<const wchar_t> buffer);
 Paths expand(const Paths& inputs, std::stop_token stop = {});
 }
