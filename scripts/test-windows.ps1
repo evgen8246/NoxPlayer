@@ -94,9 +94,12 @@ public static class NoxSmokeWindow {
         // Asynchronous changes keep a hung UI from blocking the test process.
         const uint flags = 0x4000 | 0x0010 | 0x0004 | 0x0002;
         for (int i = 0; i < 12; ++i) {
-            int width = (int)Math.Round((i % 2 == 0 ? 720 : 620) * scale);
-            int height = (int)Math.Round((i % 2 == 0 ? 480 : 450) * scale);
-            if (!SetWindowPos(hwnd, IntPtr.Zero, 0, 0, width, height, flags)) return false;
+            int width = (int)Math.Round((i % 2 == 0 ? 920 : 800) * scale);
+            int height = (int)Math.Round((i % 2 == 0 ? 560 : 500) * scale);
+            // Alternate a normal resize with a request below the minimum on both axes.
+            int requestedWidth = i % 2 == 0 ? width : (int)Math.Round(693 * scale);
+            int requestedHeight = i % 2 == 0 ? height : (int)Math.Round(320 * scale);
+            if (!SetWindowPos(hwnd, IntPtr.Zero, 0, 0, requestedWidth, requestedHeight, flags)) return false;
             bool resized = false;
             for (int attempt = 0; attempt < 100; ++attempt) {
                 System.Threading.Thread.Sleep(20);
@@ -211,12 +214,12 @@ public static class NoxSmokeWindow {
     [DllImport("user32.dll")]
     private static extern bool IsWindowVisible(IntPtr hwnd);
 
-    public static bool ClickHome(IntPtr overlay, int designX, int designY) {
+    public static bool ClickHome(IntPtr overlay, bool url) {
         if (!IsWindowVisible(overlay) || !GetClientRect(overlay, out Rect rect)) return false;
-        double scale = Math.Min(rect.Right / 1280.0, rect.Bottom / 720.0);
-        if (scale <= 0) return false;
-        int x = (int)Math.Round(rect.Right / 2.0 + (designX - 640) * scale);
-        int y = (int)Math.Round(rect.Bottom / 2.0 + (designY - 360) * scale);
+        double scale = GetDpiForWindow(overlay) / 96.0;
+        double half = Math.Min(rect.Right * .45, 576 * scale);
+        int x = (int)Math.Round(rect.Right / 2.0 + (url ? half - 252 * scale : -half + 80 * scale));
+        int y = (int)Math.Round((url ? 110 : 210) * scale);
         return PostMessage(overlay, 0x0201, new UIntPtr(1), new IntPtr((y << 16) | x));
     }
 
@@ -254,7 +257,7 @@ public static class NoxSmokeWindow {
     public static bool HasUpdateButton(IntPtr dialog) {
         return IsWindowVisible(GetDlgItem(dialog, 1112)) && GetDlgItem(dialog, 1113) != IntPtr.Zero &&
             GetDlgItem(dialog, 1102) == IntPtr.Zero && GetDlgItem(dialog, 1103) == IntPtr.Zero &&
-            GetDlgItem(dialog, 1104) == IntPtr.Zero;
+            GetDlgItem(dialog, 1104) == IntPtr.Zero && GetDlgItem(dialog, 1105) == IntPtr.Zero;
     }
 
     public static bool SendVideoDoubleClick(IntPtr overlay) {
@@ -327,9 +330,10 @@ public static class NoxSmokeWindow {
     public static bool UrlFollowsHomeButton(IntPtr owner, IntPtr overlay, IntPtr dialog) {
         if (!GetWindowRect(owner, out Rect ownerBounds) || !GetWindowRect(overlay, out Rect outer) ||
             !GetClientRect(overlay, out Rect client) || !GetWindowRect(dialog, out Rect inner)) return false;
-        double scale = Math.Min(client.Right / 1280.0, client.Bottom / 720.0);
-        double buttonRight = outer.Left + client.Right / 2.0 + (1048 - 640) * scale;
-        double buttonBottom = outer.Top + client.Bottom / 2.0 + (132 - 360) * scale;
+        double scale = GetDpiForWindow(overlay) / 96.0;
+        double half = Math.Min(client.Right * .45, 576 * scale);
+        double buttonRight = outer.Left + client.Right / 2.0 + half - 168 * scale;
+        double buttonBottom = outer.Top + 132 * scale;
         // A wide dialog aligns to the player's left edge when it cannot
         // fit between that edge and the button's right edge.
         double expectedRight = Math.Max(buttonRight, ownerBounds.Left + inner.Right - inner.Left);
@@ -528,17 +532,17 @@ public static class NoxSmokeWindow {
         throw 'Player did not show a window.'
     }
 
-    function Click-Home([int]$X, [int]$Y) {
+    function Click-Home([switch]$Url) {
         for ($attempt = 0; $attempt -lt 100; $attempt++) {
             $window = [NoxSmokeWindow]::FindOverlay($process.MainWindowHandle)
-            if ([NoxSmokeWindow]::ClickHome($window, $X, $Y)) { return }
+            if ([NoxSmokeWindow]::ClickHome($window, $Url.IsPresent)) { return }
             Start-Sleep -Milliseconds 100
         }
         throw 'Home screen did not become visible.'
     }
 
     $process = Start-EmptyPlayer
-    Click-Home 199 268
+    Click-Home
     Wait-ForPlayback '10.mkv' ($restartCount + 1)
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
         throw 'Player did not close cleanly after reopening the file.'
@@ -716,7 +720,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         $owner = $process.MainWindowHandle
         $overlay = [NoxSmokeWindow]::FindOverlay($owner)
         function Open-UrlTestDialog([switch]$HomeScreen) {
-            if ($HomeScreen) { Click-Home 964 110 }
+            if ($HomeScreen) { Click-Home -Url }
             elseif (![NoxSmokeWindow]::ClickUrlButton($overlay)) { throw 'Could not click the URL button.' }
             for ($i = 0; $i -lt 100; $i++) {
                 $window = [NoxSmokeWindow]::FindUrlDialog($owner)
@@ -736,7 +740,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         if (![NoxSmokeWindow]::UrlFollowsHomeButton($owner, $overlay, $dialog)) {
             throw 'The URL dialog did not settle below the home screen URL button.'
         }
-        Click-Home 964 110
+        Click-Home -Url
         Start-Sleep -Milliseconds 250
         if ([NoxSmokeWindow]::CountPlayerDialogs($owner) -ne 1 -or
             [NoxSmokeWindow]::FindUrlDialog($owner) -ne $dialog) {

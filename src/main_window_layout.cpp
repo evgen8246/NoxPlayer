@@ -111,7 +111,8 @@ void MainWindow::apply_window_topmost(bool force) {
         exit_pip(false);
     }
     const HWND foreground = GetForegroundWindow();
-    set_auto_pip_timer(can_enter_auto_pip() && foreground != hwnd_ && foreground != overlay_.hwnd());
+    set_auto_pip_timer(picture_in_picture_ ||
+        (can_enter_auto_pip() && foreground != hwnd_ && foreground != overlay_.hwnd()));
     const bool topmost = picture_in_picture_;
     if (!force && topmost == window_topmost_) return;
     window_topmost_ = topmost;
@@ -173,7 +174,26 @@ void MainWindow::set_always_on_top(bool enabled, bool show_osd) {
     }
 }
 
-void MainWindow::try_enter_auto_pip() {
+void MainWindow::check_pip_window() {
+    if (picture_in_picture_) {
+        const HWND hud = overlay_.hwnd();
+        if (pip_transition_ || modal_dialog_open_ || !hud || IsIconic(hwnd_)) return;
+
+        // A foreground switch can leave another window between the HUD and video.
+        // Only repair that gap, leaving windows above the entire player alone.
+        const RECT bounds = visible_window_rect(hwnd_);
+        for (HWND w = GetWindow(hud, GW_HWNDNEXT); w && w != hwnd_; w = GetWindow(w, GW_HWNDNEXT)) {
+            if (!IsWindowVisible(w) || IsIconic(w) || GetWindow(w, GW_OWNER) == hwnd_) continue;
+            RECT overlap{};
+            const RECT other = visible_window_rect(w);
+            if (!IntersectRect(&overlap, &bounds, &other)) continue;
+            DWORD cloaked = 0;
+            if (SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) continue;
+            SetWindowPos(hwnd_, hud, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            break;
+        }
+        return;
+    }
     if (!can_enter_auto_pip()) return;
     const HWND fg = GetForegroundWindow();
     if (fg == hwnd_ || fg == overlay_.hwnd()) return;
@@ -196,7 +216,7 @@ void MainWindow::update_auto_pip_on_activate(bool active, HWND other_hwnd) {
             set_auto_pip_timer(true);
         }
     } else {
-        set_auto_pip_timer(false);
+        set_auto_pip_timer(picture_in_picture_);
         if (auto_pip_active_) {
             // Clicking/dragging/resizing the mini-window should not unexpectedly expand it.
             if (in_size_move_ || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0) return;

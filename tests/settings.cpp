@@ -28,12 +28,13 @@ int main() {
     settings.read(input);
     assert(settings.win_x == -300 && settings.win_y == 52);
     assert(settings.win_w == 480 && settings.win_h == 4320);
-    assert(!settings.auto_next && settings.always_on_top && settings.maximized);
+    assert(!settings.auto_next && settings.always_on_top);
     assert(settings.ram_cache_mb == 512 && settings.volume == 150 && settings.speed == 1.25);
     std::stringstream saved;
     settings.write(saved);
     PlayerSettings loaded;
     loaded.read(saved);
+    assert(saved.str().find("maximized") == std::string::npos);
     assert(saved.str().find("network_disk_cache") == std::string::npos);
     std::ostringstream again;
     loaded.write(again);

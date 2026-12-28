@@ -13,7 +13,7 @@
 #include "single_instance.hpp"
 #include "startup_clock.hpp"
 
-int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
+int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
     startup_ms();
     const HRESULT com_hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 
@@ -60,7 +60,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
         // Opening files reuses a running player. A bare launch opens a window.
         if (args.empty() || !instance.forward(MainWindow::kClassName, args)) {
             MainWindow window(instance);
-            if (!window.create(hInstance, nCmdShow)) {
+            if (!window.create(hInstance)) {
                 exit_code = 1;
             } else {
                 if (!args.empty()) {

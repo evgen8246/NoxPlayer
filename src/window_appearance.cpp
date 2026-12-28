@@ -3,6 +3,7 @@
 #include "../resources/resource.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <iterator>
 #include <commctrl.h>
@@ -249,6 +250,49 @@ LRESULT CALLBACK paint_button(HWND button, UINT message, WPARAM wp, LPARAM lp,
     });
 }
 
+LRESULT CALLBACK paint_progress(HWND bar, UINT message, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
+    constexpr UINT_PTR animation = 1;
+    if (message == WM_NCDESTROY) RemoveWindowSubclass(bar, paint_progress, id);
+    if (message == WM_ERASEBKGND) return TRUE;
+    if (message == WM_SHOWWINDOW && !wp) KillTimer(bar, animation);
+    if (message == PBM_SETMARQUEE) {
+        if (wp) SetTimer(bar, animation, 16, nullptr);
+        else KillTimer(bar, animation);
+        InvalidateRect(bar, nullptr, FALSE);
+        return TRUE;
+    }
+    if (message == WM_TIMER && wp == animation) {
+        InvalidateRect(bar, nullptr, FALSE);
+        return 0;
+    }
+    if (message != WM_PAINT && message != WM_PRINTCLIENT) return DefSubclassProc(bar, message, wp, lp);
+
+    return paint_over_panel(bar, message, wp, [&](HDC dc, RECT r) {
+        Gdiplus::Graphics graphics(dc);
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+        const float width = static_cast<float>(r.right);
+        const float height = static_cast<float>(scaled(bar, 5));
+        const auto draw = [&](float left, float length, BYTE alpha) {
+            if (length <= 0.f) return;
+            Gdiplus::GraphicsPath path;
+            round_path(path, {left, (r.bottom - height) * .5f, length, height}, height * .5f);
+            const Gdiplus::SolidBrush brush(Gdiplus::Color(alpha, 255, 255, 255));
+            graphics.FillPath(&brush, &path);
+        };
+        // Match the playback timeline on the glass panel.
+        draw(0.f, width, 77);
+        if (GetWindowLongPtrW(bar, GWL_STYLE) & PBS_MARQUEE) {
+            const float phase = static_cast<float>(GetTickCount64() % 1600) / 1600.f;
+            const float position = .5f - .5f * std::cos(phase * 6.2831853f);
+            draw(position * width * .7f, width * .3f, 255);
+        } else {
+            const auto percent = SendMessageW(bar, PBM_GETPOS, 0, 0);
+            draw(0.f, width * static_cast<float>(percent) / 100.f, 255);
+        }
+    });
+}
+
 LRESULT CALLBACK paint_label(HWND label, UINT message, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR is_title) {
     if (message == WM_NCDESTROY) RemoveWindowSubclass(label, paint_label, id);
     if (message == WM_ERASEBKGND) return TRUE;
@@ -408,7 +452,11 @@ void place_edit(HWND edit) {
 BOOL CALLBACK theme_control(HWND control, LPARAM) {
     wchar_t name[32]{};
     GetClassNameW(control, name, 32);
-    if (lstrcmpiW(name, L"Button") == 0) {
+    if (GetDlgCtrlID(control) == IDC_UPDATE_PROGRESS) {
+        SetWindowTheme(control, L"", L"");
+        strip_system_frame(control, WS_BORDER, WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
+        SetWindowSubclass(control, paint_progress, 1, 0);
+    } else if (lstrcmpiW(name, L"Button") == 0) {
         const auto type = GetWindowLongPtrW(control, GWL_STYLE) & BS_TYPEMASK;
         SetWindowSubclass(control, paint_button, 1, type == BS_AUTOCHECKBOX);
     } else if (lstrcmpiW(name, L"Static") == 0) {

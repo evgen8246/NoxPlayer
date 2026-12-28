@@ -7,7 +7,6 @@ struct PlayerSettings {
     int win_y = 0;
     int win_w = 1280;
     int win_h = 720;
-    bool maximized = false;
     bool always_on_top = false;
     bool auto_next = true;
     int ram_cache_mb = 1024;

@@ -78,8 +78,6 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
         }
         SendMessageW(ram_combo, CB_SETCURSEL, static_cast<WPARAM>(selected_ram), 0);
 
-        CheckDlgButton(dialog, IDC_SETTINGS_MAXIMIZED,
-            state->config.maximized ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(dialog, IDC_SETTINGS_ON_TOP,
             state->config.always_on_top ? BST_CHECKED : BST_UNCHECKED);
         CheckDlgButton(dialog, IDC_SETTINGS_PIP, state->picture_in_picture ? BST_CHECKED : BST_UNCHECKED);
@@ -127,7 +125,6 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
                 state->config.ram_cache_mb = kRamCachePresets[ram_idx].total_mb;
             }
 
-            state->config.maximized = IsDlgButtonChecked(dialog, IDC_SETTINGS_MAXIMIZED) == BST_CHECKED;
             state->config.always_on_top = IsDlgButtonChecked(dialog, IDC_SETTINGS_ON_TOP) == BST_CHECKED;
             state->picture_in_picture = IsDlgButtonChecked(dialog, IDC_SETTINGS_PIP) == BST_CHECKED;
             state->config.auto_next = IsDlgButtonChecked(dialog, IDC_SETTINGS_AUTO_NEXT) == BST_CHECKED;

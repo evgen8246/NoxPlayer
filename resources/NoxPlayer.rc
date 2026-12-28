@@ -54,7 +54,7 @@ BEGIN
     PUSHBUTTON      "Отмена", IDCANCEL, 215, 72, 55, 15
 END
 
-IDD_SETTINGS DIALOGEX 0, 0, 320, 240
+IDD_SETTINGS DIALOGEX 0, 0, 320, 222
 STYLE DS_SETFONT | WS_POPUP
 CAPTION "Настройки NoxPlayer"
 FONT 9, "Segoe UI"
@@ -65,25 +65,23 @@ BEGIN
     LTEXT           "Буфер в ОЗУ (для потоков и HLS):", -1, 12, 42, 130, 12
     COMBOBOX        IDC_SETTINGS_RAM_CACHE, 148, 39, 160, 80, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 
-    CONTROL         "Открывать окно развёрнутым при запуске", IDC_SETTINGS_MAXIMIZED,
-                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 62, 296, 12
     CONTROL         "Мини-окно поверх окон при переключении (T)", IDC_SETTINGS_ON_TOP,
-                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 80, 296, 12
+                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 62, 296, 12
     CONTROL         "Автопереключение следующей серии в плейлисте", IDC_SETTINGS_AUTO_NEXT,
-                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 98, 296, 12
+                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 80, 296, 12
 
     CONTROL         "Окно в окне (I)", IDC_SETTINGS_PIP,
-                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 116, 296, 12
+                    "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 98, 296, 12
 
-    LTEXT           "Папка настроек:", -1, 12, 138, 72, 12
-    EDITTEXT        IDC_SETTINGS_CONFIG_DIR, 84, 136, 224, 14, ES_READONLY | ES_AUTOHSCROLL
+    LTEXT           "Папка настроек:", -1, 12, 120, 72, 12
+    EDITTEXT        IDC_SETTINGS_CONFIG_DIR, 84, 118, 224, 14, ES_READONLY | ES_AUTOHSCROLL
 
-    PUSHBUTTON      "Открыть mpv.log", IDC_SETTINGS_OPEN_LOG, 12, 168, 92, 16
-    PUSHBUTTON      "Проверить обновления", IDC_SETTINGS_CHECK_UPDATES, 112, 168, 114, 16
-    CONTROL         "", IDC_UPDATE_PROGRESS, "msctls_progress32", NOT WS_VISIBLE, 234, 172, 74, 8
-    DEFPUSHBUTTON   "Сохранить", IDOK, 194, 190, 56, 16
-    PUSHBUTTON      "Отмена", IDCANCEL, 254, 190, 56, 16
+    PUSHBUTTON      "Открыть mpv.log", IDC_SETTINGS_OPEN_LOG, 12, 150, 92, 16
+    PUSHBUTTON      "Проверить обновления", IDC_SETTINGS_CHECK_UPDATES, 112, 150, 114, 16
+    CONTROL         "", IDC_UPDATE_PROGRESS, "msctls_progress32", NOT WS_VISIBLE, 234, 154, 74, 8
+    DEFPUSHBUTTON   "Сохранить", IDOK, 194, 172, 56, 16
+    PUSHBUTTON      "Отмена", IDCANCEL, 254, 172, 56, 16
 
-    LTEXT           "project by evgen8246", -1, 12, 218, 180, 12
-    RTEXT           "", IDC_SETTINGS_VERSION, 194, 218, 114, 12
+    LTEXT           "project by evgen8246", -1, 12, 200, 180, 12
+    RTEXT           "", IDC_SETTINGS_VERSION, 194, 200, 114, 12
 END

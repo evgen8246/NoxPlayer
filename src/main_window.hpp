@@ -29,7 +29,7 @@ public:
     explicit MainWindow(SingleInstance& instance) : instance_(instance) {}
     ~MainWindow();
 
-    bool create(HINSTANCE hInstance, int nCmdShow);
+    bool create(HINSTANCE hInstance);
     int run_message_loop();
     void open_files(const std::vector<std::wstring>& paths, bool append = false);
     // Inputs from a command line, this process's own or a forwarded one.
@@ -131,7 +131,7 @@ private:
     bool enter_auto_pip();
     void minimize_from_pip();
     void exit_pip(bool restore_fullscreen);
-    void try_enter_auto_pip();
+    void check_pip_window();
     void apply_window_topmost(bool force = false);
     void handle_mouse_wheel(WPARAM wp);
     void restore_window_position();

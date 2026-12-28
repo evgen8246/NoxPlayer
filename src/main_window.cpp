@@ -22,7 +22,7 @@ MainWindow::~MainWindow() {
     mpv_.shutdown();
 }
 
-bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
+bool MainWindow::create(HINSTANCE hInstance) {
     startup_.entry = startup_ms();
     config_.load();
     overlay_.recent.load();
@@ -71,7 +71,9 @@ bool MainWindow::create(HINSTANCE hInstance, int nCmdShow) {
     wire_callbacks();
     overlay_.begin_graphics(kMsgGraphicsReady);
     startup_.workers = startup_ms();
-    ShowWindow(hwnd_, config_.maximized ? SW_SHOWMAXIMIZED : nCmdShow);
+    ShowWindow(hwnd_, SW_SHOWNORMAL);
+    // A shortcut can override the first ShowWindow call.
+    if (IsZoomed(hwnd_) || IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
     set_window_corners(hwnd_, !IsZoomed(hwnd_));
     startup_.shown = startup_ms();
     UpdateWindow(hwnd_);
@@ -218,7 +220,6 @@ void MainWindow::capture_normal_window_rect() {
         config_.win_y = wp.rcNormalPosition.top;
         config_.win_w = wp.rcNormalPosition.right - wp.rcNormalPosition.left;
         config_.win_h = wp.rcNormalPosition.bottom - wp.rcNormalPosition.top;
-        config_.maximized = (wp.showCmd == SW_SHOWMAXIMIZED);
     }
     config_.volume = mpv_.state().volume;
     config_.speed = clamp_playback_speed(mpv_.state().speed);
@@ -336,7 +337,7 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             if (wp == kTimerAutoPipCheck) {
-                try_enter_auto_pip();
+                check_pip_window();
                 return 0;
             }
             break;
@@ -372,8 +373,8 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_GETMINMAXINFO: {
             auto* limits = reinterpret_cast<MINMAXINFO*>(lp);
             const UINT dpi = GetDpiForWindow(hwnd_);
-            limits->ptMinTrackSize.x = MulDiv(picture_in_picture_ ? 420 : 480, dpi ? dpi : 96, 96);
-            limits->ptMinTrackSize.y = MulDiv(picture_in_picture_ ? 200 : 320, dpi ? dpi : 96, 96);
+            limits->ptMinTrackSize.x = MulDiv(picture_in_picture_ ? 420 : 800, dpi ? dpi : 96, 96);
+            limits->ptMinTrackSize.y = MulDiv(picture_in_picture_ ? 200 : 500, dpi ? dpi : 96, 96);
             // Windows maximizes a window without a caption over the whole
             // monitor, which hides the taskbar. Keep it inside the work area.
             MONITORINFO mi{sizeof(mi)};
