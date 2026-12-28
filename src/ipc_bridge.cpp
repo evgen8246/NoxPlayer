@@ -287,7 +287,7 @@ void IpcBridge::server_loop() {
     if (!io_done) return;
     while (WaitForSingleObject(stop_event_, 0) == WAIT_TIMEOUT) {
         HANDLE pipe = CreateNamedPipeW(
-            kPipeName,
+            server_pipe_.c_str(),
             PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
             PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
             1,
