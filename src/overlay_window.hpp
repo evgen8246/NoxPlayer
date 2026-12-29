@@ -19,7 +19,7 @@
 #include "backdrop_capture.hpp"
 #include "home_frame_loader.hpp"
 #include "recent.hpp"
-#include "playback_state.hpp"
+#include "popup_content.hpp"
 #include "design_theme.hpp"
 #include "hud_layout.hpp"
 #include "overlay_frame.hpp"
@@ -27,15 +27,6 @@
 #include "scrub_throttle.hpp"
 #include "thumb_cache.hpp"
 
-
-enum class ActivePopupMenu : uint8_t {
-    None = 0,
-    Speed,
-    AudioSubtitles,
-    Upscaler
-};
-
-enum class PopupAction { Speed, Audio, Subtitles, AddSubtitle, Upscaler, Quality };
 
 struct PopupRowHit {
     PopupAction action;

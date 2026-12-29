@@ -132,45 +132,7 @@ void OverlayWindow::draw_popup_menus(float dip_w) {
         }
     };
 
-    if (is_speed) {
-        draw_header(L"Скорость");
-        for (double sp : kSpeedPresets) {
-            const bool active = std::abs(state_.speed - sp) < 0.01;
-            draw_row(PopupAction::Speed, sp, 0, format_speed_menu_label(sp), L"", active);
-        }
-    } else if (is_upscaler) {
-        draw_header(L"Апскейлер (GPU)");
-        for (const auto& preset : kUpscalerPresets) {
-            const bool active = (upscaler_preset_ == preset.id);
-            draw_row(PopupAction::Upscaler, 0, preset.id, preset.label, L"", active);
-        }
-    } else {
-        if (!state_.qualities.empty()) {
-            draw_header(L"Качество");
-            for (size_t i = 0; i < state_.qualities.size(); ++i) {
-                const auto& option = state_.qualities[i];
-                draw_row(PopupAction::Quality, 0, static_cast<int64_t>(i), option.label, L"",
-                         option.selected);
-            }
-            draw_divider();
-        }
-        draw_header(L"Аудио");
-        for (const auto& tr : state_.audio_tracks) {
-            draw_row(PopupAction::Audio, 0, tr.id, tr.title, tr.channels, tr.selected);
-        }
-        draw_divider();
-
-        draw_header(L"Субтитры");
-        bool any_sub_selected = false;
-        for (const auto& s : state_.sub_tracks) {
-            if (s.selected) any_sub_selected = true;
-        }
-        draw_row(PopupAction::Subtitles, 0, 0, L"Выкл.", L"", !any_sub_selected);
-        for (const auto& tr : state_.sub_tracks) {
-            draw_row(PopupAction::Subtitles, 0, tr.id, tr.title, L"", tr.selected);
-        }
-        draw_row(PopupAction::AddSubtitle, 0, 0, L"Добавить файл…", L"", false);
-    }
+    visit_popup_content(active_popup_, state_, upscaler_preset_, draw_header, draw_row, draw_divider);
 
     d2d_context_->PopAxisAlignedClip();
     d2d_context_->SetTransform(old_transform);
