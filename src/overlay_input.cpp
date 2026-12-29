@@ -73,13 +73,6 @@ void OverlayWindow::activate_popup_row(PopupRowHit row) {
     }
 }
 
-std::optional<size_t> OverlayWindow::playlist_row_at(float x, float y) const {
-    if (!playlist_open_ || x < playlist_panel_rect_.left + 6.0f || x > playlist_panel_rect_.right - 6.0f) {
-        return {};
-    }
-    return playlist_viewport_.hit_test(y);
-}
-
 double OverlayWindow::fraction_from_x(float dip_x) const {
     const float w = track_rect_.right - track_rect_.left;
     if (w <= 1.0f) return 0.0;
@@ -135,9 +128,8 @@ HudTarget OverlayWindow::hover_target(float x, float y) const {
     if (top != HudButton::None) return {top};
     if (home_) return home_target_at(home_layout_, recent_.items().size(), x, y);
     if (playlist_open_) {
-        if (pt_in_rect(playlist_add_btn_rect_, x, y)) return {HudButton::Add};
-        if (pt_in_rect(playlist_clear_btn_rect_, x, y)) return {HudButton::Clear};
-        if (const auto row = playlist_row_at(x, y)) return {HudButton::Row, *row};
+        const auto target = playlist_layout_.target_at(x, y);
+        if (target.button != HudButton::None) return target;
     }
     return {playback_button_at(hud_, x, y)};
 }
@@ -398,13 +390,14 @@ void OverlayWindow::schedule_video_click() {
 }
 
 bool OverlayWindow::click_playlist(float x, float y) {
-    if (!playlist_open_ || !pt_in_rect(playlist_panel_rect_, x, y)) return false;
-    if (pt_in_rect(playlist_add_btn_rect_, x, y)) {
+    if (!playlist_open_ || !pt_in_rect(playlist_layout_.panel, x, y)) return false;
+    const auto target = playlist_layout_.target_at(x, y);
+    if (target.button == HudButton::Add) {
         if (on_add_playlist_files) on_add_playlist_files();
-    } else if (pt_in_rect(playlist_clear_btn_rect_, x, y)) {
+    } else if (target.button == HudButton::Clear) {
         if (on_clear_playlist) on_clear_playlist();
-    } else if (const auto row = playlist_row_at(x, y); row && on_select_playlist_item) {
-        on_select_playlist_item(*row);
+    } else if (target.button == HudButton::Row && on_select_playlist_item) {
+        on_select_playlist_item(target.index);
     }
     return true;
 }
@@ -529,7 +522,7 @@ bool OverlayWindow::scroll_under_cursor(WPARAM wp) {
     float* offset = nullptr;
     if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, cursor_dip_.x, cursor_dip_.y)) {
         offset = &popup_scroll_y_;
-    } else if (playlist_open_ && pt_in_rect(playlist_panel_rect_, cursor_dip_.x, cursor_dip_.y)) {
+    } else if (playlist_open_ && pt_in_rect(playlist_layout_.panel, cursor_dip_.x, cursor_dip_.y)) {
         offset = &playlist_scroll_y_;
     } else {
         return false;

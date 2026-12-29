@@ -24,7 +24,6 @@
 #include "hud_layout.hpp"
 #include "overlay_frame.hpp"
 #include "playlist_model.hpp"
-#include "playlist_viewport.hpp"
 #include "scrub_throttle.hpp"
 #include "thumb_cache.hpp"
 
@@ -214,7 +213,7 @@ private:
     bool over_volume_area(float dip_x, float dip_y) const;
     void draw_timeline_tooltip(float dip_w);
     void draw_popup_menus(float dip_w);
-    void draw_playlist_drawer(float dip_w, float dip_h);
+    void draw_playlist_drawer();
     void draw_button_tooltip(float dip_w, float dip_h);
     void draw_osd(float dip_w);
 
@@ -232,7 +231,6 @@ private:
     static constexpr float kSpeedMenuHeight     = 244.0f;
     static constexpr float kAvMenuWidth         = 232.0f;
     static constexpr float kMenuRadius          = 24.0f;
-    static constexpr float kPlaylistWidth       = design_theme::playlist_width;
 
     HWND hwnd_ = nullptr;
     HWND owner_hwnd_ = nullptr;
@@ -292,7 +290,7 @@ private:
     bool  playlist_open_          = false;
     float playlist_anim_progress_ = 0.0f;
     float playlist_scroll_y_      = 0.0f;
-    PlaylistViewport playlist_viewport_;
+    PlaylistLayout playlist_layout_;
 
     std::wstring osd_text_;
     bool osd_visible_ = false;
@@ -300,11 +298,7 @@ private:
     HudLayout hud_;
     D2D1_RECT_F track_rect_{};  // Depends on the time labels, so draw sets it.
     D2D1_RECT_F popup_rect_{};
-    D2D1_RECT_F playlist_panel_rect_{};
-    D2D1_RECT_F playlist_add_btn_rect_{};
-    D2D1_RECT_F playlist_clear_btn_rect_{};
     std::vector<PopupRowHit> popup_rows_;
-    std::optional<size_t> playlist_row_at(float x, float y) const;
 
     // GPU / D2D / DirectComposition / DirectWrite
     Microsoft::WRL::ComPtr<ID3D11Device> d3d_device_;
