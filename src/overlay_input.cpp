@@ -43,11 +43,6 @@ void OverlayWindow::drag_owner(int hit) {
                  MAKELPARAM(cursor.x, cursor.y));
 }
 
-bool OverlayWindow::over_scrubber(float x, float y) const {
-    return pt_in_rect({track_rect_.left - 8.0f, hud_.scrub_capsule.top + 6.0f,
-                       track_rect_.right + 8.0f, hud_.scrub_capsule.bottom - 6.0f}, x, y);
-}
-
 // Closing a menu redraws it and can invalidate popup_rows_. Keep the action by value.
 void OverlayWindow::activate_popup_row(PopupRowHit row) {
     set_popup_menu(ActivePopupMenu::None);
@@ -71,12 +66,6 @@ void OverlayWindow::activate_popup_row(PopupRowHit row) {
             if (on_select_quality) on_select_quality(static_cast<size_t>(row.track_id));
             break;
     }
-}
-
-double OverlayWindow::fraction_from_x(float dip_x) const {
-    const float w = track_rect_.right - track_rect_.left;
-    if (w <= 1.0f) return 0.0;
-    return std::clamp(static_cast<double>(dip_x - track_rect_.left) / static_cast<double>(w), 0.0, 1.0);
 }
 
 double OverlayWindow::volume_from_y(float dip_y) const {
@@ -266,7 +255,7 @@ void OverlayWindow::on_mouse_move(D2D1_POINT_2F point) {
 
     const bool was_progress_hovered = progress_hovered_;
     const bool was_vol_hovered = vol_hovered_;
-    progress_hovered_ = !home_ && over_scrubber(x, y);
+    progress_hovered_ = !home_ && timeline_.contains(x, y);
     vol_hovered_ = over_volume_area(x, y);
     needs_render |= was_progress_hovered != progress_hovered_ || was_vol_hovered != vol_hovered_;
 
@@ -274,13 +263,13 @@ void OverlayWindow::on_mouse_move(D2D1_POINT_2F point) {
         needs_render = true;
         if (on_set_volume) on_set_volume(volume_from_y(y));
     } else if (scrubbing_) {
-        scrub_fraction_ = fraction_from_x(x);
+        scrub_fraction_ = timeline_.fraction_at(x);
         hover_x_dip_ = x;
         needs_render = true;
         if (on_seek_fraction) on_seek_fraction(scrub_fraction_, ScrubPhase::Drag);
         request_thumbnail_at(scrub_fraction_);
     } else if (progress_hovered_) {
-        hover_fraction_ = fraction_from_x(x);
+        hover_fraction_ = timeline_.fraction_at(x);
         hover_x_dip_ = x;
         needs_render = true;
         request_thumbnail_at(hover_fraction_);
@@ -361,7 +350,7 @@ void OverlayWindow::on_button_down(D2D1_POINT_2F point) {
     }
     if (click_controls(x, y)) return;
 
-    if (over_scrubber(x, y)) {
+    if (timeline_.contains(x, y)) {
         begin_scrubbing(x);
         return;
     }
@@ -480,7 +469,7 @@ bool OverlayWindow::click_controls(float x, float y) {
 void OverlayWindow::begin_scrubbing(float x) {
     scrubbing_ = true;
     SetCapture(hwnd_);
-    scrub_fraction_ = fraction_from_x(x);
+    scrub_fraction_ = timeline_.fraction_at(x);
     start_animation();
     if (on_seek_fraction) on_seek_fraction(scrub_fraction_, ScrubPhase::Begin);
     request_thumbnail_at(scrub_fraction_);
@@ -498,7 +487,7 @@ void OverlayWindow::on_button_up(D2D1_POINT_2F point) {
         if (on_set_volume) on_set_volume(volume_from_y(point.y));
         render();
     } else if (scrubbing_) {
-        const double fraction = fraction_from_x(point.x);
+        const double fraction = timeline_.fraction_at(point.x);
         finish_scrubbing(true);
         if (on_seek_fraction) on_seek_fraction(fraction, ScrubPhase::Commit);
         render();

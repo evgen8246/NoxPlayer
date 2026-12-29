@@ -10,6 +10,7 @@ using Microsoft::WRL::ComPtr;
 
 void OverlayWindow::layout_hud(float dip_w, float dip_h) {
     hud_ = compute_hud_layout({dip_w, dip_h, pip_, fullscreen_, maximized_});
+    timeline_ = compute_timeline_layout(hud_.scrub_capsule, pip_, state_.duration, scrub_thumb_expand_);
     const float controls_top = !home_ && hud_visible_ ? hud_.ctl_capsule.top : 0.f;
     playlist_layout_ = compute_playlist_layout(dip_w, dip_h, controls_top, playlist_anim_progress_,
                                                playlist_.size(), playlist_scroll_y_);
@@ -184,23 +185,17 @@ void OverlayWindow::draw_scrubber_capsule() {
     draw_themed_glass(hud_.scrub_capsule, pip_ ? 19.0f : kCapsuleRadius, hud_glass());
 
     const float t = std::clamp(scrub_thumb_expand_, 0.0f, 1.0f);
-    const float track_h = pip_ ? (3.5f + 2.0f * t) : (5.0f + 3.0f * t);
-    const float cy = (hud_.scrub_capsule.top + hud_.scrub_capsule.bottom) * 0.5f;
-    const bool show_times = !pip_ && (hud_.scrub_capsule.right - hud_.scrub_capsule.left >= 210.0f);
-    const float side = pip_ ? 14.0f : 20.0f;
-    // Labels with hours, such as 1:23:45, need wider slots.
-    const float hours = state_.duration >= 3600.0 ? 20.0f : 0.0f;
-    const float left = hud_.scrub_capsule.left + (show_times ? 72.0f + hours : side);
-    const float right = hud_.scrub_capsule.right - (show_times ? 78.0f + hours : side);
-    if (right <= left) {
-        track_rect_ = {};
-        return;
-    }
+    const auto& track = timeline_.track;
+    const float left = track.left;
+    const float right = track.right;
+    if (right <= left) return;
+    const float track_h = track.bottom - track.top;
+    const float cy = (track.top + track.bottom) * 0.5f;
 
     const double frac = std::clamp(scrubbing_ ? scrub_fraction_ : state_.position_fraction(), 0.0, 1.0);
     const double cur_sec = scrubbing_ ? (frac * state_.duration) : state_.time_pos;
 
-    if (show_times && dwrite_factory_ && hud_format_ && text_white_brush_) {
+    if (timeline_.show_times && dwrite_factory_ && hud_format_ && text_white_brush_) {
         const std::wstring elapsed = format_media_time(cur_sec);
         const std::wstring remain = format_remaining_time(cur_sec, state_.duration);
         const float el_left = hud_.scrub_capsule.left + 12.0f;
@@ -230,18 +225,17 @@ void OverlayWindow::draw_scrubber_capsule() {
         }
     }
 
-    track_rect_ = D2D1::RectF(left, cy - track_h * 0.5f, right, cy + track_h * 0.5f);
-    const float split_x = left + static_cast<float>(frac) * (right - left);
+    const float split_x = timeline_.x_at(frac);
 
     if (track_bg_brush_) {
         d2d_context_->FillRoundedRectangle(
-            D2D1::RoundedRect(track_rect_, track_h * 0.5f, track_h * 0.5f),
+            D2D1::RoundedRect(track, track_h * 0.5f, track_h * 0.5f),
             track_bg_brush_.Get());
     }
     if (track_cache_brush_ && state_.duration > 0.0) {
         const float cache_half_h = track_h * 0.32f;
         const auto time_x = [&](double seconds) {
-            return left + static_cast<float>(std::clamp(seconds / state_.duration, 0.0, 1.0)) * (right - left);
+            return timeline_.x_at(seconds / state_.duration);
         };
         for (const auto& range : state_.cache_ranges) {
             const float start = std::max(split_x, time_x(range.start));
@@ -255,15 +249,16 @@ void OverlayWindow::draw_scrubber_capsule() {
     }
     if (track_fg_brush_ && split_x > left) {
         d2d_context_->FillRoundedRectangle(
-            D2D1::RoundedRect({left, track_rect_.top, split_x, track_rect_.bottom},
+            D2D1::RoundedRect({left, track.top, split_x, track.bottom},
                               track_h * 0.5f, track_h * 0.5f),
             track_fg_brush_.Get());
     }
 
-    const float thumb_w = pip_ ? (11.0f + 7.0f * t) : (17.0f + (40.0f - 17.0f) * t);
+    const float thumb_w = pip_ ? 11.f + 7.f * t : 17.f + 23.f * t;
     const float thumb_h = pip_ ? (11.0f + 5.0f * t) : (17.0f + (26.0f - 17.0f) * t);
     const float thumb_r = thumb_h * 0.5f;
-    const float tx = std::clamp(split_x - thumb_w * 0.5f, left - thumb_w * 0.35f, right - thumb_w * 0.65f);
+    const float min_x = left - thumb_w * 0.35f;
+    const float tx = std::clamp(split_x - thumb_w * 0.5f, min_x, std::max(min_x, right - thumb_w * 0.65f));
     const D2D1_RECT_F thumb = D2D1::RectF(tx, cy - thumb_h * 0.5f, tx + thumb_w, cy + thumb_h * 0.5f);
 
     if (t < 0.05f) {
@@ -361,7 +356,7 @@ void OverlayWindow::draw_timeline_tooltip(float dip_w) {
         label += L" · " + ch;
     }
 
-    constexpr float text_h = 24.0f;
+    constexpr float text_h = TimelinePreview::text_height;
     if (dwrite_factory_ && (!hover_label_layout_ || hover_label_text_ != label)) {
         hover_label_text_ = label;
         hover_label_layout_.Reset();
@@ -383,41 +378,14 @@ void OverlayWindow::draw_timeline_tooltip(float dip_w) {
             }
         }
     }
-    const float text_w = hover_label_width_;
-    IDWriteTextLayout* layout = hover_label_layout_.Get();
-
-    float card_w = text_w;
-    float card_h = text_h + 6.0f;
-    float img_w = 0.0f;
-    float img_h = 0.0f;
-
-    if (preview_bitmap_) {
-        const float aspect = std::clamp(preview_aspect_, 0.4f, 2.5f);
-        img_w = 192.0f;
-        img_h = std::clamp(img_w / aspect, 76.0f, 160.0f);
-        card_w = std::max(card_w, img_w + 12.0f);
-        card_h = img_h + text_h + 16.0f;
-    }
-
-    const float anchor_x = scrubbing_
-        ? (track_rect_.left + static_cast<float>(scrub_fraction_) * (track_rect_.right - track_rect_.left))
-        : hover_x_dip_;
-    const float left = std::clamp(anchor_x - card_w * 0.5f, 12.0f, std::max(12.0f, dip_w - card_w - 12.0f));
-    const float bottom = hud_.scrub_capsule.top - 12.0f;
-    const float top = bottom - card_h;
-
-    draw_themed_glass({left, top, left + card_w, bottom}, 14.0f, design_theme::hint);
-
-    if (preview_bitmap_) {
-        const float ix = left + (card_w - img_w) * 0.5f;
-        const float iy = top + 6.0f;
-        d2d_context_->DrawBitmap(preview_bitmap_.Get(), {ix, iy, ix + img_w, iy + img_h});
-    }
-
-    if (layout && text_white_brush_) {
-        const float tx = left + (card_w - text_w) * 0.5f;
-        const float ty = bottom - text_h - 3.0f;
-        d2d_context_->DrawTextLayout({tx, ty}, layout, text_white_brush_.Get());
+    const float anchor = scrubbing_ ? timeline_.x_at(frac) : hover_x_dip_;
+    const auto preview = compute_timeline_preview(dip_w, hud_.scrub_capsule.top, anchor, hover_label_width_,
+                                                  preview_bitmap_ ? std::optional<float>{preview_aspect_} : std::nullopt);
+    draw_themed_glass(preview.card, 14.0f, design_theme::hint);
+    if (preview_bitmap_) d2d_context_->DrawBitmap(preview_bitmap_.Get(), preview.image);
+    if (hover_label_layout_ && text_white_brush_) {
+        d2d_context_->DrawTextLayout({preview.text_x, preview.text_y}, hover_label_layout_.Get(),
+                                     text_white_brush_.Get());
     }
 }
 
