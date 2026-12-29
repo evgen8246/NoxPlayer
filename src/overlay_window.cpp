@@ -202,7 +202,7 @@ void OverlayWindow::set_home(bool visible) {
     dismiss_volume();
     active_popup_ = ActivePopupMenu::None;
     target_popup_ = ActivePopupMenu::None;
-    popup_anim_progress_ = 0.0f;
+    animation_.reset_popup();
     popup_scroll_y_ = 0.0f;
     popup_rows_.clear();
     hovered_popup_row_ = -1;
@@ -237,7 +237,7 @@ bool OverlayWindow::is_cursor_over_controls() const {
     if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_layout_.hit_panel, x, y)) {
         return true;
     }
-    if (playlist_anim_progress_ > 0.05f && pt_in_rect(playlist_layout_.panel, x, y)) {
+    if (animation_.playlist() > 0.05f && pt_in_rect(playlist_layout_.panel, x, y)) {
         return true;
     }
     return false;
@@ -327,42 +327,14 @@ void OverlayWindow::set_popup_menu(ActivePopupMenu menu) {
 // render() advances the animation and asks for the next frame itself, so the
 // frames follow the display refresh instead of the coarse WM_TIMER.
 void OverlayWindow::start_animation() {
-    if (animating_) return;
-    animating_ = true;
-    animation_time_.reset();
-    if (window_shown_) InvalidateRect(hwnd_, nullptr, FALSE);
+    if (animation_.start() && window_shown_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void OverlayWindow::step_animation() {
-    if (!animating_) return;
-    using Ms = std::chrono::duration<float, std::milli>;
-    // A late frame slows the motion down instead of making it jump.
-    constexpr float kFirstFrameMs = 8.0f;
-    constexpr float kMaxFrameMs = 34.0f;
-    const auto now = std::chrono::steady_clock::now();
-    const float elapsed = animation_time_
-        ? std::min(Ms(now - *animation_time_).count(), kMaxFrameMs) : kFirstFrameMs;
-    animation_time_ = now;
-
-    struct Transition {
-        float& value;
-        float target;
-        float duration_ms;
-    };
-    const Transition transitions[] = {
-        {popup_anim_progress_, target_popup_ != ActivePopupMenu::None ? 1.0f : 0.0f, 80.0f},
-        {scrub_thumb_expand_, scrubbing_ ? 1.0f : 0.0f, 64.0f},
-        {playlist_anim_progress_, playlist_open_ ? 1.0f : 0.0f, 240.0f},
-    };
-    animating_ = false;
-    for (const auto& [value, target, duration_ms] : transitions) {
-        const float step = elapsed / duration_ms;
-        value += std::clamp(target - value, -step, step);
-        if (std::abs(value - target) <= 0.001f) value = target;
-        else animating_ = true;
-    }
-
-    if (popup_anim_progress_ <= 0.0f && target_popup_ == ActivePopupMenu::None) {
+    if (!animation_.running()) return;
+    const bool opening = target_popup_ != ActivePopupMenu::None;
+    animation_.advance(HudAnimation::Clock::now(), {opening, scrubbing_, playlist_open_});
+    if (!opening && animation_.popup() == 0.f) {
         active_popup_ = ActivePopupMenu::None;
         popup_rows_.clear();
         hovered_popup_row_ = -1;

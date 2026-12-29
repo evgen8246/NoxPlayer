@@ -8,7 +8,6 @@
 #include <dwrite.h>
 #include <wrl/client.h>
 
-#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -22,6 +21,7 @@
 #include "popup_layout.hpp"
 #include "design_theme.hpp"
 #include "hud_layout.hpp"
+#include "hud_animation.hpp"
 #include "timeline_layout.hpp"
 #include "volume_popover.hpp"
 #include "overlay_frame.hpp"
@@ -264,17 +264,12 @@ private:
 
     ActivePopupMenu active_popup_       = ActivePopupMenu::None;
     ActivePopupMenu target_popup_       = ActivePopupMenu::None;
-    float           popup_anim_progress_= 0.0f;
     float           popup_scroll_y_     = 0.0f;
     int             hovered_popup_row_  = -1;
-    bool            animating_          = false;
-    // Time of the last animation frame; empty until the first one is drawn.
-    std::optional<std::chrono::steady_clock::time_point> animation_time_;
-    float           scrub_thumb_expand_ = 0.0f;
+    HudAnimation animation_;
 
     // Боковая панель плейлиста
     bool  playlist_open_          = false;
-    float playlist_anim_progress_ = 0.0f;
     float playlist_scroll_y_      = 0.0f;
     PlaylistLayout playlist_layout_;
 

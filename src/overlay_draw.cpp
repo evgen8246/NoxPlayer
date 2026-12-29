@@ -10,13 +10,13 @@ using Microsoft::WRL::ComPtr;
 
 void OverlayWindow::layout_hud(float dip_w, float dip_h) {
     hud_ = compute_hud_layout({dip_w, dip_h, pip_, fullscreen_, maximized_});
-    timeline_ = compute_timeline_layout(hud_.scrub_capsule, pip_, state_.duration, scrub_thumb_expand_);
+    timeline_ = compute_timeline_layout(hud_.scrub_capsule, pip_, state_.duration, animation_.scrub());
     const float controls_top = !home_ && hud_visible_ ? hud_.ctl_capsule.top : 0.f;
-    playlist_layout_ = compute_playlist_layout(dip_w, dip_h, controls_top, playlist_anim_progress_,
+    playlist_layout_ = compute_playlist_layout(dip_w, dip_h, controls_top, animation_.playlist(),
                                                playlist_.size(), playlist_scroll_y_);
     if (playlist_layout_.opacity > 0.f) playlist_scroll_y_ = playlist_layout_.viewport.scroll();
     popup_layout_ = compute_popup_layout(hud_, dip_w, pip_, active_popup_, state_,
-                                         popup_anim_progress_, popup_scroll_y_);
+                                         animation_.popup(), popup_scroll_y_);
     if (popup_layout_.opacity > 0.f) popup_scroll_y_ = popup_layout_.scroll;
     if (home_) home_layout_ = compute_home_layout(dip_w, dip_h, hud_.top_bar.bottom);
 }
@@ -182,7 +182,7 @@ void OverlayWindow::draw_play_capsule() {
 void OverlayWindow::draw_scrubber_capsule() {
     draw_themed_glass(hud_.scrub_capsule, pip_ ? 19.0f : kCapsuleRadius, hud_glass());
 
-    const float t = std::clamp(scrub_thumb_expand_, 0.0f, 1.0f);
+    const float t = animation_.scrub();
     const auto& track = timeline_.track;
     const float left = track.left;
     const float right = track.right;
@@ -484,11 +484,13 @@ void OverlayWindow::render_frame() {
 
     const float dip_w = static_cast<float>(pixel_w_) * 96.0f / dpi_;
     const float dip_h = static_cast<float>(pixel_h_) * 96.0f / dpi_;
+    // Hit testing still needs the new size while the first backdrop is pending.
+    // A drawable frame must use the current animation step, including its final position.
+    const bool ready = ensure_glass_resources() && backdrop_ready;
+    if (ready) step_animation();
     layout_hud(dip_w, dip_h);
-    if (!ensure_glass_resources() || !backdrop_ready) return;
+    if (!ready) return;
     ensure_glass_brushes();
-    // Only here, so nothing moves while the first captured frame is awaited.
-    step_animation();
 
     d2d_context_->BeginDraw();
     d2d_context_->SetTarget(scene_.Get());
@@ -536,6 +538,6 @@ void OverlayWindow::render_frame() {
         release_device_resources();
         return;
     }
-    if (animating_) InvalidateRect(hwnd_, nullptr, FALSE);
+    if (animation_.running()) InvalidateRect(hwnd_, nullptr, FALSE);
     if (dialog_ && on_dialog_backdrop) on_dialog_backdrop();
 }
