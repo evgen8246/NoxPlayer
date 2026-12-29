@@ -265,7 +265,8 @@ function Test-BridgeCopy {
 function Find-InstalledExtensionId {
     param(
         [string]$TargetPath,
-        [string]$PreferredUserData
+        [string]$PreferredUserData,
+        [hashtable]$WarnedPaths
     )
     $normalized = [IO.Path]::GetFullPath($TargetPath).TrimEnd('\')
     if (!$PreferredUserData -or !(Test-Path -LiteralPath $PreferredUserData)) {
@@ -273,6 +274,7 @@ function Find-InstalledExtensionId {
     }
 
     $copyIds = @()
+    $otherPaths = @{}
     $matchedIds = @(
         $root = $PreferredUserData
         $dirs = @($root) + @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
@@ -296,6 +298,9 @@ function Find-InstalledExtensionId {
                         $prop.Name
                     } elseif (Test-BridgeCopy -Path $path -SourcePath $normalized) {
                         $copyIds += $prop.Name
+                    } elseif ($null -ne $WarnedPaths -and $ext.location -eq 4 -and $path -match '^[A-Za-z]:\\') {
+                        # Unpacked extension. Its name is only a hint, never proof of identity.
+                        $otherPaths[$path] = $true
                     }
                 }
             } catch {
@@ -306,6 +311,21 @@ function Find-InstalledExtensionId {
     if (!$matchedIds) { $matchedIds = $copyIds | Select-Object -Unique }
     if (@($matchedIds).Count -eq 1) {
         return @($matchedIds)[0]
+    }
+    if (!$matchedIds) {
+        foreach ($path in $otherPaths.Keys) {
+            if ($WarnedPaths.ContainsKey($path)) { continue }
+            try {
+                $file = Join-Path $path 'manifest.json'
+                $manifest = Get-Content -LiteralPath $file -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+                if ($manifest.name -ne 'NoxPlayer Bridge' -or $manifest.version -notmatch '^\d+(\.\d+){0,3}$') { continue }
+            } catch { continue }
+            $WarnedPaths[$path] = $true
+            Write-Host "В выбранном браузере есть другая копия NoxPlayer Bridge $($manifest.version) из папки $path" -ForegroundColor Yellow
+            Write-Host 'Если это ваша старая копия, удалите её карточку на странице расширений. Файлы удалять не нужно.'
+            Write-Host "Нажмите «Загрузить распакованное расширение» и выберите папку $normalized" -ForegroundColor Cyan
+            Write-Host 'Поиск ID продолжится автоматически.'
+        }
     }
     return $null
 }
@@ -366,10 +386,11 @@ if ($extId) {
     Write-Host '     Браузеру может потребоваться несколько секунд, чтобы сохранить ID.'
     Write-Host ''
 
+    $warnedPaths = @{}
     $deadline = [DateTime]::UtcNow.AddMinutes(2)
     while (-not $extId -and $selectedBrowser.UserData -and [DateTime]::UtcNow -lt $deadline) {
-        Start-Sleep -Seconds 2
-        $extId = Find-InstalledExtensionId -TargetPath $extDir -PreferredUserData $selectedBrowser.UserData
+        $extId = Find-InstalledExtensionId -TargetPath $extDir -PreferredUserData $selectedBrowser.UserData -WarnedPaths $warnedPaths
+        if (!$extId) { Start-Sleep -Seconds 2 }
     }
 
     while (-not $extId) {
@@ -377,7 +398,7 @@ if ($extId) {
         if ($null -eq $raw) { exit 1 }
         $raw = $raw.Trim()
         if ([string]::IsNullOrWhiteSpace($raw)) {
-            $extId = Find-InstalledExtensionId -TargetPath $extDir -PreferredUserData $selectedBrowser.UserData
+            $extId = Find-InstalledExtensionId -TargetPath $extDir -PreferredUserData $selectedBrowser.UserData -WarnedPaths $warnedPaths
             if (-not $extId) {
                 Write-Host 'Пока не найдено. Проверьте, что расширение загружено именно из указанной папки.' -ForegroundColor Yellow
             }
