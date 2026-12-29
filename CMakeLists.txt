@@ -18,6 +18,7 @@ find_package(Threads REQUIRED)
 add_library(nox_core STATIC
     src/http_media_url.cpp
     src/hud_layout.cpp
+    src/timeline_layout.cpp
     src/popup_layout.cpp
     src/json_text.cpp
     src/launch_inputs.cpp
@@ -45,6 +46,7 @@ if (BUILD_TESTING)
     nox_test(quality quality)
     nox_test(playlist playlist)
     nox_test(hud-layout hud_layout)
+    nox_test(timeline-layout timeline_layout)
     nox_test(popup-content popup_content)
     nox_test(overlay-frame overlay_frame)
     nox_test(json-text json_text)

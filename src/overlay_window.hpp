@@ -22,6 +22,7 @@
 #include "popup_layout.hpp"
 #include "design_theme.hpp"
 #include "hud_layout.hpp"
+#include "timeline_layout.hpp"
 #include "overlay_frame.hpp"
 #include "playlist_model.hpp"
 #include "scrub_throttle.hpp"
@@ -159,7 +160,6 @@ private:
 
     void set_popup_menu(ActivePopupMenu menu);
     void activate_popup_row(PopupRowHit row);
-    bool over_scrubber(float x, float y) const;
     void start_animation();
     void step_animation();
 
@@ -208,7 +208,6 @@ private:
     void draw_button_tooltip(float dip_w, float dip_h);
     void draw_osd(float dip_w);
 
-    double fraction_from_x(float dip_x) const;
     int hit_test_resize_border(float dip_x, float dip_y) const;
     HudTarget hover_target(float x, float y) const;
     std::wstring chapter_title_at(double seconds) const;
@@ -284,7 +283,7 @@ private:
     bool osd_visible_ = false;
 
     HudLayout hud_;
-    D2D1_RECT_F track_rect_{};  // Depends on the time labels, so draw sets it.
+    TimelineLayout timeline_;
     PopupLayout popup_layout_{};
     std::vector<PopupRowHit> popup_rows_;
 
