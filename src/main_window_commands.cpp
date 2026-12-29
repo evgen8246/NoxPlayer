@@ -88,8 +88,7 @@ void MainWindow::handle_mouse_wheel(WPARAM wp) {
         overlay_.show_osd(std::format(L"Масштаб: {}%", pct));
     } else {
         const double step = (delta > 0) ? 5.0 : -5.0;
-        mpv_.adjust_volume(step);
-        const int vol = static_cast<int>(std::llround(clamp_volume(mpv_.state().volume + step)));
+        const int vol = static_cast<int>(std::llround(playback_.adjust_volume(step)));
         overlay_.show_osd(std::format(L"Громкость: {}%", vol));
     }
 }

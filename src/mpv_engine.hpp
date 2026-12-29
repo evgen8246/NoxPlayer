@@ -48,7 +48,6 @@ public:
     void seek_fraction(double frac, bool exact = false);
     void step_chapter(int delta);
     void set_volume(double vol);
-    void adjust_volume(double delta);
     void toggle_mute();
     void set_speed(double speed);
     void set_ram_cache_mb(int total_mb);

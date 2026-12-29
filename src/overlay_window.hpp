@@ -8,7 +8,6 @@
 #include <dwrite.h>
 #include <wrl/client.h>
 
-#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -22,19 +21,13 @@
 #include "popup_layout.hpp"
 #include "design_theme.hpp"
 #include "hud_layout.hpp"
+#include "hud_animation.hpp"
 #include "timeline_layout.hpp"
+#include "volume_popover.hpp"
 #include "overlay_frame.hpp"
 #include "playlist_model.hpp"
 #include "scrub_throttle.hpp"
 #include "thumb_cache.hpp"
-
-
-struct PopupRowHit {
-    PopupAction action;
-    double speed;
-    int64_t track_id;
-    D2D1_RECT_F rect;
-};
 
 class OverlayWindow {
 public:
@@ -143,9 +136,9 @@ private:
     void click_home(float x, float y);
 
     D2D1_POINT_2F client_dip(LPARAM lp) const;
-    int popup_row_at(float x, float y) const;
     void request_thumbnail_at(double fraction);
     void begin_scrubbing(float x);
+    void dismiss_volume();
     void drag_owner(int hit);
     void schedule_video_click();
 
@@ -159,7 +152,7 @@ private:
     void resize_swap_chain(UINT width, UINT height);
 
     void set_popup_menu(ActivePopupMenu menu);
-    void activate_popup_row(PopupRowHit row);
+    void activate_popup_row(PopupCommand row);
     void start_animation();
     void step_animation();
 
@@ -200,8 +193,6 @@ private:
     void draw_scrubber_capsule();
     void draw_controls_capsule();
     void draw_volume_popover();
-    double volume_from_y(float dip_y) const;
-    bool over_volume_area(float dip_x, float dip_y) const;
     void draw_timeline_tooltip(float dip_w);
     void draw_popup_menus();
     void draw_playlist_drawer();
@@ -254,8 +245,7 @@ private:
 
     bool scrubbing_ = false;
     bool progress_hovered_ = false;
-    bool vol_hovered_ = false;
-    bool vol_dragging_ = false;
+    VolumePopover volume_;
     std::optional<POINT> pip_drag_origin_;
     double scrub_fraction_ = 0.0;
     double hover_fraction_ = 0.0;
@@ -265,17 +255,11 @@ private:
 
     ActivePopupMenu active_popup_       = ActivePopupMenu::None;
     ActivePopupMenu target_popup_       = ActivePopupMenu::None;
-    float           popup_anim_progress_= 0.0f;
     float           popup_scroll_y_     = 0.0f;
-    int             hovered_popup_row_  = -1;
-    bool            animating_          = false;
-    // Time of the last animation frame; empty until the first one is drawn.
-    std::optional<std::chrono::steady_clock::time_point> animation_time_;
-    float           scrub_thumb_expand_ = 0.0f;
+    HudAnimation animation_;
 
     // Боковая панель плейлиста
     bool  playlist_open_          = false;
-    float playlist_anim_progress_ = 0.0f;
     float playlist_scroll_y_      = 0.0f;
     PlaylistLayout playlist_layout_;
 
@@ -285,7 +269,7 @@ private:
     HudLayout hud_;
     TimelineLayout timeline_;
     PopupLayout popup_layout_{};
-    std::vector<PopupRowHit> popup_rows_;
+    PopupLines popup_lines_;
 
     // GPU / D2D / DirectComposition / DirectWrite
     Microsoft::WRL::ComPtr<ID3D11Device> d3d_device_;
