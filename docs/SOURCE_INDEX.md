@@ -198,7 +198,7 @@
 - [docs/SOURCE_INDEX.md](../docs/SOURCE_INDEX.md)
 - [docs/chrome-web-store-privacy.md](../docs/chrome-web-store-privacy.md)
 - [docs/chrome-web-store.md](../docs/chrome-web-store.md)
-- [docs/deferred-checks.md](../docs/deferred-checks.md)
+- [docs/TESTING.md](../docs/TESTING.md)
 - [docs/development.md](../docs/development.md)
 - [installer-bridge.iss](../installer-bridge.iss)
 - [installer.iss](../installer.iss)

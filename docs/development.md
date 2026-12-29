@@ -106,32 +106,9 @@ CMake собирает переносимое ядро `nox_core` для при�
 
 ## Проверки
 
-Для быстрой проверки расширения выполните `node tests/extension_background.test.js`. Для проверки регистрации и передачи видео в Chrome на чистой Windows используйте PowerShell 7 и Node.js. Для генерации видео нужен `third_party/mpv/bin/ffmpeg.exe` из `scripts/setup-libmpv.ps1`. После сборки обоих установщиков из корня проекта выполните
+Команды, автотесты, ручные сценарии и результаты собраны в [реестре тестов](TESTING.md).
 
-```powershell
-$installer = (Resolve-Path ./out_installer/NoxPlayer_Setup_1.6.21.exe).Path
-$bridgeInstaller = (Resolve-Path ./out_installer/NoxPlayer_Bridge_Setup.exe).Path
-$chrome = "$env:ProgramFiles/Google/Chrome/Application/chrome.exe"
-./scripts/test-installer.ps1 -Installer $installer -BridgeInstaller $bridgeInstaller -Browser $chrome
-./scripts/test-installer.ps1 -Installer $installer -Browser $chrome -Upgrade -UpgradeFrom 1.6.14
-./scripts/test-installer.ps1 -Installer $installer -Browser $chrome -Upgrade -UpgradeFrom 1.6.19
-```
-
-Сценарии Яндекс Браузера вынесены в [отложенные проверки](deferred-checks.md).
-
-Переносимые тесты (`nox_core`) проверяют разбор JSON, геометрию HUD, меню, ползунок громкости, очередь, отмену импорта, геометрию списка, перемотку, разбор URL, чтение и запись настроек, обработку конца файла, буферизацию и кэш миниатюр. Если установлен Node.js, `ctest` запускает и тест расширения браузера. На Windows добавляются `overlay-input`, `backdrop-lifetime`, `recent`, `single-instance` и `ipc-bridge`, а `thumbnails-test` запускается из `scripts/test-windows.ps1` на реальных видеофикстурах. Для [backdrop-lifetime](../tests/backdrop_lifetime.cpp) код 77 означает пропуск проверки. Такое возможно при сбое инициализации WinRT, D3D11, создания окна или пробного захвата. В этом случае для проверки дескрипторов повторите `ctest --test-dir build-release -C Release -R backdrop-lifetime -V` в интерактивном сеансе Windows. Для переносимой сборки нужен компилятор C++20 с поддержкой `std::format` (например, GCC 14). На Linux выполните
-
-```sh
-cmake -S . -B build-tests -DBUILD_PLAYER=OFF -DBUILD_TESTING=ON
-cmake --build build-tests
-ctest --test-dir build-tests --output-on-failure
-```
-
-[Windows CI](../.github/workflows/windows.yml) собирает Release x64 на Windows Server 2022 и 2025. Тесты охватывают распакованный портативный пакет, установленную копию, двойной клик для входа и выхода из полного экрана, кнопку плейлиста в развёрнутом окне, миниатюры через `libmpv`, перетаскивание ползунка громкости в обычном окне и мини-плеере, перемотку и возобновление просмотра. Диалог URL проверяется на локальном HTTP-видео, HTTP 404 и HTTPS с недоверенным сертификатом. Также проверяются запись и удаление временного кэша, чистая установка, удаление и отдельная установка и удаление Bridge, обновление плеера с 1.1.0 на Server 2022 и с 1.6.14 и 1.6.19 на Server 2025. Скрипт `scripts/test-windows.ps1` запускается через **PowerShell 7 (`pwsh`)**. [Проверки выпуска 1.6.20](https://github.com/evgen8246/NoxPlayer/actions/runs/52590463746)
-
-Проверки выпуска 1.6.21 прошли на Windows Server 2022 и 2025. Обновление 1.6.20 → 1.6.21 подтверждено через настройки установленного плеера на Windows 29 декабря 2026 года. При запуске плеера из тестовой оболочки Windows PowerShell должен видеть системные модули через PSModulePath. При отсутствии Get-FileHash помощник сообщает об ошибке проверки установщика. [Прогон выпуска](https://github.com/evgen8246/NoxPlayer/actions/runs/52603126553).
-
-Для ручного QA на физических ПК остаются аппаратные медиакнопки, видеокарты, мониторы с разным DPI, дорожки и внешние субтитры. Сканирование папок отменяется между файловыми операциями. Если сетевой вызов завис в ОС, закрытие может ждать его возврата.
+Сканирование папок отменяется между файловыми операциями. Если сетевой вызов завис в ОС, закрытие может ждать его возврата.
 
 ## Выпуск
 

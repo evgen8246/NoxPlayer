@@ -2,7 +2,7 @@
 
 ## Документация проекта
 
-[Возвращение к разработке](docs/PROJECT_HANDOFF.md) · [Возможности и данные](docs/FEATURES.md) · [Архитектура](ARCHITECTURE.md) · [Указатель и Graphify](docs/SOURCE_INDEX.md) · [Рефакторинг](docs/REFACTORING.md) · [Сборка и выпуск](docs/development.md) · [Ручные проверки](docs/deferred-checks.md) · [История версий](RELEASE_NOTES.md)
+[Возвращение к разработке](docs/PROJECT_HANDOFF.md) · [Возможности и данные](docs/FEATURES.md) · [Архитектура](ARCHITECTURE.md) · [Указатель и Graphify](docs/SOURCE_INDEX.md) · [Рефакторинг](docs/REFACTORING.md) · [Сборка и выпуск](docs/development.md) · [Тесты и проверки](docs/TESTING.md) · [История версий](RELEASE_NOTES.md)
 
 <img src="resources/logo.png" width="96" height="96" alt="Логотип NoxPlayer">
 
@@ -84,7 +84,7 @@
 - [Подробное описание проекта, стадии разработки и handoff для следующего агента](docs/PROJECT_HANDOFF.md)
 - [Сборка, устройство проекта, тесты и выпуск](docs/development.md)
 - [Установка и обновление Bridge](browser_extension/README.md)
-- [Отложенные проверки](docs/deferred-checks.md)
+- [Тесты и проверки](docs/TESTING.md)
 - [Конструктор дизайна](design/editor/README.md)
 - [Заметки к текущему выпуску](RELEASE_NOTES.md)
 - [Зависимости и лицензии](third_party/THIRD_PARTY.md)
