@@ -99,7 +99,29 @@ target_link_libraries(nox_platform PUBLIC nox_core user32)
 add_library(nox_thumbnails STATIC src/home_frame_loader.cpp src/thumb_generator.cpp src/thumb_decoder.cpp)
 target_link_libraries(nox_thumbnails PUBLIC nox_core PRIVATE nox_platform nox_mpv)
 
+add_library(nox_hud STATIC
+    src/window_appearance.cpp
+    src/overlay_window.cpp
+    src/overlay_graphics.cpp
+    src/overlay_draw.cpp
+    src/overlay_glass.cpp
+    src/backdrop_capture.cpp
+    src/overlay_home.cpp
+    src/overlay_menus.cpp
+    src/overlay_input.cpp
+)
+target_include_directories(nox_hud PRIVATE resources)
+target_link_libraries(nox_hud PUBLIC nox_core PRIVATE
+    nox_thumbnails nox_platform
+    d3d11 dxgi d2d1 dwrite dcomp dxguid gdiplus dwmapi uxtheme comctl32
+    runtimeobject shell32 ole32 uuid user32 gdi32
+)
+
 if (BUILD_TESTING)
+    add_executable(overlay-input-test tests/overlay_input.cpp)
+    target_link_libraries(overlay-input-test PRIVATE nox_hud)
+    add_test(NAME overlay-input COMMAND overlay-input-test)
+
     add_executable(thumbnails-test tests/thumbnails.cpp)
     target_link_libraries(thumbnails-test PRIVATE nox_thumbnails)
 
@@ -124,7 +146,6 @@ configure_file(resources/app.manifest.in "${NOX_GENERATED}/app.manifest" @ONLY)
 add_executable(NoxPlayer WIN32
     src/main.cpp
     src/app_config.cpp
-    src/window_appearance.cpp
     src/taskbar_progress.cpp
     src/smtc_controller.cpp
     src/mpv_engine.cpp
@@ -132,15 +153,7 @@ add_executable(NoxPlayer WIN32
     src/mpv_commands.cpp
     src/mpv_metadata.cpp
     src/mpv_log.cpp
-    src/overlay_window.cpp
-    src/overlay_graphics.cpp
-    src/overlay_draw.cpp
-    src/overlay_glass.cpp
-    src/backdrop_capture.cpp
-    src/overlay_home.cpp
     src/recent.cpp
-    src/overlay_menus.cpp
-    src/overlay_input.cpp
     src/main_window.cpp
     src/main_window_layout.cpp
     src/window_modes.cpp
@@ -166,15 +179,9 @@ target_link_options(NoxPlayer PRIVATE "/MANIFESTINPUT:${NOX_GENERATED}/app.manif
 target_link_libraries(NoxPlayer PRIVATE
     nox_mpv
     nox_thumbnails
+    nox_hud
     nox_platform
     uuid
-    d3d11
-    dxgi
-    d2d1
-    dwrite
-    dcomp
-    dxguid
-    gdiplus
     dwmapi
     uxtheme
     comctl32
