@@ -30,7 +30,7 @@ ISCC.exe "/DBridgeVersion=$version" installer-bridge.iss
 
 | Участок | Ответственность |
 |---|---|
-| [main.cpp](../src/main.cpp), [main_window.cpp](../src/main_window.cpp) | Запуск приложения, флаги `--native-host` / `--register-browser`, сообщения Win32 и координация модулей |
+| [main.cpp](../src/main.cpp), [main_window.cpp](../src/main_window.cpp) | Запуск приложения, флаги `--native-host` / `--register-browser <ID>` / `--register-chrome-store <ID>`, сообщения Win32 и координация модулей |
 | [main_window_layout.cpp](../src/main_window_layout.cpp) | Геометрия окна, fullscreen, расчёт перекрытия Z-order (`DWMWA_EXTENDED_FRAME_BOUNDS` + `CombineRgn`) и мини-окно (PiP) |
 | [main_window_playback.cpp](../src/main_window_playback.cpp) | Загрузка медиа, автопереход, связь с HUD, SMTC и панелью задач |
 | [main_window_commands.cpp](../src/main_window_commands.cpp), [main_window_url.cpp](../src/main_window_url.cpp), [main_window_settings.cpp](../src/main_window_settings.cpp) | Контекстное меню, диалоги файлов, URL и настроек |
@@ -119,7 +119,7 @@ $chrome = "$env:ProgramFiles/Google/Chrome/Application/chrome.exe"
 
 Сценарии Яндекс Браузера вынесены в [отложенные проверки](deferred-checks.md).
 
-Переносимые тесты (`nox_core`) проверяют разбор JSON, геометрию HUD, меню, ползунок громкости, очередь, отмену импорта, геометрию списка, перемотку, разбор URL, чтение и запись настроек, обработку конца файла, буферизацию и кэш миниатюр. Если установлен Node.js, `ctest` запускает и тест расширения браузера. На Windows добавляются `overlay-input`, `recent`, `single-instance` и `ipc-bridge`, а `thumbnails-test` запускается из `scripts/test-windows.ps1` на реальных видеофикстурах. Для переносимой сборки нужен компилятор C++20 с поддержкой `std::format` (например, GCC 14). На Linux выполните
+Переносимые тесты (`nox_core`) проверяют разбор JSON, геометрию HUD, меню, ползунок громкости, очередь, отмену импорта, геометрию списка, перемотку, разбор URL, чтение и запись настроек, обработку конца файла, буферизацию и кэш миниатюр. Если установлен Node.js, `ctest` запускает и тест расширения браузера. На Windows добавляются `overlay-input`, `backdrop-lifetime`, `recent`, `single-instance` и `ipc-bridge`, а `thumbnails-test` запускается из `scripts/test-windows.ps1` на реальных видеофикстурах. Для [backdrop-lifetime](../tests/backdrop_lifetime.cpp) код 77 означает пропуск проверки. Такое возможно при сбое инициализации WinRT, D3D11, создания окна или пробного захвата. В этом случае для проверки дескрипторов повторите `ctest --test-dir build-release -C Release -R backdrop-lifetime -V` в интерактивном сеансе Windows. Для переносимой сборки нужен компилятор C++20 с поддержкой `std::format` (например, GCC 14). На Linux выполните
 
 ```sh
 cmake -S . -B build-tests -DBUILD_PLAYER=OFF -DBUILD_TESTING=ON
