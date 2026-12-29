@@ -10,6 +10,10 @@ using Microsoft::WRL::ComPtr;
 
 void OverlayWindow::layout_hud(float dip_w, float dip_h) {
     hud_ = compute_hud_layout({dip_w, dip_h, pip_, fullscreen_, maximized_});
+    const float controls_top = !home_ && hud_visible_ ? hud_.ctl_capsule.top : 0.f;
+    playlist_layout_ = compute_playlist_layout(dip_w, dip_h, controls_top, playlist_anim_progress_,
+                                               playlist_.size(), playlist_scroll_y_);
+    if (playlist_layout_.opacity > 0.f) playlist_scroll_y_ = playlist_layout_.viewport.scroll();
     if (home_) home_layout_ = compute_home_layout(dip_w, dip_h, hud_.top_bar.bottom);
 }
 
@@ -438,8 +442,8 @@ void OverlayWindow::draw_button_tooltip(float dip_w, float dip_h) {
         {hud_.vol_btn,            state_.muted ? L"Включить звук (M)" : L"Выключить звук (M)", Area::Controls},
         {hud_.fs_btn,             pip_ ? L"Развернуть плеер" : (fullscreen_ ? L"Обычный режим (F)" : L"Во весь экран (F)"), Area::Controls},
         {hud_.pip_close_btn,      L"Закрыть мини-окно",                                Area::Top},
-        {playlist_add_btn_rect_,   L"Добавить файлы (Ctrl+Shift+O)",                    Area::Playlist},
-        {playlist_clear_btn_rect_, L"Очистить плейлист",                                Area::Playlist},
+        {playlist_layout_.add,   L"Добавить файлы (Ctrl+Shift+O)",                    Area::Playlist},
+        {playlist_layout_.clear, L"Очистить плейлист",                                Area::Playlist},
     };
 
     const Tip* active = nullptr;
@@ -524,7 +528,7 @@ void OverlayWindow::render_frame() {
     if (home_) {
         draw_home(dip_w, dip_h);
         draw_top_bar();
-        draw_playlist_drawer(dip_w, dip_h);
+        draw_playlist_drawer();
     } else if (hud_visible_) {
         if (!pip_) {
             draw_top_bar();
@@ -546,7 +550,7 @@ void OverlayWindow::render_frame() {
         draw_volume_popover();
         draw_timeline_tooltip(dip_w);
         draw_popup_menus(dip_w);
-        draw_playlist_drawer(dip_w, dip_h);
+        draw_playlist_drawer();
         draw_button_tooltip(dip_w, dip_h);
     }
     draw_osd(dip_w);

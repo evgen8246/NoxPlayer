@@ -15,6 +15,17 @@ bool inside(const UiRect& r, float w, float h) {
 }
 
 int main() {
+    const auto drawer = compute_playlist_layout(960, 600, 500, 1, 50, 34);
+    assert(drawer.panel.right == 948 && drawer.panel.bottom <= 488);
+    assert((drawer.target_at(drawer.clip.left, drawer.clip.top) == HudTarget{HudButton::Row, 1}));
+    assert(drawer.target_at(drawer.clip.left, drawer.clip.bottom).button == HudButton::None);
+    assert(drawer.target_at(drawer.add.right, drawer.add.top).button == HudButton::Add);
+    assert(drawer.target_at(drawer.clear.left, drawer.clear.top).button == HudButton::Clear);
+    assert(compute_playlist_layout(960, 600, 0, 0, 50, 0).target_at(0, 0).button == HudButton::None);
+    const PopupTransform opening{0.9f, 100, 200, 5};
+    const auto row = opening.map({0, 100, 100, 200});
+    assert(row.left == 10 && row.top == 115 && row.right == 100 && row.bottom == 205);
+
     assert(compute_home_layout(800, 80, 66).scale == 0);
     const auto compact = compute_home_layout(800, 500, 66);
     assert(compact.cards[0].frame.left == 40 && compact.cards[0].frame.top == 152);

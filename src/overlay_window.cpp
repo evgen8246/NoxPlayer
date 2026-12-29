@@ -236,7 +236,7 @@ bool OverlayWindow::is_cursor_over_controls() const {
     if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, x, y)) {
         return true;
     }
-    if (playlist_anim_progress_ > 0.05f && pt_in_rect(playlist_panel_rect_, x, y)) {
+    if (playlist_anim_progress_ > 0.05f && pt_in_rect(playlist_layout_.panel, x, y)) {
         return true;
     }
     return false;

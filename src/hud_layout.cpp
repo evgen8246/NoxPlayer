@@ -189,3 +189,40 @@ HudTarget home_target_at(const HomeLayout& home, std::size_t count, float x, flo
     }
     return {};
 }
+
+PlaylistLayout compute_playlist_layout(float width, float height, float controls_top,
+                                       float progress, std::size_t count, float scroll) {
+    if (progress <= 0.01f) return {};
+    const float remaining = 1.f - std::clamp(progress, 0.f, 1.f);
+    const float t = 1.f - remaining * remaining * remaining;
+    const float pw = std::min(design_theme::playlist_width, std::max(200.f, width - 24.f));
+    const float left = width - pw - 12.f + (1.f - t) * (pw + 24.f);
+    const float right = left + pw;
+    constexpr float top = 76.f;
+    const float limit = controls_top > 120.f ? controls_top - 12.f : height - 16.f;
+    const float bottom = std::min(top + design_theme::playlist_height, limit);
+    PlaylistLayout out;
+    out.opacity = t;
+    out.panel = {left, top, right, bottom};
+    out.clip = {left + 6.f, top + 38.f, right - 6.f, bottom - 50.f};
+    out.viewport = PlaylistViewport(out.clip.top, out.clip.bottom, count, scroll);
+    const float middle = left + pw * 0.5f;
+    out.add = {left + 8.f, bottom - 40.f, middle - 4.f, bottom - 8.f};
+    out.clear = {middle + 4.f, out.add.top, right - 8.f, out.add.bottom};
+    return out;
+}
+
+HudTarget PlaylistLayout::target_at(float x, float y) const {
+    if (contains(add, x, y)) return {HudButton::Add};
+    if (contains(clear, x, y)) return {HudButton::Clear};
+    if (contains(clip, x, y)) {
+        if (auto row = viewport.hit_test(y)) return {HudButton::Row, *row};
+    }
+    return {};
+}
+
+UiRect PopupTransform::map(UiRect rect) const {
+    const auto x = [&](float v) { return pivot_x + (v - pivot_x) * scale; };
+    const auto y = [&](float v) { return pivot_y + (v - pivot_y) * scale + offset_y; };
+    return {x(rect.left), y(rect.top), x(rect.right), y(rect.bottom)};
+}

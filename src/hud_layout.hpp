@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include "playlist_viewport.hpp"
 
 #ifdef _WIN32
 #include <d2d1.h>
@@ -67,3 +68,18 @@ struct HudTarget {
 HudButton top_button_at(const HudLayout& hud, float x, float y);
 HudButton playback_button_at(const HudLayout& hud, float x, float y);
 HudTarget home_target_at(const HomeLayout& home, std::size_t count, float x, float y);
+
+struct PlaylistLayout {
+    UiRect panel{}, clip{}, add{}, clear{};
+    PlaylistViewport viewport;
+    float opacity{};
+    HudTarget target_at(float x, float y) const;
+};
+
+PlaylistLayout compute_playlist_layout(float width, float height, float controls_top,
+                                       float progress, std::size_t count, float scroll);
+
+struct PopupTransform {
+    float scale, pivot_x, pivot_y, offset_y;
+    UiRect map(UiRect rect) const;
+};
