@@ -403,7 +403,7 @@ bool OverlayWindow::click_playlist(float x, float y) {
 }
 
 bool OverlayWindow::click_popup(float x, float y) {
-    if (active_popup_ == ActivePopupMenu::None || !pt_in_rect(popup_rect_, x, y)) return false;
+    if (active_popup_ == ActivePopupMenu::None || !pt_in_rect(popup_layout_.hit_panel, x, y)) return false;
     if (const int row = popup_row_at(x, y); row >= 0) activate_popup_row(popup_rows_[row]);
     return true;
 }
@@ -520,7 +520,7 @@ void OverlayWindow::on_capture_lost() {
 bool OverlayWindow::scroll_under_cursor(WPARAM wp) {
     const float step = GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 48.0f : -48.0f;
     float* offset = nullptr;
-    if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_rect_, cursor_dip_.x, cursor_dip_.y)) {
+    if (active_popup_ != ActivePopupMenu::None && pt_in_rect(popup_layout_.hit_panel, cursor_dip_.x, cursor_dip_.y)) {
         offset = &popup_scroll_y_;
     } else if (playlist_open_ && pt_in_rect(playlist_layout_.panel, cursor_dip_.x, cursor_dip_.y)) {
         offset = &playlist_scroll_y_;

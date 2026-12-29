@@ -1,7 +1,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "popup_content.hpp"
+#include "popup_layout.hpp"
 #include <cassert>
 
 struct Entry {
@@ -48,4 +48,27 @@ int main() {
     collect(ActivePopupMenu::Upscaler);
     assert(rows.size() == kUpscalerPresets.size());
     for (const auto& row : rows) assert(row.checked == (row.id == 1));
+
+    const auto hud = compute_hud_layout({960, 720});
+    const auto speed = compute_popup_layout(hud, 960, false, ActivePopupMenu::Speed, state, 1, 100);
+    assert(speed.panel.bottom - speed.panel.top == 244 && speed.scroll == 0);
+    assert(speed.panel.bottom == hud.ctl_capsule.top - 8 && speed.panel.right <= 948);
+    const auto mini = compute_hud_layout({480, 320, true});
+    const auto compact = compute_popup_layout(mini, 480, true, ActivePopupMenu::Speed, state, 0.5f, -1);
+    assert(compact.compact && compact.panel.right - compact.panel.left == 128 && compact.scroll == 0);
+    assert(compact.panel.top >= 10 && compact.row_height == 26);
+    const auto partial = compact.hit_bounds(compact.row_at(compact.clip.top - 10));
+    assert(partial && partial->top == compact.transform.map(compact.clip).top);
+    assert(!compact.hit_bounds(compact.row_at(compact.clip.bottom)));
+
+    state.audio_tracks.resize(50);
+    const auto tracks = compute_popup_layout(hud, 960, false, ActivePopupMenu::AudioSubtitles, state, 1, 9999);
+    assert(tracks.panel.top == 32 && tracks.panel.bottom == hud.ctl_capsule.top - 8);
+    const auto tall = compute_popup_layout(compute_hud_layout({960, 900}), 960, false,
+                                           ActivePopupMenu::AudioSubtitles, state, 1, 0);
+    assert(tall.panel.bottom - tall.panel.top == 560);
+    const float content = 3 * 28 + 2 * 13 + (50 + 1 + 2 + 2) * 34;
+    assert(tracks.scroll == content - (tracks.clip.bottom - tracks.clip.top));
+    assert(compute_popup_layout(hud, 960, false, ActivePopupMenu::None, state, 1, 0).opacity == 0);
+    assert(compute_popup_layout({}, 960, false, ActivePopupMenu::Speed, state, 1, 0).opacity == 0);
 }

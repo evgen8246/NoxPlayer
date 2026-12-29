@@ -14,6 +14,9 @@ void OverlayWindow::layout_hud(float dip_w, float dip_h) {
     playlist_layout_ = compute_playlist_layout(dip_w, dip_h, controls_top, playlist_anim_progress_,
                                                playlist_.size(), playlist_scroll_y_);
     if (playlist_layout_.opacity > 0.f) playlist_scroll_y_ = playlist_layout_.viewport.scroll();
+    popup_layout_ = compute_popup_layout(hud_, dip_w, pip_, active_popup_, state_,
+                                         popup_anim_progress_, popup_scroll_y_);
+    if (popup_layout_.opacity > 0.f) popup_scroll_y_ = popup_layout_.scroll;
     if (home_) home_layout_ = compute_home_layout(dip_w, dip_h, hud_.top_bar.bottom);
 }
 
@@ -549,7 +552,7 @@ void OverlayWindow::render_frame() {
         draw_controls_capsule();
         draw_volume_popover();
         draw_timeline_tooltip(dip_w);
-        draw_popup_menus(dip_w);
+        draw_popup_menus();
         draw_playlist_drawer();
         draw_button_tooltip(dip_w, dip_h);
     }

@@ -18,6 +18,7 @@ find_package(Threads REQUIRED)
 add_library(nox_core STATIC
     src/http_media_url.cpp
     src/hud_layout.cpp
+    src/popup_layout.cpp
     src/json_text.cpp
     src/launch_inputs.cpp
     src/media_import.cpp
