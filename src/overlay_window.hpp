@@ -19,7 +19,7 @@
 #include "backdrop_capture.hpp"
 #include "home_frame_loader.hpp"
 #include "recent.hpp"
-#include "popup_content.hpp"
+#include "popup_layout.hpp"
 #include "design_theme.hpp"
 #include "hud_layout.hpp"
 #include "overlay_frame.hpp"
@@ -203,7 +203,7 @@ private:
     double volume_from_y(float dip_y) const;
     bool over_volume_area(float dip_x, float dip_y) const;
     void draw_timeline_tooltip(float dip_w);
-    void draw_popup_menus(float dip_w);
+    void draw_popup_menus();
     void draw_playlist_drawer();
     void draw_button_tooltip(float dip_w, float dip_h);
     void draw_osd(float dip_w);
@@ -218,9 +218,6 @@ private:
     static constexpr UINT_PTR kTimerBackdrop    = 44;
 
     static constexpr float kCapsuleRadius       = 32.0f;
-    static constexpr float kSpeedMenuWidth      = 184.0f;
-    static constexpr float kSpeedMenuHeight     = 244.0f;
-    static constexpr float kAvMenuWidth         = 232.0f;
     static constexpr float kMenuRadius          = 24.0f;
 
     HWND hwnd_ = nullptr;
@@ -288,7 +285,7 @@ private:
 
     HudLayout hud_;
     D2D1_RECT_F track_rect_{};  // Depends on the time labels, so draw sets it.
-    D2D1_RECT_F popup_rect_{};
+    PopupLayout popup_layout_{};
     std::vector<PopupRowHit> popup_rows_;
 
     // GPU / D2D / DirectComposition / DirectWrite

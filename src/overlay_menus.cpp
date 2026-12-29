@@ -6,78 +6,33 @@
 
 #include "playback_format.hpp"
 
-void OverlayWindow::draw_popup_menus(float dip_w) {
+void OverlayWindow::draw_popup_menus() {
     popup_rows_.clear();
-    popup_rect_ = {};
-    if (active_popup_ == ActivePopupMenu::None || popup_anim_progress_ <= 0.01f) return;
+    const auto& layout = popup_layout_;
+    if (layout.opacity <= 0.f) return;
 
-    const bool is_speed = (active_popup_ == ActivePopupMenu::Speed);
-    const bool is_upscaler = (active_popup_ == ActivePopupMenu::Upscaler);
-    const bool is_compact_list = is_speed || is_upscaler;
-    const bool compact = is_speed && pip_;
-    const float row_h = compact ? 26.0f : 34.0f;
-    const float hdr_h = compact ? 22.0f : 28.0f;
-    const float mw = compact ? 128.0f : (is_compact_list ? kSpeedMenuWidth : kAvMenuWidth);
-
-    const float bottom = hud_.ctl_capsule.top - 8.0f;
-    const int av_rows = static_cast<int>(state_.audio_tracks.size()) +
-                        static_cast<int>(state_.sub_tracks.size()) + 2;
-    // Heading, rows and divider of the quality section.
-    const float quality_h = state_.qualities.empty() ? 0.0f
-        : 28.0f + static_cast<float>(state_.qualities.size()) * 34.0f + 13.0f;
-    const float available_height = bottom - (pip_ ? 10.0f : 32.0f);
-    if (available_height <= 0.0f) return;
-    const size_t list_count = is_upscaler ? kUpscalerPresets.size() : kSpeedPresets.size();
-    const float list_content_h = 12.0f + hdr_h + list_count * row_h;
-    const float av_content_height = 12.0f + quality_h + 28.0f * 2.0f + 13.0f + av_rows * 34.0f;
-    const float desired_height = is_compact_list
-        ? (compact || is_upscaler ? list_content_h : kSpeedMenuHeight)
-        : std::clamp(av_content_height, 180.0f, 560.0f);
-    const float mh = std::min(desired_height, available_height);
-
-    const D2D1_RECT_F& btn_rect = is_speed ? hud_.speed_chip : (is_upscaler ? hud_.ai_btn : hud_.av_btn);
-    const float anchor_cx = (btn_rect.left + btn_rect.right) * 0.5f;
-    const float left = std::clamp(anchor_cx - mw * 0.5f, 12.0f, std::max(12.0f, dip_w - mw - 12.0f));
-    const float top = bottom - mh;
-
-    const float t = std::clamp(popup_anim_progress_, 0.0f, 1.0f);
-    const float scale = 0.88f + 0.12f * t;
-    const float pivot_x = left + mw * (is_speed ? 0.78f : 0.86f);
-    const float pivot_y = bottom;
-
-    const PopupTransform transform{scale, pivot_x, pivot_y, (1.f - t) * 10.f};
+    const auto [scale, pivot_x, pivot_y, offset_y] = layout.transform;
     D2D1::Matrix3x2F old_transform;
     d2d_context_->GetTransform(&old_transform);
     const D2D1::Matrix3x2F m =
         D2D1::Matrix3x2F::Translation(-pivot_x, -pivot_y) *
         D2D1::Matrix3x2F::Scale(scale, scale) *
-        D2D1::Matrix3x2F::Translation(pivot_x, pivot_y + transform.offset_y);
+        D2D1::Matrix3x2F::Translation(pivot_x, pivot_y + offset_y);
     d2d_context_->SetTransform(m * old_transform);
 
-    const UiRect panel{left, top, left + mw, bottom};
-    popup_rect_ = transform.map(panel);
-    if (pip_) {
-        draw_themed_glass(panel, kMenuRadius, hud_glass(), t);
-    } else {
-        draw_themed_glass(panel, kMenuRadius, design_theme::hud_menu, t);
-    }
+    draw_themed_glass(layout.panel, kMenuRadius, pip_ ? hud_glass() : design_theme::hud_menu, layout.opacity);
+    d2d_context_->PushAxisAlignedClip(layout.clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
-    const float clip_top = top + 6.0f;
-    const float clip_bottom = bottom - 6.0f;
-    const float content_h = is_compact_list ? (hdr_h + list_count * row_h) : (av_content_height - 12.0f);
-    const float max_scroll = std::max(0.0f, content_h - (clip_bottom - clip_top));
-    popup_scroll_y_ = std::clamp(popup_scroll_y_, 0.0f, max_scroll);
-
-    const D2D1_RECT_F clip_rc{left + 4.0f, clip_top, left + mw - 4.0f, clip_bottom};
-    d2d_context_->PushAxisAlignedClip(clip_rc, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-
-    float y = clip_top - popup_scroll_y_;
+    const auto& panel = layout.panel;
+    const bool compact = layout.compact;
+    const float hdr_h = layout.header_height;
+    float y = layout.clip.top - layout.scroll;
     auto draw_header = [&](const wchar_t* title) {
-        if (y + hdr_h >= clip_top && y <= clip_bottom && title_format_ && text_muted_brush_) {
+        if (y + hdr_h >= layout.clip.top && y <= layout.clip.bottom && title_format_ && text_muted_brush_) {
             const float pad_t = compact ? 3.0f : 6.0f;
             d2d_context_->DrawTextW(title, static_cast<UINT32>(wcslen(title)),
                                     title_format_.Get(),
-                                    {left + 14.0f, y + pad_t, left + mw - 10.0f, y + hdr_h - 2.0f},
+                                    {panel.left + 14.0f, y + pad_t, panel.right - 10.0f, y + hdr_h - 2.0f},
                                     text_muted_brush_.Get());
         }
         y += hdr_h;
@@ -85,22 +40,20 @@ void OverlayWindow::draw_popup_menus(float dip_w) {
 
     auto draw_divider = [&] {
         if (glass_divider_) {
-            d2d_context_->FillRectangle({left + 16.0f, y + 6.0f, left + mw - 16.0f, y + 7.0f},
+            d2d_context_->FillRectangle({panel.left + 16.0f, y + 6.0f, panel.right - 16.0f, y + 7.0f},
                                         glass_divider_.Get());
         }
-        y += 13.0f;
+        y += layout.divider_height;
     };
 
     auto draw_row = [&](PopupAction action, double speed, int64_t track_id,
                         const std::wstring& label, const std::wstring& right_hint, bool checked) {
-        const D2D1_RECT_F row_rc{left + 6.0f, y, left + mw - 6.0f, y + row_h};
-        y += row_h;
-        if (row_rc.bottom < clip_top || row_rc.top > clip_bottom) return;
-
-        const D2D1_RECT_F hit_rc{row_rc.left, std::max(row_rc.top, clip_top),
-                                 row_rc.right, std::min(row_rc.bottom, clip_bottom)};
+        const auto row_rc = layout.row_at(y);
+        y = row_rc.bottom;
+        const auto hit_rc = layout.hit_bounds(row_rc);
+        if (!hit_rc) return;
         const int hit_idx = static_cast<int>(popup_rows_.size());
-        popup_rows_.push_back({action, speed, track_id, transform.map(hit_rc)});
+        popup_rows_.push_back({action, speed, track_id, *hit_rc});
 
         const float row_r = compact ? 9.0f : 12.0f;
         if (checked && glass_chip_active_) {
