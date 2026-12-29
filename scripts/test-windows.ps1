@@ -430,6 +430,27 @@ public static class NoxSmokeWindow {
     }
 
     // Follow the HUD's DIP layout and deliver mouse messages to its window.
+    public static bool DragVolume(IntPtr owner, bool pip) {
+        IntPtr hud = FindOverlay(owner);
+        if (!WaitForWindow(() => OverlayAligned(owner, hud)) || !GetClientRect(hud, out Rect rect)) return false;
+        double scale = GetDpiForWindow(hud) / 96.0;
+        if (scale <= 0) return false;
+        double width = rect.Right / scale;
+        double pad = Math.Clamp((width - 960) / 2, 12, 160);
+        double x = width - (pip ? 67 : pad + 94);
+        double button = rect.Bottom / scale - (pip ? 31 : 105);
+        double bottom = button - (pip ? 27 : 40);
+        double middle = bottom - (pip ? 52 : 62);
+        // Cross the gap, press near the top, then drag beyond the panel horizontally.
+        bool Mouse(uint message, double px, double py, bool down = false) {
+            int dx = (int)Math.Round(px * scale), dy = (int)Math.Round(py * scale);
+            return PostMessage(hud, message, new UIntPtr(down ? 1u : 0u), new IntPtr((dy << 16) | (dx & 0xffff)));
+        }
+        return Mouse(0x0200, x, button) && Mouse(0x0200, x, bottom + 4) &&
+            Mouse(0x0201, x, middle - 20, true) && Mouse(0x0200, x - 40, middle, true) &&
+            Mouse(0x0202, x - 40, pip ? bottom : middle);
+    }
+
     public static bool SendTimelineMouse(IntPtr hwnd, uint message, double fraction) {
         if (hwnd == IntPtr.Zero || !GetClientRect(hwnd, out Rect rect)) return false;
         double scale = GetDpiForWindow(hwnd) / 96.0;
@@ -513,6 +534,25 @@ public static class NoxSmokeWindow {
         Start-Sleep -Milliseconds 100
     }
     if (![NoxSmokeWindow]::IsCompactTopmost($process.MainWindowHandle)) { throw 'PiP did not create a compact topmost window.' }
+    $settings = Join-Path $config 'player.ini'
+    function Assert-SavedVolume([double]$expected, [double]$tolerance = 0) {
+        $line = Select-String -LiteralPath $settings -Pattern '^volume=(\d+(?:\.\d+)?)$'
+        if (!$line) { throw 'No saved volume in player.ini.' }
+        $actual = [double]::Parse($line.Matches[0].Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+        if ([Math]::Abs($actual - $expected) -gt $tolerance) {
+            throw "Expected volume $expected, saved $actual."
+        }
+    }
+    # Wait for the settings dialog to write a complete file over the one-line fixture.
+    for ($attempt = 0; $attempt -lt 50; $attempt++) {
+        if (Select-String -LiteralPath $settings -Pattern '^speed=' -Quiet) { break }
+        Start-Sleep -Milliseconds 20
+    }
+    if ($attempt -eq 50) { throw 'Settings were not saved on PiP entry.' }
+    Assert-SavedVolume 37
+    if (![NoxSmokeWindow]::DragVolume($process.MainWindowHandle, $true)) {
+        throw 'Could not drag the PiP volume slider.'
+    }
     if (![NoxSmokeWindow]::PostMessage($process.MainWindowHandle, 0x0100, [UIntPtr]0x1b, [IntPtr]0)) {
         throw 'Could not exit PiP with Escape.'
     }
@@ -564,6 +604,7 @@ public static class NoxSmokeWindow {
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
         throw 'Player did not close cleanly.'
     }
+    Assert-SavedVolume 0
     function Get-TestResumeEntry() {
         Get-ChildItem -LiteralPath $watchLater -File |
             Where-Object { $_.Name -notin $previousEntries } |
@@ -604,6 +645,11 @@ public static class NoxSmokeWindow {
     $process = Start-EmptyPlayer
     Click-Home
     Wait-ForPlayback '10.mkv' ($restartCount + 1)
+    if (![NoxSmokeWindow]::DragVolume($process.MainWindowHandle, $false)) {
+        throw 'Could not drag the normal volume slider.'
+    }
+    # Allow libmpv to deliver the final asynchronous volume change before shutdown.
+    Start-Sleep -Milliseconds 200
     if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
         throw 'Player did not close cleanly after reopening the file.'
     }
@@ -616,12 +662,12 @@ public static class NoxSmokeWindow {
         throw "Reopened playback did not resume near the saved position. Saved position: $resumed"
     }
     Write-Host "Verified playback resumes after reopening the file: $resumed s."
-    $settings = Join-Path $config 'player.ini'
-    if (!(Test-Path $settings) -or
-        !(Select-String -LiteralPath $settings -Pattern '^volume=37(?:\.0+)?$' -Quiet) -or
-        (Get-ChildItem -LiteralPath $config -Filter 'player.*.tmp')) {
+    # One physical pixel of rounding at the midpoint can shift the level by about 1%.
+    Assert-SavedVolume 75 1
+    if (Get-ChildItem -LiteralPath $config -Filter 'player.*.tmp') {
         throw 'Player settings were not saved or a temporary settings file remains.'
     }
+    Write-Host 'Verified volume drag in PiP and normal mode, including release outside the slider.'
     if ($UrlTest) {
         function Close-UrlPlayer {
             if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {

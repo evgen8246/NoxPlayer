@@ -82,10 +82,6 @@ void MpvEngine::set_volume(double vol) {
     submit_property("volume", MPV_FORMAT_DOUBLE, &v);
 }
 
-void MpvEngine::adjust_volume(double delta) {
-    set_volume(state_.volume + delta);
-}
-
 void MpvEngine::toggle_mute() {
     if (!mpv_) return;
     int flag = state_.muted ? 0 : 1;

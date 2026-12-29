@@ -99,6 +99,14 @@ void PlaybackController::set_volume(double volume) {
     settings_.volume = clamp_volume(volume);
 }
 
+double PlaybackController::adjust_volume(double delta) {
+    // The wheel changes the saved level without undoing mute.
+    const double target = clamp_volume(mpv_.state().volume + delta);
+    mpv_.set_volume(target);
+    settings_.volume = target;
+    return target;
+}
+
 void PlaybackController::set_speed(double speed) {
     mpv_.set_speed(speed);
     settings_.speed = clamp_playback_speed(speed);

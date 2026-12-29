@@ -68,28 +68,6 @@ void OverlayWindow::activate_popup_row(PopupRowHit row) {
     }
 }
 
-double OverlayWindow::volume_from_y(float dip_y) const {
-    const float h = hud_.vol_track.bottom - hud_.vol_track.top;
-    if (h <= 1.0f) return 100.0;
-    const double frac = std::clamp(static_cast<double>(hud_.vol_track.bottom - dip_y) / static_cast<double>(h), 0.0, 1.0);
-    return frac * 150.0;
-}
-
-bool OverlayWindow::over_volume_area(float dip_x, float dip_y) const {
-    if (home_ || active_popup_ != ActivePopupMenu::None) return false;
-    if (pt_in_rect(hud_.vol_btn, dip_x, dip_y)) return true;
-    if (vol_hovered_ || vol_dragging_) {
-        const D2D1_RECT_F bridge{
-            hud_.vol_popover.left - 4.0f,
-            hud_.vol_popover.top - 4.0f,
-            hud_.vol_popover.right + 4.0f,
-            hud_.vol_btn.bottom
-        };
-        if (pt_in_rect(bridge, dip_x, dip_y)) return true;
-    }
-    return false;
-}
-
 int OverlayWindow::hit_test_resize_border(float dip_x, float dip_y) const {
     if (fullscreen_ || maximized_ || dpi_ <= 0.0f) return HTNOWHERE;
     const float dip_w = static_cast<float>(pixel_w_) * 96.0f / dpi_;
@@ -254,14 +232,14 @@ void OverlayWindow::on_mouse_move(D2D1_POINT_2F point) {
     if (on_pointer_move) on_pointer_move();
 
     const bool was_progress_hovered = progress_hovered_;
-    const bool was_vol_hovered = vol_hovered_;
+    const bool volume_was_visible = volume_.visible();
     progress_hovered_ = !home_ && timeline_.contains(x, y);
-    vol_hovered_ = over_volume_area(x, y);
-    needs_render |= was_progress_hovered != progress_hovered_ || was_vol_hovered != vol_hovered_;
+    if (hud_visible_ && !home_ && active_popup_ == ActivePopupMenu::None) volume_.move(hud_, x, y);
+    needs_render |= was_progress_hovered != progress_hovered_ || volume_was_visible != volume_.visible();
 
-    if (vol_dragging_) {
+    if (volume_.dragging()) {
         needs_render = true;
-        if (on_set_volume) on_set_volume(volume_from_y(y));
+        if (on_set_volume) on_set_volume(VolumePopover::value_at(hud_.vol_track, y));
     } else if (scrubbing_) {
         scrub_fraction_ = timeline_.fraction_at(x);
         hover_x_dip_ = x;
@@ -290,10 +268,10 @@ void OverlayWindow::on_mouse_leave() {
     tracking_mouse_ = false;
     const bool needs_render =
         hover_target(cursor_dip_.x, cursor_dip_.y).button != HudButton::None ||
-        progress_hovered_ || vol_hovered_ || hovered_popup_row_ != -1;
+        progress_hovered_ || volume_.visible() || hovered_popup_row_ != -1;
     cursor_dip_ = {-1000.0f, -1000.0f};
     progress_hovered_ = false;
-    if (!vol_dragging_) vol_hovered_ = false;
+    volume_.leave();
     hovered_popup_row_ = -1;
     if (!scrubbing_) clear_preview_thumbnail();
     if (needs_render && window_shown_) render();
@@ -398,10 +376,10 @@ bool OverlayWindow::click_popup(float x, float y) {
 }
 
 bool OverlayWindow::click_volume_popover(float x, float y) {
-    if ((!vol_hovered_ && !vol_dragging_) || !pt_in_rect(hud_.vol_popover, x, y)) return false;
-    vol_dragging_ = true;
+    if (!volume_.begin_drag(hud_, x, y)) return false;
     SetCapture(hwnd_);
-    if (on_set_volume) on_set_volume(volume_from_y(y));
+    if (GetCapture() != hwnd_) volume_.end_drag();
+    if (on_set_volume) on_set_volume(VolumePopover::value_at(hud_.vol_track, y));
     render();
     return true;
 }
@@ -481,10 +459,13 @@ void OverlayWindow::on_button_up(D2D1_POINT_2F point) {
         pip_drag_origin_.reset();
         if (GetCapture() == hwnd_) ReleaseCapture();
         if (pip_) schedule_video_click();
-    } else if (vol_dragging_) {
-        vol_dragging_ = false;
+    } else if (volume_.dragging()) {
+        cursor_dip_ = point;
+        volume_.move(hud_, point.x, point.y);
+        volume_.end_drag();
         if (GetCapture() == hwnd_) ReleaseCapture();
-        if (on_set_volume) on_set_volume(volume_from_y(point.y));
+        if (on_set_volume) on_set_volume(VolumePopover::value_at(hud_.vol_track, point.y));
+        if (on_user_activity) on_user_activity();
         render();
     } else if (scrubbing_) {
         const double fraction = timeline_.fraction_at(point.x);
@@ -494,10 +475,16 @@ void OverlayWindow::on_button_up(D2D1_POINT_2F point) {
     }
 }
 
+void OverlayWindow::dismiss_volume() {
+    const bool release = volume_.dragging() && GetCapture() == hwnd_;
+    volume_ = {};
+    if (release) ReleaseCapture();
+}
+
 void OverlayWindow::on_capture_lost() {
     pip_drag_origin_.reset();
-    if (vol_dragging_) {
-        vol_dragging_ = false;
+    if (volume_.dragging()) {
+        volume_ = {};
         if (window_shown_) render();
     }
     if (scrubbing_) {

@@ -166,6 +166,7 @@ void OverlayWindow::apply_dpi(float dpi) {
 void OverlayWindow::update_state(bool fullscreen, bool maximized, bool pip) {
     fullscreen_ = fullscreen;
     maximized_ = maximized;
+    if (pip != pip_) dismiss_volume();
     const bool entered_pip = pip && !pip_;
     pip_ = pip;
     // Only on entry: playback updates arrive many times a second and must not
@@ -183,8 +184,7 @@ void OverlayWindow::update_state(bool fullscreen, bool maximized, bool pip) {
 void OverlayWindow::set_hud_visible(bool visible) {
     hud_visible_ = visible;
     if (!visible) {
-        vol_hovered_ = false;
-        vol_dragging_ = false;
+        dismiss_volume();
         set_popup_menu(ActivePopupMenu::None);
         clear_preview_thumbnail();
     }
@@ -199,6 +199,7 @@ void OverlayWindow::set_home(bool visible) {
         else home_loader_.cancel();
     }
     if (!home_) return;
+    dismiss_volume();
     active_popup_ = ActivePopupMenu::None;
     target_popup_ = ActivePopupMenu::None;
     popup_anim_progress_ = 0.0f;
@@ -229,7 +230,7 @@ bool OverlayWindow::is_cursor_over_controls() const {
         pt_in_rect(hud_.scrub_capsule, x, y) ||
         pt_in_rect(hud_.ctl_capsule, x, y) ||
         pt_in_rect(hud_.pip_close_btn, x, y) ||
-        ((vol_hovered_ || vol_dragging_) && pt_in_rect(hud_.vol_popover, x, y)) ||
+        volume_.dragging() || (volume_.visible() && volume_.hover_at(hud_, x, y)) ||
         pt_in_rect(hud_.top_bar, x, y)) {
         return true;
     }
@@ -314,6 +315,7 @@ void OverlayWindow::set_preview_thumbnail(ThumbFramePtr frame) {
 void OverlayWindow::set_popup_menu(ActivePopupMenu menu) {
     target_popup_ = (target_popup_ == menu) ? ActivePopupMenu::None : menu;
     if (target_popup_ != ActivePopupMenu::None) {
+        dismiss_volume();
         active_popup_ = target_popup_;
         hovered_popup_row_ = -1;
     }

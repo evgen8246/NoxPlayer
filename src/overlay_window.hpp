@@ -23,6 +23,7 @@
 #include "design_theme.hpp"
 #include "hud_layout.hpp"
 #include "timeline_layout.hpp"
+#include "volume_popover.hpp"
 #include "overlay_frame.hpp"
 #include "playlist_model.hpp"
 #include "scrub_throttle.hpp"
@@ -146,6 +147,7 @@ private:
     int popup_row_at(float x, float y) const;
     void request_thumbnail_at(double fraction);
     void begin_scrubbing(float x);
+    void dismiss_volume();
     void drag_owner(int hit);
     void schedule_video_click();
 
@@ -200,8 +202,6 @@ private:
     void draw_scrubber_capsule();
     void draw_controls_capsule();
     void draw_volume_popover();
-    double volume_from_y(float dip_y) const;
-    bool over_volume_area(float dip_x, float dip_y) const;
     void draw_timeline_tooltip(float dip_w);
     void draw_popup_menus();
     void draw_playlist_drawer();
@@ -254,8 +254,7 @@ private:
 
     bool scrubbing_ = false;
     bool progress_hovered_ = false;
-    bool vol_hovered_ = false;
-    bool vol_dragging_ = false;
+    VolumePopover volume_;
     std::optional<POINT> pip_drag_origin_;
     double scrub_fraction_ = 0.0;
     double hover_fraction_ = 0.0;

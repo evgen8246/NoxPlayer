@@ -29,6 +29,7 @@ public:
     void end_of_file();
     void scrub(double fraction, ScrubPhase phase);
     void set_volume(double volume);
+    double adjust_volume(double delta);
     void set_speed(double speed);
     void toggle_pause() { mpv_.toggle_pause(); }
     void toggle_mute() { mpv_.toggle_mute(); }

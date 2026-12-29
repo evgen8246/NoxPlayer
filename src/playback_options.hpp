@@ -34,8 +34,10 @@ inline double clamp_playback_speed(double speed) {
     return std::round(std::clamp(speed, 0.5, 2.0) * 4.0) / 4.0;
 }
 
+inline constexpr double kMaxVolume = 150.0;
+
 inline double clamp_volume(double volume) {
-    return std::isfinite(volume) ? std::clamp(volume, 0.0, 150.0) : 100.0;
+    return std::isfinite(volume) ? std::clamp(volume, 0.0, kMaxVolume) : 100.0;
 }
 
 inline double clamp_zoom(double zoom) {

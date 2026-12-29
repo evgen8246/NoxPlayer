@@ -22,14 +22,13 @@ void OverlayWindow::layout_hud(float dip_w, float dip_h) {
 }
 
 void OverlayWindow::draw_volume_popover() {
-    if ((!vol_hovered_ && !vol_dragging_) || active_popup_ != ActivePopupMenu::None) return;
+    if (!volume_.visible()) return;
     if (hud_.vol_popover.right <= hud_.vol_popover.left) return;
 
     draw_themed_glass(hud_.vol_popover, (hud_.vol_popover.right - hud_.vol_popover.left) * 0.5f, hud_glass());
 
     const float t_left = hud_.vol_track.left;
     const float t_right = hud_.vol_track.right;
-    const float t_top = hud_.vol_track.top;
     const float t_bottom = hud_.vol_track.bottom;
     const float cx = (t_left + t_right) * 0.5f;
 
@@ -37,8 +36,7 @@ void OverlayWindow::draw_volume_popover() {
         d2d_context_->FillRoundedRectangle(D2D1::RoundedRect(hud_.vol_track, 2.0f, 2.0f), track_bg_brush_.Get());
     }
 
-    const double vol_frac = state_.muted ? 0.0 : std::clamp(state_.volume / 150.0, 0.0, 1.0);
-    const float fill_y = t_bottom - static_cast<float>(vol_frac) * (t_bottom - t_top);
+    const float fill_y = VolumePopover::thumb_y(hud_.vol_track, state_.volume, state_.muted);
 
     if (track_fg_brush_ && fill_y < t_bottom) {
         d2d_context_->FillRoundedRectangle(
