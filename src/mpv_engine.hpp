@@ -21,6 +21,7 @@ struct PlaylistItem;
 struct StartupTimings;
 
 #include "media_request.hpp"
+#include "hls_loader.hpp"
 #include "playback_state.hpp"
 #include "playback_events.hpp"
 
@@ -40,6 +41,7 @@ public:
 
     void load_file(const PlaylistItem& item);
     void load_stream(const MediaOpenRequest& req);
+    bool cancel_stream(uint64_t id);
     void select_quality(size_t index);  // Into state().qualities.
     void toggle_pause();
     void set_pause(bool paused);
@@ -50,6 +52,7 @@ public:
     void set_volume(double vol);
     void toggle_mute();
     void set_speed(double speed);
+    void apply_global_audio_settings(double volume, double speed);
     void set_ram_cache_mb(int total_mb);
     bool set_upscaler_preset(int preset);
     void set_zoom(double zoom);
@@ -58,11 +61,13 @@ public:
     void select_sub_track(int64_t id); // 0 = Выкл.
     void add_external_sub(std::wstring_view path);
     void write_watch_later();
+    void delete_watch_later(const std::wstring& path);
 
     const PlaybackState& state() const { return state_; }
 
     std::function<void()> on_first_playback;
     std::function<void()> on_state_changed;
+    std::function<void()> on_file_loaded;
     std::function<void(bool network)> on_playback_error;
     std::function<void()> on_quality_switch_failed;
     std::function<void(uint64_t id, bool playing)> on_stream_confirmation;
@@ -90,6 +95,7 @@ private:
     bool update_cache_ranges(const mpv_node* cache);
     void start_stream(double position, int64_t hls_bitrate);
     bool restore_quality();
+    void load_hls_variants(const MediaOpenRequest& request);
 
     std::thread initializer_;
     mpv_handle* prepared_ = nullptr;
@@ -100,10 +106,14 @@ private:
     int64_t library_ms_ = 0;
     int64_t engine_ms_ = 0;
     bool first_playback_ = true;
+    bool check_local_resume_ = false;
+    std::wstring local_path_;
     bool remote_media_ = false;
     bool observing_stream_cache_ = false;
     bool log_disk_cache_pending_ = false;
     EndOfFile eof_;
+    HlsLoader hls_loader_;
+    std::vector<VideoTrack> hls_tracks_;
     MediaOpenRequest stream_;  // Last browser stream; empty URL for files.
 
     struct PreviousQuality {
@@ -115,6 +125,7 @@ private:
     int64_t stream_bitrate_ = 0;
 
     uint64_t stream_confirmation_id_ = 0;
+    uint64_t stream_owner_id_ = 0;
     uint64_t stream_load_command_ = 0;
     int64_t stream_entry_id_ = 0;
     int64_t current_entry_id_ = 0;

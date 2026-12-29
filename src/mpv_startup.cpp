@@ -87,6 +87,7 @@ mpv_handle* MpvEngine::prepare(HWND video_hwnd) {
     mpv_set_option_string(player, "input-default-bindings", "no");
     mpv_set_option_string(player, "input-vo-keyboard", "no");
     mpv_set_option_string(player, "keep-open", "yes");
+    mpv_set_option_string(player, "save-position-on-quit", "no");
 
     const std::string wl_dir = utf16_to_utf8(AppConfig::watch_later_dir());
     mpv_set_option_string(player, "watch-later-directory", wl_dir.c_str());
@@ -102,5 +103,18 @@ mpv_handle* MpvEngine::prepare(HWND video_hwnd) {
 
     mpv_request_log_messages(player, "warn");
     engine_ms_ = startup_ms();
+    // Keep per-file track selections while storing volume and speed globally.
+    char* watch_options = mpv_get_property_string(player, "options/watch-later-options");
+    if (watch_options) {
+        std::string options(watch_options);
+        mpv_free(watch_options);
+        for (const auto* name : {",volume", ",speed"}) {
+            const auto position = options.find(name);
+            if (position != std::string::npos) options.erase(position, std::char_traits<char>::length(name));
+        }
+        const int watch_result = mpv_set_property_string(player, "options/watch-later-options", options.c_str());
+        if (watch_result < 0) log_stream_ << "[error] watch-later options: " << mpv_error_string(watch_result) << '\n';
+    }
+
     return handle.release();
 }

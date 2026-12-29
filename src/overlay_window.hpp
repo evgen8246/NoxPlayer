@@ -56,6 +56,7 @@ public:
     bool is_hud_visible() const { return hud_visible_; }
     bool is_cursor_over_controls() const;
     bool has_open_popup() const { return active_popup_ != ActivePopupMenu::None || playlist_open_; }
+    bool dismiss_popup();
 
     void set_playlist_open(bool open);
     void toggle_playlist();

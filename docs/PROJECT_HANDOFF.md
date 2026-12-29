@@ -1,9 +1,9 @@
 # NoxPlayer — описание проекта, история стадий и handoff для разработки
 
-> **Актуальная версия:** `1.6.19` ([релиз v1.6.19](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.19))<br>
+> **Актуальная версия:** `1.6.20` ([релиз v1.6.19](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.20))<br>
 > **Реестр всех функций:** [docs/FEATURES.md](FEATURES.md)<br>
 
-> **Основная ветка** — `main`. Исходники выпуска закреплены тегом `v1.6.19`. Для сборки и проверки см. [руководство разработчика](development.md), для подключения Bridge 1.3.5 — [инструкцию расширения](../browser_extension/README.md).
+> **Основная ветка** — `main`. Исходники выпуска закреплены тегом `v1.6.20`. Для сборки и проверки см. [руководство разработчика](development.md), для подключения Bridge 1.3.6 — [инструкцию расширения](../browser_extension/README.md).
 > **Репозиторий:** https://github.com/evgen8246/NoxPlayer  
 > **Назначение документа:** полная техническая точка входа для любого разработчика или AI-агента, продолжающего работу над NoxPlayer без контекста прошлых сессий.
 
@@ -45,7 +45,7 @@ NoxPlayer/
 ├── README.md                     # Пользовательское руководство
 ├── RELEASE_NOTES.md              # Заметки к текущему релизу
 ├── .github/workflows/windows.yml # CI: windows-2022, windows-2025, publish по тегу vX.Y.Z
-├── browser_extension/            # Расширение для Google Chrome и Яндекс Браузера NoxPlayer Bridge v1.3.5 (MV3)
+├── browser_extension/            # Расширение для Google Chrome и Яндекс Браузера NoxPlayer Bridge v1.3.6 (MV3)
 │   ├── manifest.json             # permissions: webRequest, tabs, scripting, nativeMessaging, storage
 │   ├── background.js             # Перехват .m3u8/.mpd, chrome.storage.session, фильтр типов webRequest
 │   ├── popup.html / popup.js     # UI списка потоков с логотипом NoxPlayer и защитой от двойного клика

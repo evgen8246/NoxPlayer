@@ -53,7 +53,8 @@ std::vector<QualityOption> quality_options(const std::vector<StreamVariant>& var
     });
     for (const auto& track : sorted) {
         std::wstring label = track.height > 0 ? std::format(L"{}p", track.height)
-                                              : std::format(L"Вариант {}", track.id);
+                                              : track.bitrate > 0 ? std::format(L"{:.1f} Мбит/с", track.bitrate / 1e6)
+                                                                  : std::format(L"Вариант {}", track.id);
         const auto same_height = std::count_if(sorted.begin(), sorted.end(),
             [&](const auto& other) { return other.height == track.height; });
         if (same_height > 1 && track.bitrate > 0) {

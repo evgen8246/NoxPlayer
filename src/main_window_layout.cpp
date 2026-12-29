@@ -107,9 +107,8 @@ bool MainWindow::can_enter_auto_pip() const {
 
 void MainWindow::apply_window_topmost(bool force) {
     if (!hwnd_) return;
-    if (modes_.automatic() && !mpv_.state().has_media && !pip_transition_) {
-        exit_pip(false);
-    }
+    // Loading the next file temporarily clears has_media. Keep the window
+    // mode until playback reports a terminal error or the user restores it.
     const HWND foreground = GetForegroundWindow();
     set_auto_pip_timer(modes_.pip() ||
         (can_enter_auto_pip() && foreground != hwnd_ && foreground != overlay_.hwnd()));
@@ -227,6 +226,7 @@ void MainWindow::toggle_always_on_top() {
 }
 
 void MainWindow::enter_pip(WindowModes::Mode target, bool show_osd) {
+    if (!mpv_.state().has_media) return;
     MONITORINFO monitor{sizeof(monitor)};
     if (!GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &monitor)) return;
     if (modes_.fullscreen()) toggle_fullscreen();

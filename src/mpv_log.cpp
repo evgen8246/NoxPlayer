@@ -6,6 +6,7 @@
 #include <format>
 
 #include "app_config.hpp"
+#include "log_redaction.hpp"
 #include "startup_clock.hpp"
 
 namespace fs = std::filesystem;
@@ -63,7 +64,7 @@ void MpvEngine::handle_log_message(const mpv_event_log_message* msg) {
     log_stream_ << std::format(
         "[{:02}:{:02}:{:02}.{:03}] [{}] [{}] {}\n",
         st.wHour, st.wMinute, st.wSecond, st.wMilliseconds,
-        level, prefix, text
+        level, redact_log_urls(prefix), redact_log_urls(text)
     );
     if (msg->log_level <= MPV_LOG_LEVEL_ERROR) {
         log_stream_.flush();

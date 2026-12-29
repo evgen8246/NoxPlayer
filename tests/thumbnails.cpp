@@ -1,4 +1,5 @@
 #include "thumb_generator.hpp"
+#include "thumb_decoder.hpp"
 #include "home_frame_loader.hpp"
 
 #include <chrono>
@@ -8,7 +9,7 @@
 using namespace std::chrono_literals;
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc != 3) return 1;
+    if (argc != 3 && argc != 4) return 1;
     std::mutex mutex;
     std::condition_variable ready;
     unsigned notifications = 0;
@@ -68,5 +69,19 @@ int wmain(int argc, wchar_t** argv) {
     cards.request({first, second}, notify);
     cards.shutdown();
     if (!cards.take_ready().empty()) return 5;
+    if (argc == 4) {
+        ThumbDecoder decoder;
+        const std::atomic_bool stop{false};
+        for (const double seconds : {4.0, 1.0, 5.0, 4.0}) {
+            const auto frame = decoder.decode(argv[3], seconds, 0, stop);
+            if (!frame || frame->bgra.empty()) return 6;
+            const size_t center = (frame->height / 2 * frame->width + frame->width / 2) * 4;
+            const int brightness = frame->bgra[center];
+            if ((seconds < 2.0 && brightness > 20) || (seconds > 2.0 && brightness < 220)) {
+                std::cerr << "Thumbnail does not match the requested position.\n";
+                return 7;
+            }
+        }
+    }
     return 0;
 }

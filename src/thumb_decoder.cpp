@@ -46,7 +46,7 @@ bool ThumbDecoder::ensure_mpv() {
     mpv_set_option_string(handle, "osd-bar", "no");
     mpv_set_option_string(handle, "input-default-bindings", "no");
     mpv_set_option_string(handle, "input-vo-keyboard", "no");
-    mpv_set_option_string(handle, "hr-seek", "no");
+    mpv_set_option_string(handle, "hr-seek", "yes");
     mpv_set_option_string(handle, "pause", "yes");
     mpv_set_option_string(handle, "keep-open", "yes");
 
@@ -87,19 +87,19 @@ bool ThumbDecoder::load_media(const std::wstring& media_path, const std::atomic_
     while (!stop.load(std::memory_order_acquire) && GetTickCount64() - start < kLoadTimeoutMs) {
         mpv_event* ev = mpv_wait_event(mpv_, 0.05);
         if (!ev || ev->event_id == MPV_EVENT_NONE) continue;
-        if (ev->event_id == MPV_EVENT_FILE_LOADED) {
-            loaded = true;
+        if (ev->event_id == MPV_EVENT_FILE_LOADED) loaded = true;
+        if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART && loaded && read_video_size()) {
             loaded_path_ = media_path;
-        }
-        if (ev->event_id == MPV_EVENT_VIDEO_RECONFIG || ev->event_id == MPV_EVENT_PLAYBACK_RESTART) {
-            if (read_video_size() && loaded) return true;
+            return true;
         }
         if (ev->event_id == MPV_EVENT_END_FILE) {
             const auto* end = static_cast<const mpv_event_end_file*>(ev->data);
-            if (end && end->reason == MPV_END_FILE_REASON_ERROR) return false;
+            // Replacing a file also emits END_FILE for the previous one.
+            if (loaded || (end && end->reason == MPV_END_FILE_REASON_ERROR)) break;
         }
     }
-    return loaded && read_video_size();
+    reset();
+    return false;
 }
 
 bool ThumbDecoder::read_video_size() {
@@ -123,18 +123,27 @@ std::optional<ThumbFrame> ThumbDecoder::decode(
     if (stop.load(std::memory_order_acquire)) return std::nullopt;
 
     const std::string sec_str = std::format("{:.2f}", std::max(0.0, seconds));
-    const char* seek_cmd[] = {"seek", sec_str.c_str(), "absolute+keyframes", nullptr};
+    const char* seek_cmd[] = {"seek", sec_str.c_str(), "absolute+exact", nullptr};
     if (mpv_command(mpv_, seek_cmd) < 0) return std::nullopt;
 
     const ULONGLONG start = GetTickCount64();
     constexpr ULONGLONG kSeekTimeoutMs = 2000;
+    bool seeking = false;
+    bool ready = false;
     while (!stop.load(std::memory_order_acquire) && GetTickCount64() - start < kSeekTimeoutMs) {
         mpv_event* ev = mpv_wait_event(mpv_, 0.02);
         if (!ev || ev->event_id == MPV_EVENT_NONE) continue;
-        if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART) break;
-        if (ev->event_id == MPV_EVENT_END_FILE) return std::nullopt;
+        if (ev->event_id == MPV_EVENT_SEEK) seeking = true;
+        if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART && seeking) {
+            ready = true;
+            break;
+        }
+        if (ev->event_id == MPV_EVENT_END_FILE) break;
     }
-    if (stop.load(std::memory_order_acquire)) return std::nullopt;
+    if (!ready || stop.load(std::memory_order_acquire)) {
+        reset();
+        return std::nullopt;
+    }
 
     constexpr int kTargetW = 240;
     const int dst_w = kTargetW;

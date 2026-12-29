@@ -1,4 +1,5 @@
 #include "recent.hpp"
+#include "playback_events.hpp"
 #include "app_config.hpp"
 #include "win_util.hpp"
 #include <algorithm>
@@ -53,7 +54,7 @@ std::vector<RecentVideo> read_history(const fs::path& file) {
     double pos, duration;
     while (items.size() < 4 && input >> pos >> duration >> std::quoted(path)) {
         auto wide = utf8_to_utf16(path);
-        if (valid(pos, duration) && fs::path(wide).is_absolute())
+        if (valid(pos, duration) && !completed_position(pos, duration) && fs::path(wide).is_absolute())
             items.push_back({wide, pos, duration});
     }
     return items;
@@ -66,20 +67,22 @@ void RecentVideos::load() {
     if (lock) items_ = read_history(file);
 }
 
-void RecentVideos::remember(const std::wstring& path, double pos, double duration) {
-    if (!fs::path(path).is_absolute() || !(duration > 0) || !(pos > 0)) return;
+bool RecentVideos::remember(const std::wstring& path, double pos, double duration) {
+    if (!fs::path(path).is_absolute() || !(duration > 0) || !(pos > 0)) return false;
     const auto file = history_file();
     const HistoryLock lock(file.parent_path() / L"recent.lock");
-    if (!lock) return;
-    items_ = read_history(file);
-    std::erase_if(items_, [&](const RecentVideo& item) { return item.path == path; });
-    if (valid(pos, duration) && duration - pos > 0.5)
-        items_.insert(items_.begin(), {path, pos, duration});
-    if (items_.size() > 4) items_.resize(4);
+    if (!lock) return false;
+    auto items = read_history(file);
+    std::erase_if(items, [&](const RecentVideo& item) { return item.path == path; });
+    if (valid(pos, duration) && !completed_position(pos, duration))
+        items.insert(items.begin(), {path, pos, duration});
+    if (items.size() > 4) items.resize(4);
 
     std::ostringstream text;
     text << std::setprecision(17);
-    for (const auto& item : items_)
+    for (const auto& item : items)
         text << item.position << ' ' << item.duration << ' ' << std::quoted(utf16_to_utf8(item.path)) << '\n';
-    write_file_atomically(file, text.str());
+    if (!write_file_atomically(file, text.str())) return false;
+    items_ = std::move(items);
+    return true;
 }

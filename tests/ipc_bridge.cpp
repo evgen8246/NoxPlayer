@@ -7,13 +7,15 @@
 #include <cassert>
 #include <cstdint>
 #include <cstdlib>
+#include <thread>
+#include <string>
 
 namespace {
 const std::wstring test_pipe = std::wstring(IpcBridge::kPipeName) + L"-test-" + std::to_wstring(GetCurrentProcessId());
 
-HANDLE connect() {
+HANDLE connect(DWORD access = GENERIC_WRITE) {
     for (int i = 0; i < 1000; ++i) {
-        const HANDLE pipe = CreateFileW(test_pipe.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        const HANDLE pipe = CreateFileW(test_pipe.c_str(), access, 0, nullptr, OPEN_EXISTING, 0, nullptr);
         if (pipe != INVALID_HANDLE_VALUE) return pipe;
         Sleep(10);
     }
@@ -28,6 +30,23 @@ void send(const std::string& json) {
     assert(WriteFile(pipe, json.data(), length, &written, nullptr));
     FlushFileBuffers(pipe);
     CloseHandle(pipe);
+}
+
+std::string send_confirmed() {
+    const HANDLE pipe = connect(GENERIC_READ | GENERIC_WRITE);
+    const std::string json = R"({"url":"https://example.com/slow.m3u8","confirm":"playback"})";
+    const auto length = static_cast<uint32_t>(json.size());
+    DWORD count = 0;
+    assert(WriteFile(pipe, &length, sizeof(length), &count, nullptr));
+    assert(WriteFile(pipe, json.data(), length, &count, nullptr));
+    uint32_t size = 0;
+    assert(ReadFile(pipe, &size, sizeof(size), &count, nullptr) && count == sizeof(size));
+    std::string response(size, '\0');
+    assert(ReadFile(pipe, response.data(), size, &count, nullptr) && count == size);
+    const uint8_t received = 1;
+    assert(WriteFile(pipe, &received, sizeof(received), &count, nullptr));
+    CloseHandle(pipe);
+    return response;
 }
 
 std::optional<MediaOpenRequest> wait_request(IpcBridge& bridge) {
@@ -66,4 +85,26 @@ int main() {
     bridge.start_server(nullptr, 0);  // Restart, then stop while idle.
     Sleep(100);
     bridge.stop_server();
+
+    IpcBridge timed(test_pipe, 250);
+    timed.start_server(nullptr, 0);
+    std::string response;
+    std::thread slow([&] { response = send_confirmed(); });
+    request = wait_request(timed);
+    assert(request && request->confirmation_id);
+    const auto expired = request->confirmation_id;
+    slow.join();
+    assert(response.find("playback_timeout") != std::string::npos);
+    const auto cancelled = timed.take_cancelled_requests();
+    assert(cancelled.size() == 1 && cancelled.front() == expired);
+    timed.complete_request(expired, true);
+
+    std::thread fast([&] { response = send_confirmed(); });
+    request = wait_request(timed);
+    assert(request && request->confirmation_id != expired);
+    timed.complete_request(request->confirmation_id, true);
+    fast.join();
+    assert(response.find("playing") != std::string::npos);
+    assert(timed.take_cancelled_requests().empty());
+    timed.stop_server();
 }

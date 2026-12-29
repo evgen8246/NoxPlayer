@@ -77,6 +77,7 @@ void MpvEngine::finish_stream_confirmation(bool playing) {
 }
 
 void MpvEngine::shutdown() {
+    hls_loader_.stop();
     previous_quality_.reset();
     finish_stream_confirmation(false);
     if (initializer_.joinable()) {
@@ -108,6 +109,10 @@ void MpvEngine::process_events() {
     unsigned processed = 0;
     bool changed = false;
     bool tracks_changed = false;
+    if (auto tracks = hls_loader_.take_result()) {
+        hls_tracks_ = std::move(*tracks);
+        tracks_changed = true;
+    }
     bool chapters_changed = false;
     for (; processed < batch_limit; ++processed) {
         mpv_event* ev = mpv_wait_event(mpv_, 0.0);
@@ -193,6 +198,21 @@ void MpvEngine::process_events() {
                 break;
             }
             case MPV_EVENT_FILE_LOADED: {
+                if (check_local_resume_) {
+                    check_local_resume_ = false;
+                    double position = 0.0;
+                    double duration = 0.0;
+                    if (mpv_get_property(mpv_, "time-pos", MPV_FORMAT_DOUBLE, &position) >= 0 &&
+                        mpv_get_property(mpv_, "duration", MPV_FORMAT_DOUBLE, &duration) >= 0 &&
+                        completed_position(position, duration)) {
+                        // Correct legacy resume data before playback can reach EOF.
+                        delete_watch_later(local_path_);
+                        const char* seek[] = {"seek", "0", "absolute+exact", nullptr};
+                        mpv_command(mpv_, seek);
+                    }
+                }
+                // Existing watch-later files can still contain old volume and speed.
+                if (on_file_loaded) on_file_loaded();
                 state_.has_media = true;
                 tracks_changed = true;
                 chapters_changed = true;
@@ -287,12 +307,18 @@ bool MpvEngine::apply_property(uint64_t id, const mpv_event_property* event) {
 
 void MpvEngine::load_file(const PlaylistItem& item) {
     if (!mpv_ || item.path.empty()) return;
+    stream_owner_id_ = 0;
+    hls_loader_.cancel();
+    hls_tracks_.clear();
+    stream_bitrate_ = 0;
     previous_quality_.reset();
     finish_stream_confirmation(false);
     // Reset per-stream headers/title so they never leak into subsequent local files or plain URLs.
     clear_stream_properties(mpv_);
     stream_ = {};
 
+    check_local_resume_ = !item.remote;
+    local_path_ = item.remote ? L"" : item.path;
     const std::string utf8 = utf16_to_utf8(item.path);
     const char* local[] = {"loadfile", utf8.c_str(), "replace", nullptr};
     const char* network[] = {"loadfile", utf8.c_str(), "replace", "-1",
@@ -311,14 +337,39 @@ void MpvEngine::load_file(const PlaylistItem& item) {
     remote_media_ = item.remote;
     log_disk_cache_pending_ = remote_media_;
     state_.media_title = item.title;
+    if (item.remote && is_hls_url(item.path)) {
+        stream_.url = item.path;
+        stream_.title = item.title;
+        load_hls_variants(stream_);
+    }
+}
+
+bool MpvEngine::cancel_stream(uint64_t id) {
+    if (!mpv_ || !id || stream_owner_id_ != id) return false;
+    stream_owner_id_ = 0;
+    hls_loader_.cancel();
+    hls_tracks_.clear();
+    finish_stream_confirmation(false);
+    previous_quality_.reset();
+    const char* stop[] = {"stop", nullptr};
+    mpv_command(mpv_, stop);
+    clear_media_state();
+    stream_ = {};
+    return true;
 }
 
 void MpvEngine::load_stream(const MediaOpenRequest& req) {
     if (!mpv_ || req.url.empty()) return;
+    hls_loader_.cancel();
+    hls_tracks_.clear();
+    stream_bitrate_ = 0;
+    check_local_resume_ = false;
+    local_path_.clear();
 
     previous_quality_.reset();
     finish_stream_confirmation(false);
     stream_confirmation_id_ = req.confirmation_id;
+    stream_owner_id_ = req.confirmation_id;
     const std::wstring display_title = !req.title.empty() ? req.title : req.url;
     const std::string ref_u8 = utf16_to_utf8(req.referer);
     const std::string ua_u8 = utf16_to_utf8(req.user_agent);
@@ -352,10 +403,16 @@ void MpvEngine::load_stream(const MediaOpenRequest& req) {
 
     stream_ = req;
     start_stream(0.0, 0);
+    load_hls_variants(req);
 }
 
 // `position` resumes after a quality switch; `hls_bitrate` picks a variant of a
 // master playlist (0 keeps mpv's default, the best one).
+void MpvEngine::load_hls_variants(const MediaOpenRequest& request) {
+    if (request.variants.size() > 1 || !is_hls_url(request.url)) return;
+    hls_loader_.request(request, [this] { request_wakeup(); });
+}
+
 void MpvEngine::start_stream(double position, int64_t hls_bitrate) {
     const std::string url_u8 = utf16_to_utf8(stream_.url);
     std::string options = "cache=yes,cache-on-disk=yes,demuxer-cache-unlink-files=whendone,demuxer-seekable-cache=yes,hr-seek=no,tls-verify=yes";

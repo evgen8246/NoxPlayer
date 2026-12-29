@@ -5,10 +5,12 @@
 #include <utility>
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <shellscalingapi.h>
 #include <windowsx.h>
 
 #include "startup_clock.hpp"
 #include "window_appearance.hpp"
+#include "window_geometry.hpp"
 #include "playback_options.hpp"
 #include "../resources/resource.h"
 
@@ -46,7 +48,7 @@ bool MainWindow::create(HINSTANCE hInstance) {
         kClassName,
         L"NoxPlayer",
         WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU,
-        config_.win_x, config_.win_y, config_.win_w, config_.win_h,
+        CW_USEDEFAULT, CW_USEDEFAULT, 1280, 720,
         nullptr,
         nullptr,
         hInstance,
@@ -91,12 +93,27 @@ bool MainWindow::create(HINSTANCE hInstance) {
 // they are applied the same way. CreateWindowExW would read them as screen
 // coordinates and shift the window past a top or left taskbar.
 void MainWindow::restore_window_position() {
-    if (config_.win_x == CW_USEDEFAULT || config_.win_y == CW_USEDEFAULT) return;
     WINDOWPLACEMENT placement{sizeof(placement)};
     if (!GetWindowPlacement(hwnd_, &placement)) return;
+    const bool has_position = config_.win_x != CW_USEDEFAULT && config_.win_y != CW_USEDEFAULT;
+    // Bound corrupt coordinates before passing them to Windows.
+    POINT point = has_position ? POINT{std::clamp(config_.win_x, -1000000, 1000000),
+                                       std::clamp(config_.win_y, -1000000, 1000000)}
+                               : POINT{placement.rcNormalPosition.left, placement.rcNormalPosition.top};
+    const HMONITOR monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO info{sizeof(info)};
+    if (!GetMonitorInfoW(monitor, &info)) return;
+    UINT dpi_x = 96, dpi_y = 96;
+    if (FAILED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi_x, &dpi_y))) dpi_x = 96;
+    // WINDOWPLACEMENT uses workspace coordinates for this window style.
+    const int offset_x = info.rcWork.left - info.rcMonitor.left;
+    const int offset_y = info.rcWork.top - info.rcMonitor.top;
+    const WindowBounds work{info.rcWork.left - offset_x, info.rcWork.top - offset_y,
+                            info.rcWork.right - info.rcWork.left, info.rcWork.bottom - info.rcWork.top};
+    const auto bounds = fit_window_bounds({static_cast<int>(point.x), static_cast<int>(point.y),
+                                           config_.win_w, config_.win_h}, work, dpi_x);
     placement.showCmd = SW_HIDE;
-    placement.rcNormalPosition = {config_.win_x, config_.win_y,
-                                  config_.win_x + config_.win_w, config_.win_y + config_.win_h};
+    placement.rcNormalPosition = {bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height};
     SetWindowPlacement(hwnd_, &placement);
 }
 
@@ -209,8 +226,6 @@ void MainWindow::capture_normal_window_rect() {
         config_.win_w = bounds.right - bounds.left;
         config_.win_h = bounds.bottom - bounds.top;
     }
-    config_.volume = mpv_.state().volume;
-    config_.speed = clamp_playback_speed(mpv_.state().speed);
 }
 
 void MainWindow::handle_drop(HDROP drop) {
@@ -369,6 +384,8 @@ LRESULT MainWindow::handle_message(UINT msg, WPARAM wp, LPARAM lp) {
             if (!modes_.fullscreen() && GetMonitorInfoW(MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST), &mi)) {
                 limits->ptMaxPosition = {mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top};
                 limits->ptMaxSize = {mi.rcWork.right - mi.rcWork.left, mi.rcWork.bottom - mi.rcWork.top};
+                limits->ptMinTrackSize.x = std::min(limits->ptMinTrackSize.x, limits->ptMaxSize.x);
+                limits->ptMinTrackSize.y = std::min(limits->ptMinTrackSize.y, limits->ptMaxSize.y);
             }
             return 0;
         }

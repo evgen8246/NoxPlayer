@@ -12,5 +12,5 @@ struct AppConfig : PlayerSettings {
     static std::wstring watch_later_dir();
 
     void load();
-    void save() const;
+    bool save() const;
 };

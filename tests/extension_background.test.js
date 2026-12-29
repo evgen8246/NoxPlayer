@@ -16,6 +16,10 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
   const event = (name) => ({ addListener: (listener) => { on[name] = listener; } });
   const chrome = {
     webRequest: { onBeforeSendHeaders: event('send'), onHeadersReceived: event('receive'), onCompleted: event('completed'), onErrorOccurred: event('errored') },
+    webNavigation: {
+      onBeforeNavigate: event('beforeNavigate'), onCommitted: event('committed'), onErrorOccurred: event('navError'),
+      getFrame: async ({frameId}) => ({ documentId: frameId === 0 ? documentId : 'child-' + frameId })
+    },
     tabs: { onRemoved: event('removed'), onUpdated: event('updated') },
     runtime: {
       onMessage: event('message'),
@@ -33,22 +37,25 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
       remove: async (key) => { delete store[key]; },
     } },
   };
-  vm.runInNewContext(source, { chrome });
+  vm.runInNewContext(source, { chrome, URL });
   let id = 0;
   return {
     actions,
     injections,
     navigate: () => { documentId = 'doc-2'; },
+    begin: (frameId = 0) => on.beforeNavigate({ tabId: 1, frameId }),
+    commit: (frameId = 0) => { if (frameId === 0) documentId = 'doc-2'; on.committed({ tabId: 1, frameId }); },
     open: (stream) => new Promise((resolve) => on.message(
       { type: 'OPEN_IN_NOXPLAYER', tabId: 1, stream }, null, (reply) => resolve({ ...sent.at(-1), reply }))),
     streams: () => new Promise((resolve) =>
       on.message({ type: 'GET_STREAMS', tabId: 1 }, null, (reply) => resolve(reply.streams))),
     clear: () => new Promise((resolve) => on.message({ type: 'CLEAR_STREAMS', tabId: 1 }, null, resolve)),
-    request(url, contentType, cookie = 's=1', tabId = 1) {
+    request(url, contentType, cookie = 's=1', tabId = 1, frameId = 0) {
       const requestId = String(++id);
-      on.send({ tabId, requestId, url, requestHeaders: [
+      const requestDocument = frameId === 0 ? documentId : 'child-' + frameId;
+      on.send({ tabId, requestId, url, frameId, documentId: requestDocument, requestHeaders: [
         { name: 'Referer', value: 'https://site/' }, { name: 'Cookie', value: cookie }] });
-      return (statusCode = 200) => on.receive({ tabId, requestId, url, statusCode, documentId: 'doc-1',
+      return (statusCode = 200) => on.receive({ tabId, requestId, url, statusCode, frameId, documentId: requestDocument,
         responseHeaders: [{ name: 'Content-Type', value: contentType }] });
     },
   };
@@ -137,8 +144,8 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
   assert.deepStrictEqual(success.actions, ['native', 'pause']);
   assert.deepStrictEqual(Array.from(success.injections[0].target.documentIds), ['doc-1']);
   success.navigate();
-  assert.strictEqual((await success.open(selected)).reply.ok, true);
-  assert.deepStrictEqual(success.actions, ['native', 'pause', 'native']);
+  assert.strictEqual((await success.open(selected)).reply.ok, false);
+  assert.deepStrictEqual(success.actions, ['native', 'pause']);
   for (const response of [{ ok: true }, { ok: false, error: 'playback_failed' },
     { ok: false, error: 'playback_timeout' }, null]) {
     const rejected = load({}, response);
@@ -146,6 +153,36 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
     assert.strictEqual((await rejected.open(selected)).reply.ok, false);
     assert.deepStrictEqual(rejected.actions, ['native']);
   }
+
+  const queuedNavigation = load();
+  queuedNavigation.request('https://cdn/queued.m3u8', 'application/x-mpegurl')();
+  queuedNavigation.begin();
+  queuedNavigation.commit();
+  assert.strictEqual((await queuedNavigation.streams()).length, 0);
+
+  const navigation = load();
+  const late = navigation.request('https://cdn/old.m3u8', 'application/x-mpegurl');
+  navigation.begin();
+  navigation.commit();
+  late();
+  assert.strictEqual((await navigation.streams()).length, 0);
+  navigation.request('https://cdn/new.m3u8', 'application/x-mpegurl')();
+  const current = await navigation.streams();
+  assert.strictEqual(current.length, 1);
+  assert.strictEqual(current[0].documentId, 'doc-2');
+  navigation.begin();  // Reload of the same URL also changes the document.
+  navigation.commit();
+  assert.strictEqual((await navigation.streams()).length, 0);
+
+  const iframe = load();
+  iframe.request('https://cdn/top.m3u8', 'application/x-mpegurl')();
+  const oldChild = iframe.request('https://cdn/child.m3u8', 'application/x-mpegurl', 's=1', 1, 4);
+  iframe.begin(4);
+  iframe.commit(4);
+  oldChild();
+  const remaining = await iframe.streams();
+  assert.strictEqual(remaining.length, 1);
+  assert.strictEqual(remaining[0].url, 'https://cdn/top.m3u8');
 
   // The same video in several resolutions travels to the player as one list.
   for (const url of ['https://cdn/a/360.mp4:hls:manifest.m3u8?t=1',
@@ -158,6 +195,32 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
     '720p\thttps://cdn/a/720.mp4:hls:manifest.m3u8?t=2',
     '360p\thttps://cdn/a/360.mp4:hls:manifest.m3u8?t=1']);
   assert.strictEqual((await bridge.open(list.find((s) => s.url.includes('/b/')))).variants, '');
+
+  // Resolution changes must never merge different episodes or other media IDs.
+  const episodes = load();
+  for (const url of [
+    'https://cdn/a/720.m3u8?episode=8&season=2',
+    'https://cdn/a/360.m3u8?episode=7&season=2',
+    'https://cdn/a/480.m3u8?episode=8&season=3'
+  ]) episodes.request(url, 'application/x-mpegurl')();
+  const episodeStreams = await episodes.streams();
+  for (const stream of episodeStreams) {
+    assert.strictEqual((await episodes.open(stream)).variants, '');
+  }
+
+  const sameEpisode = load();
+  for (const url of [
+    'https://cdn/a/720.m3u8?episode=8&quality=720',
+    'https://cdn/a/360.m3u8?quality=360&episode=8'
+  ]) sameEpisode.request(url, 'application/x-mpegurl')();
+  const sameStreams = await sameEpisode.streams();
+  assert.strictEqual((await sameEpisode.open(sameStreams[0])).variants.split('\n').length, 2);
+
+  const differentHosts = load();
+  differentHosts.request('https://cdn1/a/720.m3u8', 'application/x-mpegurl')();
+  differentHosts.request('https://cdn2/a/360.m3u8', 'application/x-mpegurl')();
+  const hostStreams = await differentHosts.streams();
+  assert.strictEqual((await differentHosts.open(hostStreams[0])).variants, '');
 
   const differentHeaders = load();
   differentHeaders.request('https://cdn/a/720.m3u8', 'application/x-mpegurl', 's=1')();

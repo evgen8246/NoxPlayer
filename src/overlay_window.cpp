@@ -310,6 +310,12 @@ void OverlayWindow::set_preview_thumbnail(ThumbFramePtr frame) {
     preview_frame_ = std::move(frame);
 }
 
+bool OverlayWindow::dismiss_popup() {
+    if (active_popup_ == ActivePopupMenu::None && target_popup_ == ActivePopupMenu::None) return false;
+    if (target_popup_ != ActivePopupMenu::None) set_popup_menu(ActivePopupMenu::None);
+    return true;
+}
+
 void OverlayWindow::set_popup_menu(ActivePopupMenu menu) {
     target_popup_ = (target_popup_ == menu) ? ActivePopupMenu::None : menu;
     if (target_popup_ != ActivePopupMenu::None) {

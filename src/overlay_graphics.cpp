@@ -110,6 +110,7 @@ void OverlayWindow::release_device_resources() {
     invalidate_visual_cache();
     release_glass_brushes();
     stop_backdrop();
+    capture_.reset();
     capture_failed_ = false;
     release_window_bitmaps();
     shadow_.Reset();

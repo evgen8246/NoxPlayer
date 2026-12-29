@@ -100,6 +100,13 @@ void MpvEngine::refresh_tracks() {
         auto& destination = track.type == L"audio" ? state_.audio_tracks : state_.sub_tracks;
         destination.push_back(std::move(track));
     }
+    if (hls_tracks_.size() > 1) {
+        video = hls_tracks_;
+        const auto best = std::max_element(video.begin(), video.end(),
+            [](const auto& a, const auto& b) { return a.bitrate < b.bitrate; });
+        const int64_t selected = stream_bitrate_ > 0 ? stream_bitrate_ : best->bitrate;
+        for (auto& track : video) track.selected = track.bitrate == selected;
+    }
     state_.qualities = quality_options(stream_.variants, stream_.url, video);
 }
 

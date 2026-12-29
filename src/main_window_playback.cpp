@@ -19,6 +19,7 @@ void MainWindow::apply_playback_settings() {
 }
 
 void MainWindow::wire_callbacks() {
+    playback_.on_history_error = [this] { overlay_.show_osd(L"Не удалось сохранить историю просмотра."); };
     playback_.on_prepare = [this](std::wstring_view path) { prepare_media(path); };
     playback_.on_title = [this](const std::wstring& title) { update_media_title(title); };
     mpv_.on_first_playback = [hwnd = hwnd_] {
@@ -27,8 +28,11 @@ void MainWindow::wire_callbacks() {
     mpv_.on_stream_confirmation = [this](uint64_t id, bool playing) {
         ipc_bridge_.complete_request(id, playing);
     };
+    mpv_.on_file_loaded = [this] { mpv_.apply_global_audio_settings(config_.volume, config_.speed); };
     mpv_.on_state_changed = [this]() { sync_overlay_state(); };
     mpv_.on_playback_error = [this](bool network) {
+        if (modes_.automatic()) exit_pip(true);
+        else if (modes_.pip()) set_picture_in_picture(false, false);
         overlay_.set_home(true);
         show_hud_temporarily();
         overlay_.show_osd(network
@@ -88,7 +92,10 @@ void MainWindow::wire_callbacks() {
         }
         config_.upscaler = clamped;
         overlay_.set_upscaler_preset(clamped);
-        config_.save();
+        if (!config_.save()) {
+            overlay_.show_osd(L"Не удалось сохранить настройки апскейлера.");
+            return;
+        }
         overlay_.show_osd(std::format(L"Апскейлер: {}", upscaler_preset_label(clamped)));
     };
     overlay_.on_toggle_mute = [this]() { playback_.toggle_mute(); };
@@ -151,6 +158,13 @@ void MainWindow::apply_import(PlaylistBatch batch) {
 }
 
 void MainWindow::open_pending_streams() {
+    for (const uint64_t id : ipc_bridge_.take_cancelled_requests()) {
+        if (mpv_.cancel_stream(id)) {
+            overlay_.set_home(true);
+            sync_overlay_state();
+            overlay_.show_osd(L"Загрузка потока отменена.");
+        }
+    }
     if (!playback_.ready()) return;
     auto latest = ipc_bridge_.take_latest_request();
     if (!latest) return;

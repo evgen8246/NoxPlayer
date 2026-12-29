@@ -67,8 +67,8 @@ void AppConfig::load() {
     read(in);
 }
 
-void AppConfig::save() const {
+bool AppConfig::save() const {
     std::ostringstream text;
     write(text);
-    write_file_atomically(config_file_path(), text.str());
+    return write_file_atomically(config_file_path(), text.str());
 }

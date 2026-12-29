@@ -49,6 +49,7 @@ async function clearStreams(tabId) {
 // Short-lived cache of request headers by requestId so onHeadersReceived can attach them
 // when a stream is detected by Content-Type rather than URL extension.
 const pendingRequestsByTab = new Map();
+const tabStates = new Map();
 const MAX_PENDING_HEADERS_PER_TAB = 512;
 
 // Request headers the player needs, and their names in a stream entry.
@@ -64,7 +65,20 @@ function extractHeaders(requestHeaders) {
   return headers;
 }
 
-function rememberRequestHeaders({ tabId, requestId, url, requestHeaders }) {
+function tabState(tabId) {
+  if (!tabStates.has(tabId)) tabStates.set(tabId, { navigating: false, frames: new Set() });
+  return tabStates.get(tabId);
+}
+
+function beginNavigation(tabId) {
+  tabStates.set(tabId, { navigating: true, frames: new Set() });
+  pendingRequestsByTab.delete(tabId);
+  queued(() => clearStreams(tabId));
+}
+
+function rememberRequestHeaders({ tabId, requestId, url, requestHeaders, documentId, frameId }) {
+  const state = tabState(tabId);
+  if (state.navigating || state.frames.has(frameId) || !documentId || frameId == null || frameId < 0) return;
   let requests = pendingRequestsByTab.get(tabId);
   if (!requests) {
     requests = new Map();
@@ -72,7 +86,7 @@ function rememberRequestHeaders({ tabId, requestId, url, requestHeaders }) {
   }
   if (!requests.has(requestId) && requests.size >= MAX_PENDING_HEADERS_PER_TAB) return;
   const sourceUrl = requests.get(requestId)?.sourceUrl || url;
-  requests.set(requestId, { url, sourceUrl, headers: extractHeaders(requestHeaders) });
+  requests.set(requestId, { url, sourceUrl, documentId, frameId, state, headers: extractHeaders(requestHeaders) });
 }
 
 function takePendingRequest({ tabId, requestId }) {
@@ -153,10 +167,23 @@ function updateBadge(tabId, count) {
   }
 }
 
-async function recordStream({ tabId, url, documentId }, { sourceUrl, headers }, type) {
+async function currentDocument(tabId, frameId, documentId) {
+  if (!documentId || frameId == null || frameId < 0) return false;
+  try {
+    const frame = await chrome.webNavigation.getFrame({ tabId, frameId });
+    return frame?.documentId === documentId && (!frame.documentLifecycle || frame.documentLifecycle === "active");
+  } catch (_) {
+    return false;
+  }
+}
+
+async function recordStream({ tabId, url, documentId }, { sourceUrl, headers, frameId, state }, type) {
+  if (tabStates.get(tabId) !== state || state.navigating || state.frames.has(frameId) ||
+      !(await currentDocument(tabId, frameId, documentId))) return;
   const list = [...(await getStreams(tabId))];
+  if (tabStates.get(tabId) !== state || state.navigating || state.frames.has(frameId)) return;
   const existingIdx = list.findIndex((item) => item.url === url && item.documentId === documentId);
-  const entry = { url, sourceUrl, documentId, ...headers, type, quality: detectQualityTag(url, type), timestamp: Date.now() };
+  const entry = { url, sourceUrl, documentId, frameId, ...headers, type, quality: detectQualityTag(url, type), timestamp: Date.now() };
 
   if (existingIdx >= 0) {
     list.splice(existingIdx, 1);
@@ -184,7 +211,8 @@ chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
     if (details.statusCode >= 300 && details.statusCode < 400) return;
     const request = takePendingRequest(details);
-    if (!request || request.url !== details.url || !(details.statusCode >= 200 && details.statusCode < 300) ||
+    if (!request || request.url !== details.url || request.documentId !== details.documentId ||
+        !(details.statusCode >= 200 && details.statusCode < 300) ||
         details.statusCode === 204 || details.statusCode === 205) return;
     const contentType = responseContentType(details.responseHeaders);
     const tag = Object.hasOwn(STREAM_CONTENT_TYPES, contentType) ? STREAM_CONTENT_TYPES[contentType] : "";
@@ -202,14 +230,59 @@ chrome.webRequest.onCompleted.addListener(takePendingRequest, STREAM_REQUESTS);
 chrome.webRequest.onErrorOccurred.addListener(takePendingRequest, STREAM_REQUESTS);
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  tabStates.delete(tabId);
   pendingRequestsByTab.delete(tabId);
   queued(() => clearStreams(tabId));
 });
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.status === "loading" && changeInfo.url) {
-    queued(() => clearStreams(tabId));
+function clearFrameStreams(tabId, frameId) {
+  queued(async () => {
+    const streams = await getStreams(tabId);
+    const remaining = streams.filter((stream) => stream.frameId !== frameId);
+    await saveStreams(tabId, remaining);
+    updateBadge(tabId, remaining.length);
+  });
+}
+
+chrome.webNavigation.onBeforeNavigate.addListener(({ tabId, frameId }) => {
+  if (frameId === 0) {
+    beginNavigation(tabId);
+    return;
   }
+  tabState(tabId).frames.add(frameId);
+  const requests = pendingRequestsByTab.get(tabId);
+  if (requests) {
+    for (const [id, request] of requests) {
+      if (request.frameId === frameId) requests.delete(id);
+    }
+  }
+  clearFrameStreams(tabId, frameId);
+});
+
+chrome.webNavigation.onCommitted.addListener(({ tabId, frameId }) => {
+  const state = tabState(tabId);
+  if (frameId !== 0) {
+    state.frames.delete(frameId);
+    // A replaced frame also removes its descendants.
+    queued(async () => {
+      const streams = await getStreams(tabId);
+      const valid = await Promise.all(streams.map((stream) =>
+        currentDocument(tabId, stream.frameId, stream.documentId)));
+      if (tabStates.get(tabId) !== state) return;
+      const remaining = streams.filter((_, index) => valid[index]);
+      await saveStreams(tabId, remaining);
+      updateBadge(tabId, remaining.length);
+    });
+    return;
+  }
+  if (!state.navigating) beginNavigation(tabId);
+  tabState(tabId).navigating = false;
+});
+
+chrome.webNavigation.onErrorOccurred.addListener(({ tabId, frameId }) => {
+  const state = tabState(tabId);
+  if (frameId === 0) state.navigating = false;
+  else state.frames.delete(frameId);
 });
 
 async function pauseVideo(tabId, { documentId, url, sourceUrl, type }) {
@@ -264,7 +337,17 @@ function sendNativeStream(payload) {
 const QUALITY_IN_PATH = /\/(2160|1440|1080|720|480|360|240)p?(?=[./_:]|$)/i;
 
 function qualityVariants(chosen, streams) {
-  const shape = (url) => urlPath(url).replace(QUALITY_IN_PATH, "/*");
+  const shape = (url) => {
+    const parsed = new URL(url);
+    parsed.pathname = parsed.pathname.replace(QUALITY_IN_PATH, "/*");
+    // Only known quality and transient playback parameters may differ.
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (/^(quality|height|resolution|t)$/i.test(key)) parsed.searchParams.delete(key);
+    }
+    parsed.searchParams.sort();
+    parsed.hash = "";
+    return parsed.href;
+  };
   if (!QUALITY_IN_PATH.test(urlPath(chosen.url))) return "";
 
   const byQuality = new Map();
@@ -297,10 +380,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === "OPEN_IN_NOXPLAYER" && msg.stream && msg.stream.url) {
     (async () => {
       await storageQueue;
+      const state = tabState(msg.tabId);
       const streams = await getStreams(msg.tabId);
       const stream = streams.find((item) => item.url === msg.stream.url &&
         item.documentId === msg.stream.documentId);
-      if (!stream) {
+      if (!stream || !(await currentDocument(msg.tabId, stream.frameId, stream.documentId)) ||
+          tabStates.get(msg.tabId) !== state || state.navigating || state.frames.has(stream.frameId)) {
         sendResponse({ ok: false, error: "Поток изменился. Откройте список заново." });
         return;
       }

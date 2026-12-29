@@ -17,7 +17,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr double kZoomPresets[] = {-0.25, 0.0, 0.25, 0.5, 1.0};
+constexpr int kZoomPresets[] = {75, 100, 125, 150, 200};
 constexpr const wchar_t* kZoomLabels[] = {L"75%", L"100% (Обычный)", L"125%", L"150%", L"200%"};
 
 // Pairs of a label and its patterns, each ending with a null character.
@@ -68,6 +68,7 @@ bool MainWindow::handle_key_down(WPARAM key, LPARAM flags) {
         case 'M': playback_.toggle_mute(); break;
         case 'I': if (!ctrl) set_picture_in_picture(!modes_.pip()); break;
         case VK_ESCAPE:
+            if (overlay_.dismiss_popup()) break;
             if (overlay_.is_playlist_open()) overlay_.set_playlist_open(false);
             else if (modes_.fullscreen()) toggle_fullscreen();
             else if (modes_.pip()) set_picture_in_picture(false);
@@ -84,7 +85,7 @@ void MainWindow::handle_mouse_wheel(WPARAM wp) {
     if (GetKeyState(VK_CONTROL) & 0x8000) {
         const double step = (delta > 0) ? 0.1 : -0.1;
         mpv_.adjust_zoom(step);
-        const int pct = static_cast<int>(std::llround(std::pow(2.0, clamp_zoom(mpv_.state().zoom + step)) * 100.0));
+        const int pct = zoom_percent(mpv_.state().zoom + step);
         overlay_.show_osd(std::format(L"Масштаб: {}%", pct));
     } else {
         const double step = (delta > 0) ? 5.0 : -5.0;
@@ -109,7 +110,7 @@ void MainWindow::show_context_menu(POINT screen_pt) {
 
     HMENU zoom_menu = CreatePopupMenu();
     for (UINT i = 0; i < ARRAYSIZE(kZoomPresets); ++i) {
-        const bool checked = std::abs(mpv_.state().zoom - kZoomPresets[i]) < 0.05;
+        const bool checked = std::abs(mpv_.state().zoom - zoom_from_percent(kZoomPresets[i])) < 0.001;
         AppendMenuW(zoom_menu, MF_STRING | (checked ? MF_CHECKED : 0), kCmdZoomBase + i, kZoomLabels[i]);
     }
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(zoom_menu), L"Масштаб видео");
@@ -133,7 +134,7 @@ void MainWindow::show_context_menu(POINT screen_pt) {
 void MainWindow::run_menu_command(UINT cmd) {
     if (cmd >= kCmdZoomBase && cmd < kCmdZoomBase + ARRAYSIZE(kZoomPresets)) {
         const UINT preset = cmd - kCmdZoomBase;
-        mpv_.set_zoom(kZoomPresets[preset]);
+        mpv_.set_zoom(zoom_from_percent(kZoomPresets[preset]));
         overlay_.show_osd(std::wstring(L"Масштаб: ") + kZoomLabels[preset]);
         return;
     }

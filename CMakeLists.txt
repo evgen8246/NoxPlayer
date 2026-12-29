@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NoxPlayer VERSION 1.6.19 LANGUAGES CXX)
+project(NoxPlayer VERSION 1.6.20 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -26,6 +26,8 @@ add_library(nox_core STATIC
     src/media_inputs.cpp
     src/media_request.cpp
     src/quality.cpp
+    src/log_redaction.cpp
+    src/hls_manifest.cpp
     src/playback_format.cpp
     src/player_settings.cpp
     src/playlist_import.cpp
@@ -44,6 +46,7 @@ if (BUILD_TESTING)
         add_test(NAME ${name} COMMAND ${name}-test)
     endfunction()
     nox_test(quality quality)
+    nox_test(log-redaction log_redaction)
     nox_test(playlist playlist)
     nox_test(hud-layout hud_layout)
     nox_test(hud-animation hud_animation)
@@ -57,6 +60,7 @@ if (BUILD_TESTING)
     nox_test(scrub scrub_throttle)
     nox_test(http-media-url http_media_url)
     nox_test(settings settings)
+    nox_test(window-geometry window_geometry)
     nox_test(playback playback)
     nox_test(thumbnail-cache thumbnail_cache)
 
@@ -121,6 +125,10 @@ if (BUILD_TESTING)
     add_executable(overlay-input-test tests/overlay_input.cpp)
     target_link_libraries(overlay-input-test PRIVATE nox_hud)
     add_test(NAME overlay-input COMMAND overlay-input-test)
+    add_executable(backdrop-lifetime-test tests/backdrop_lifetime.cpp)
+    target_link_libraries(backdrop-lifetime-test PRIVATE nox_hud d3d11 runtimeobject user32)
+    add_test(NAME backdrop-lifetime COMMAND backdrop-lifetime-test)
+    set_tests_properties(backdrop-lifetime PROPERTIES SKIP_RETURN_CODE 77)
 
     add_executable(thumbnails-test tests/thumbnails.cpp)
     target_link_libraries(thumbnails-test PRIVATE nox_thumbnails)
@@ -149,6 +157,7 @@ add_executable(NoxPlayer WIN32
     src/taskbar_progress.cpp
     src/smtc_controller.cpp
     src/mpv_engine.cpp
+    src/hls_loader.cpp
     src/mpv_startup.cpp
     src/mpv_commands.cpp
     src/mpv_metadata.cpp
@@ -177,12 +186,14 @@ target_compile_definitions(NoxPlayer PRIVATE NOXPLAYER_VERSION=L"${PROJECT_VERSI
 target_link_options(NoxPlayer PRIVATE "/MANIFESTINPUT:${NOX_GENERATED}/app.manifest")
 
 target_link_libraries(NoxPlayer PRIVATE
+    winhttp
     nox_mpv
     nox_thumbnails
     nox_hud
     nox_platform
     uuid
     dwmapi
+    shcore
     uxtheme
     comctl32
     runtimeobject

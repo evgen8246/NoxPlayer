@@ -44,6 +44,15 @@ inline double clamp_zoom(double zoom) {
     return std::isfinite(zoom) ? std::clamp(zoom, -1.0, 2.0) : 0.0;
 }
 
+// mpv video-zoom is measured in powers of two.
+inline double zoom_from_percent(double percent) {
+    return std::isfinite(percent) && percent > 0.0 ? clamp_zoom(std::log2(percent / 100.0)) : 0.0;
+}
+
+inline int zoom_percent(double zoom) {
+    return static_cast<int>(std::lround(std::exp2(clamp_zoom(zoom)) * 100.0));
+}
+
 struct UpscalerPreset {
     int id;
     const wchar_t* label;

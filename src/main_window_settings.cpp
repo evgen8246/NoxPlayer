@@ -177,6 +177,11 @@ INT_PTR CALLBACK settings_dialog_proc(HWND dialog, UINT message, WPARAM wp, LPAR
             state->config.always_on_top = IsDlgButtonChecked(dialog, IDC_SETTINGS_ON_TOP) == BST_CHECKED;
             state->picture_in_picture = IsDlgButtonChecked(dialog, IDC_SETTINGS_PIP) == BST_CHECKED;
             state->config.auto_next = IsDlgButtonChecked(dialog, IDC_SETTINGS_AUTO_NEXT) == BST_CHECKED;
+            if (!state->config.save()) {
+                MessageBoxW(dialog, L"Не удалось сохранить настройки. Проверьте доступ к папке и повторите попытку.",
+                    L"NoxPlayer", MB_OK | MB_ICONERROR);
+                return TRUE;
+            }
             EndDialog(dialog, IDOK);
             return TRUE;
         }
@@ -200,10 +205,6 @@ void MainWindow::open_settings_dialog() {
     state.config = config_;
     state.picture_in_picture = modes_.pip();
     state.open_log = [this] { open_mpv_log(); };
-    if (playback_.ready()) {
-        state.config.volume = mpv_.state().volume;
-        state.config.speed = clamp_playback_speed(mpv_.state().speed);
-    }
 
     const auto result = run_player_dialog([&] {
         return DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_SETTINGS), hwnd_,
@@ -220,6 +221,5 @@ void MainWindow::open_settings_dialog() {
     apply_playback_settings();
     set_always_on_top(config_.always_on_top, false);
     set_picture_in_picture(state.picture_in_picture, false);
-    config_.save();
     overlay_.show_osd(std::format(L"Настройки сохранены (ОЗУ кэш: {} МБ)", config_.ram_cache_mb));
 }

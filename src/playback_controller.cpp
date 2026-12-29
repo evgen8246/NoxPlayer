@@ -2,6 +2,7 @@
 
 #include "playback_controller.hpp"
 #include "playback_options.hpp"
+#include "playback_events.hpp"
 #include "playback_format.hpp"
 
 void PlaybackController::engine_ready() {
@@ -19,8 +20,13 @@ void PlaybackController::shutdown() {
 void PlaybackController::persist_position() {
     const auto& state = mpv_.state();
     if (!current_local_.empty() && state.has_media) {
-        history_.remember(current_local_, state.time_pos, state.duration);
-        mpv_.write_watch_later();
+        if (completed_position(state.time_pos, state.duration)) {
+            if (!history_.remember(current_local_, state.duration, state.duration) && on_history_error) on_history_error();
+            mpv_.delete_watch_later(current_local_);
+        } else if (state.time_pos > 0.0 && state.duration > 0.0) {
+            if (!history_.remember(current_local_, state.time_pos, state.duration) && on_history_error) on_history_error();
+            mpv_.write_watch_later();
+        }
     }
     current_local_.clear();
 }
@@ -81,6 +87,11 @@ void PlaybackController::dispatch(SmtcAction action) {
 }
 
 void PlaybackController::end_of_file() {
+    if (!current_local_.empty()) {
+        const double duration = mpv_.state().duration;
+        if (duration > 0.0 && !history_.remember(current_local_, duration, duration) && on_history_error) on_history_error();
+        mpv_.delete_watch_later(current_local_);
+    }
     if (settings_.auto_next && queue_.next()) {
         load_current();
         mpv_.set_pause(false);
@@ -101,7 +112,7 @@ void PlaybackController::set_volume(double volume) {
 
 double PlaybackController::adjust_volume(double delta) {
     // The wheel changes the saved level without undoing mute.
-    const double target = clamp_volume(mpv_.state().volume + delta);
+    const double target = clamp_volume(settings_.volume + delta);
     mpv_.set_volume(target);
     settings_.volume = target;
     return target;

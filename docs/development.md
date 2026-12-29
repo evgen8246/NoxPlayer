@@ -4,6 +4,8 @@
 
 ## Сборка Windows x64
 
+После сборки `ctest` также проверяет очистку URL в журнале, восстановление геометрии окна с учётом DPI и повторный захват фона. Тест `backdrop-lifetime` пропускается, если Windows или графический драйвер не поддерживает захват.
+
 Нужны Visual Studio 2022 с рабочей нагрузкой C++ для классических приложений, Windows SDK, CMake 3.24 или новее и 7-Zip в `PATH`. Для установщика нужен Inno Setup 6. Откройте **x64 Native Tools Command Prompt** и из корня репозитория выполните:
 
 ```cmd
@@ -40,7 +42,7 @@ ISCC.exe "/DBridgeVersion=$version" installer-bridge.iss
 | [hud_layout.hpp](../src/hud_layout.hpp), [hud_layout.cpp](../src/hud_layout.cpp) | Расположение элементов HUD, стартового экрана и плейлиста, определение элемента под курсором |
 | [timeline_layout.cpp](../src/timeline_layout.cpp), [volume_popover.hpp](../src/volume_popover.hpp) | Координаты перемотки и миниатюр, наведение на панель громкости и перетаскивание ползунка |
 | [popup_content.hpp](../src/popup_content.hpp), [popup_layout.cpp](../src/popup_layout.cpp) | Порядок и состояние пунктов меню, размещение и прокрутка |
-| [browser_extension/](../browser_extension/) | Расширение Manifest V3 `NoxPlayer Bridge` v1.3.5 (`chrome.storage.session`, `onBeforeSendHeaders` + `onHeadersReceived`, выбор качества, помощник `install.bat`) |
+| [browser_extension/](../browser_extension/) | Расширение Manifest V3 `NoxPlayer Bridge` v1.3.6 (`chrome.storage.session`, `onBeforeSendHeaders` + `onHeadersReceived`, выбор качества, помощник `install.bat`) |
 | [mpv_engine.cpp](../src/mpv_engine.cpp), [playback_state.hpp](../src/playback_state.hpp) | Сеанс libmpv, открытие медиа и обработка событий |
 | [mpv_commands.cpp](../src/mpv_commands.cpp), [mpv_metadata.cpp](../src/mpv_metadata.cpp), [mpv_log.cpp](../src/mpv_log.cpp) | Управление воспроизведением, чтение свойств и освобождение узлов libmpv, журнал |
 | [playback_events.hpp](../src/playback_events.hpp), [playback_options.hpp](../src/playback_options.hpp), [playback_format.cpp](../src/playback_format.cpp) | Автопереход, буферизация, общие лимиты и форматирование |

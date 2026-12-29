@@ -18,6 +18,8 @@ public:
     std::function<void(std::wstring_view)> on_prepare;
     std::function<void(const std::wstring&)> on_title;
 
+    std::function<void()> on_history_error;
+
     bool ready() const { return ready_; }
     void engine_ready();
     void shutdown();

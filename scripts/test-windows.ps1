@@ -48,7 +48,24 @@ try {
     if ($ThumbnailTest) {
         $compareRelease = $env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_REF_TYPE -ne 'tag'
         & (Join-Path $PSScriptRoot 'measure-startup.ps1') -Player $Player -Video $first -CompareRelease:$compareRelease -IncludeSpaced:$compareRelease
-        & $ThumbnailTest $first (Join-Path $folder.FullName '10.mkv')
+        $transition = Join-Path $work 'transition.y4m'
+        $transitionStream = [IO.File]::Create($transition)
+        try {
+            $header = [Text.Encoding]::ASCII.GetBytes("YUV4MPEG2 W64 H64 F25:1 Ip A1:1 C420jpeg`n")
+            $transitionStream.Write($header, 0, $header.Length)
+            $dark = [byte[]]::new(6144)
+            $light = [byte[]]::new(6144)
+            for ($i = 0; $i -lt 6144; $i++) {
+                $dark[$i] = if ($i -lt 4096) { 16 } else { 128 }
+                $light[$i] = if ($i -lt 4096) { 235 } else { 128 }
+            }
+            for ($i = 0; $i -lt 175; $i++) {
+                $transitionStream.Write($frame, 0, $frame.Length)
+                $pixelsForFrame = if ($i -lt 50) { $dark } else { $light }
+                $transitionStream.Write($pixelsForFrame, 0, $pixelsForFrame.Length)
+            }
+        } finally { $transitionStream.Dispose() }
+        & $ThumbnailTest $first (Join-Path $folder.FullName '10.mkv') $transition
         if ($LASTEXITCODE -ne 0) { throw 'Thumbnail worker regression test failed.' }
     }
 

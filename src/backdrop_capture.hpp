@@ -19,6 +19,7 @@ public:
     // Every new frame invalidates the listener window.
     bool start(HWND source, HWND listener, ID3D11Device* device);
     void stop();
+    void reset();
     bool active() const { return session_ != nullptr; }
 
     // Takes the newest frame. Returns true when the surface changed.
@@ -29,9 +30,13 @@ public:
     POINT client_offset() const;
 
 private:
+    // Creating a capture item repeatedly can retain a Windows ALPC port per session.
+    Microsoft::WRL::ComPtr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem> item_;
+    HWND item_source_ = nullptr;
     HWND source_ = nullptr;
     ABI::Windows::Graphics::SizeInt32 size_{};
     EventRegistrationToken frame_token_{};
+    bool frame_handler_registered_ = false;
     Microsoft::WRL::ComPtr<ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice> device_;
     Microsoft::WRL::ComPtr<ABI::Windows::Graphics::Capture::IDirect3D11CaptureFramePool> pool_;
     Microsoft::WRL::ComPtr<ABI::Windows::Graphics::Capture::IGraphicsCaptureSession> session_;

@@ -2,7 +2,13 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cmath>
 #include <optional>
+
+inline bool completed_position(double position, double duration) {
+    return std::isfinite(position) && std::isfinite(duration) &&
+        position > 0.0 && duration > 0.0 && position >= duration - 0.5;
+}
 
 // mpv can repeat EOF while keep-open is active. Notify once, after draining
 // the event batch. A seek or media change cancels an unconsumed notification.

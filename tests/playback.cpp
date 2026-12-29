@@ -8,6 +8,11 @@
 #include <cassert>
 
 int main() {
+    assert(completed_position(119.966667, 120));
+    assert(completed_position(120, 120));
+    assert(!completed_position(12, 120));
+    assert(!completed_position(0, 0));
+    assert(!completed_position(0, 0.2));
     EndOfFile eof;
     eof.observe(true, false);
     assert(!eof.take_pending());

@@ -94,6 +94,14 @@ void MpvEngine::set_speed(double speed) {
     submit_property("speed", MPV_FORMAT_DOUBLE, &s);
 }
 
+void MpvEngine::apply_global_audio_settings(double volume, double speed) {
+    if (!mpv_) return;
+    double level = clamp_volume(volume);
+    double rate = clamp_playback_speed(speed);
+    mpv_set_property(mpv_, "volume", MPV_FORMAT_DOUBLE, &level);
+    mpv_set_property(mpv_, "speed", MPV_FORMAT_DOUBLE, &rate);
+}
+
 void MpvEngine::set_ram_cache_mb(int total_mb) {
     if (!mpv_) return;
     const auto& preset = ram_cache_preset(total_mb);
@@ -167,6 +175,13 @@ void MpvEngine::add_external_sub(std::wstring_view path) {
     const std::string utf8 = utf16_to_utf8(path);
     const char* cmd[] = {"sub-add", utf8.c_str(), "select", nullptr};
     submit_command(cmd);
+}
+
+void MpvEngine::delete_watch_later(const std::wstring& path) {
+    if (!mpv_ || path.empty()) return;
+    const std::string utf8 = utf16_to_utf8(path);
+    const char* cmd[] = {"delete-watch-later-config", utf8.c_str(), nullptr};
+    mpv_command(mpv_, cmd);
 }
 
 void MpvEngine::write_watch_later() {

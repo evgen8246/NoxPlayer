@@ -227,6 +227,11 @@ std::optional<MediaOpenRequest> IpcBridge::take_latest_request() {
     return std::exchange(pending_, std::nullopt);
 }
 
+std::vector<uint64_t> IpcBridge::take_cancelled_requests() {
+    std::lock_guard lock(pending_mutex_);
+    return std::exchange(cancelled_, {});
+}
+
 void IpcBridge::complete_request(uint64_t id, bool playing) {
     std::lock_guard lock(pending_mutex_);
     if (id == 0 || id != waiting_id_) return;
@@ -257,13 +262,17 @@ void IpcBridge::serve_client(HANDLE pipe, HANDLE io_done) {
         if (!confirm) return;
 
         const HANDLE events[] = {stop_event_, confirmation_event_};
-        const DWORD result = WaitForMultipleObjects(2, events, FALSE, kPlaybackTimeoutMs);
+        const DWORD result = WaitForMultipleObjects(2, events, FALSE, playback_timeout_ms_);
+        bool cancelled = false;
         {
             std::lock_guard lock(pending_mutex_);
-            waiting_id_ = 0;
-            if (pending_ && pending_->confirmation_id == id) pending_.reset();
             if (result == WAIT_OBJECT_0) return;
-            if (result != WAIT_OBJECT_0 + 1) {
+            // Completion and timeout may arrive together. Resolve under the same lock.
+            if (waiting_id_ == id) {
+                waiting_id_ = 0;
+                if (pending_ && pending_->confirmation_id == id) pending_.reset();
+                cancelled_.push_back(id);
+                cancelled = true;
                 response = R"({"ok":false,"error":"playback_timeout"})";
             } else if (playing_) {
                 response = R"({"ok":true,"status":"playing"})";
@@ -271,6 +280,7 @@ void IpcBridge::serve_client(HANDLE pipe, HANDLE io_done) {
                 response = R"({"ok":false,"error":"playback_failed"})";
             }
         }
+        if (cancelled && target_hwnd_) PostMessageW(target_hwnd_, notify_msg_, 0, 0);
     }
     if (!confirm) return;
     const ULONGLONG deadline = GetTickCount64() + kClientTimeoutMs;

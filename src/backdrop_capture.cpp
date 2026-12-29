@@ -66,12 +66,17 @@ bool BackdropCapture::start(HWND source, HWND listener, ID3D11Device* device) {
     ComPtr<capture::IGraphicsCaptureSession2> cursor;
     ComPtr<capture::IGraphicsCaptureSession3> border;
     ComPtr<capture::IGraphicsCaptureSession> session;
+    if (item_source_ != source) {
+        item_.Reset();
+        item_source_ = source;
+    }
     if (FAILED(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(), &inspectable)) ||
         FAILED(inspectable.As(&device_)) ||
         FAILED(RoGetActivationFactory(
             HStringReference(RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureItem).Get(),
             IID_PPV_ARGS(&items))) ||
-        FAILED(items->CreateForWindow(source, IID_PPV_ARGS(&item))) ||
+        (!item_ && FAILED(items->CreateForWindow(source, IID_PPV_ARGS(&item_)))) ||
+        FAILED(item_.CopyTo(&item)) ||
         FAILED(item->get_Size(&size_)) ||
         FAILED(RoGetActivationFactory(
             HStringReference(RuntimeClass_Windows_Graphics_Capture_Direct3D11CaptureFramePool).Get(),
@@ -91,8 +96,8 @@ bool BackdropCapture::start(HWND source, HWND listener, ID3D11Device* device) {
             InvalidateRect(listener, nullptr, FALSE);
             return S_OK;
         });
-    if (!on_frame || FAILED(pool_->add_FrameArrived(on_frame.Get(), &frame_token_)) ||
-        FAILED(session->StartCapture())) {
+    if (on_frame) frame_handler_registered_ = SUCCEEDED(pool_->add_FrameArrived(on_frame.Get(), &frame_token_));
+    if (!frame_handler_registered_ || FAILED(session->StartCapture())) {
         close(session);
         stop();
         return false;
@@ -103,7 +108,8 @@ bool BackdropCapture::start(HWND source, HWND listener, ID3D11Device* device) {
 }
 
 void BackdropCapture::stop() {
-    if (pool_ && frame_token_.value) pool_->remove_FrameArrived(frame_token_);
+    if (pool_ && frame_handler_registered_) pool_->remove_FrameArrived(frame_token_);
+    frame_handler_registered_ = false;
     frame_token_ = {};
     surface_.Reset();
     close(session_);
@@ -111,6 +117,13 @@ void BackdropCapture::stop() {
     close(pool_);
     device_.Reset();
     source_ = nullptr;
+    size_ = {};
+}
+
+void BackdropCapture::reset() {
+    stop();
+    item_.Reset();
+    item_source_ = nullptr;
 }
 
 bool BackdropCapture::update() {

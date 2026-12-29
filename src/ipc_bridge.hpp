@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include "media_request.hpp"
 
@@ -14,7 +15,8 @@ class IpcBridge {
 public:
     static constexpr const wchar_t* kPipeName = L"\\\\.\\pipe\\MiniPlayerIpc";
 
-    explicit IpcBridge(std::wstring_view server_pipe = kPipeName) : server_pipe_(server_pipe) {}
+    explicit IpcBridge(std::wstring_view server_pipe = kPipeName, DWORD playback_timeout_ms = 12000)
+        : server_pipe_(server_pipe), playback_timeout_ms_(playback_timeout_ms) {}
     ~IpcBridge();
 
     IpcBridge(const IpcBridge&) = delete;
@@ -32,6 +34,7 @@ public:
 
     std::optional<MediaOpenRequest> take_latest_request();
     void complete_request(uint64_t id, bool playing);
+    std::vector<uint64_t> take_cancelled_requests();
 
 private:
     static std::string send_json_to_pipe(const std::string& utf8_json);
@@ -41,6 +44,7 @@ private:
 
 
     const std::wstring server_pipe_;
+    const DWORD playback_timeout_ms_;
     HWND target_hwnd_ = nullptr;
     UINT notify_msg_ = 0;
     HANDLE stop_event_ = nullptr;  // Manual reset; interrupts every server wait.
@@ -48,6 +52,7 @@ private:
 
     std::mutex pending_mutex_;
     std::optional<MediaOpenRequest> pending_;
+    std::vector<uint64_t> cancelled_;
     HANDLE confirmation_event_ = nullptr;
     uint64_t next_confirmation_id_ = 0;
     uint64_t waiting_id_ = 0;

@@ -51,6 +51,11 @@ int main() {
     assert(ram_cache_preset(5000).forward_mb() == 768);
     assert(ram_cache_preset(512).readahead_seconds == 600);
     assert(clamp_volume(-1) == 0 && clamp_zoom(3) == 2);
+    for (const int percent : {75, 100, 125, 150, 200}) {
+        assert(zoom_percent(zoom_from_percent(percent)) == percent);
+    }
+    assert(std::abs(zoom_from_percent(150) - std::log2(1.5)) < 1e-9);
+    assert(zoom_from_percent(0) == 0 && zoom_percent(2) == 400);
     assert(clamp_playback_speed(std::numeric_limits<double>::quiet_NaN()) == 1);
     assert(format_speed_chip(1.25) == L"1,25×");
     assert(format_media_time(3601.9) == L"1:00:01");
