@@ -50,3 +50,40 @@ std::optional<UiRect> PopupLayout::hit_bounds(UiRect row) const {
     if (row.bottom <= row.top) return {};
     return transform.map(row);
 }
+
+void PopupLines::update(const PopupLayout& layout, ActivePopupMenu menu, const PlaybackState& state, int upscaler) {
+    lines_.clear();
+    if (layout.opacity <= 0.f) return;
+
+    float y = layout.clip.top - layout.scroll;
+    const auto& panel = layout.panel;
+    const auto header = [&](const wchar_t* title) {
+        const UiRect bounds{panel.left, y, panel.right, y + layout.header_height};
+        if (bounds.bottom > layout.clip.top && bounds.top < layout.clip.bottom)
+            lines_.push_back({PopupLine::Kind::Heading, bounds, title});
+        y = bounds.bottom;
+    };
+    const auto divider = [&] {
+        const UiRect bounds{panel.left + 16.f, y + 6.f, panel.right - 16.f, y + 7.f};
+        if (bounds.bottom > layout.clip.top && bounds.top < layout.clip.bottom)
+            lines_.push_back({PopupLine::Kind::Divider, bounds, {}});
+        y += layout.divider_height;
+    };
+    const auto row = [&](PopupAction action, double speed, int64_t id, const std::wstring& label,
+                         const std::wstring& hint, bool checked) {
+        const auto bounds = layout.row_at(y);
+        y = bounds.bottom;
+        if (auto hit = layout.hit_bounds(bounds))
+            lines_.push_back({PopupLine::Kind::Option, bounds, label, hint, checked, {action, speed, id}, *hit});
+    };
+    visit_popup_content(menu, state, upscaler, header, row, divider);
+}
+
+const PopupLine* PopupLines::at(float x, float y) const {
+    for (const auto& line : lines_) {
+        if (line.kind != PopupLine::Kind::Option) continue;
+        const auto& r = line.hit;
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return &line;
+    }
+    return nullptr;
+}

@@ -204,8 +204,6 @@ void OverlayWindow::set_home(bool visible) {
     target_popup_ = ActivePopupMenu::None;
     animation_.reset_popup();
     popup_scroll_y_ = 0.0f;
-    popup_rows_.clear();
-    hovered_popup_row_ = -1;
 }
 
 void OverlayWindow::set_playlist_open(bool open) {
@@ -317,7 +315,6 @@ void OverlayWindow::set_popup_menu(ActivePopupMenu menu) {
     if (target_popup_ != ActivePopupMenu::None) {
         dismiss_volume();
         active_popup_ = target_popup_;
-        hovered_popup_row_ = -1;
     }
 
     start_animation();
@@ -336,8 +333,6 @@ void OverlayWindow::step_animation() {
     animation_.advance(HudAnimation::Clock::now(), {opening, scrubbing_, playlist_open_});
     if (!opening && animation_.popup() == 0.f) {
         active_popup_ = ActivePopupMenu::None;
-        popup_rows_.clear();
-        hovered_popup_row_ = -1;
     }
 }
 

@@ -18,6 +18,7 @@ void OverlayWindow::layout_hud(float dip_w, float dip_h) {
     popup_layout_ = compute_popup_layout(hud_, dip_w, pip_, active_popup_, state_,
                                          animation_.popup(), popup_scroll_y_);
     if (popup_layout_.opacity > 0.f) popup_scroll_y_ = popup_layout_.scroll;
+    popup_lines_.update(popup_layout_, active_popup_, state_, upscaler_preset_);
     if (home_) home_layout_ = compute_home_layout(dip_w, dip_h, hud_.top_bar.bottom);
 }
 

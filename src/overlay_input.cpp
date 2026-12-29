@@ -43,8 +43,8 @@ void OverlayWindow::drag_owner(int hit) {
                  MAKELPARAM(cursor.x, cursor.y));
 }
 
-// Closing a menu redraws it and can invalidate popup_rows_. Keep the action by value.
-void OverlayWindow::activate_popup_row(PopupRowHit row) {
+// Closing a menu redraws it and can invalidate popup_lines_. Keep the action by value.
+void OverlayWindow::activate_popup_row(PopupCommand row) {
     set_popup_menu(ActivePopupMenu::None);
     switch (row.action) {
         case PopupAction::Speed:
@@ -200,16 +200,11 @@ bool OverlayWindow::on_timer(UINT_PTR timer) {
     }
 }
 
-int OverlayWindow::popup_row_at(float x, float y) const {
-    for (int i = 0; i < static_cast<int>(popup_rows_.size()); ++i) {
-        if (pt_in_rect(popup_rows_[i].rect, x, y)) return i;
-    }
-    return -1;
-}
-
 void OverlayWindow::on_mouse_move(D2D1_POINT_2F point) {
     const auto [x, y] = point;
     bool needs_render = hover_target(cursor_dip_.x, cursor_dip_.y) != hover_target(x, y);
+    if (active_popup_ != ActivePopupMenu::None)
+        needs_render |= popup_lines_.at(cursor_dip_.x, cursor_dip_.y) != popup_lines_.at(x, y);
     cursor_dip_ = point;
 
     if (pip_drag_origin_) {
@@ -255,12 +250,6 @@ void OverlayWindow::on_mouse_move(D2D1_POINT_2F point) {
         clear_preview_thumbnail();
     }
 
-    if (active_popup_ != ActivePopupMenu::None) {
-        const int hovered = popup_row_at(x, y);
-        needs_render |= hovered_popup_row_ != hovered;
-        hovered_popup_row_ = hovered;
-    }
-
     if (needs_render && window_shown_) render();
 }
 
@@ -268,11 +257,10 @@ void OverlayWindow::on_mouse_leave() {
     tracking_mouse_ = false;
     const bool needs_render =
         hover_target(cursor_dip_.x, cursor_dip_.y).button != HudButton::None ||
-        progress_hovered_ || volume_.visible() || hovered_popup_row_ != -1;
+        progress_hovered_ || volume_.visible() || popup_lines_.at(cursor_dip_.x, cursor_dip_.y);
     cursor_dip_ = {-1000.0f, -1000.0f};
     progress_hovered_ = false;
     volume_.leave();
-    hovered_popup_row_ = -1;
     if (!scrubbing_) clear_preview_thumbnail();
     if (needs_render && window_shown_) render();
 }
@@ -371,7 +359,7 @@ bool OverlayWindow::click_playlist(float x, float y) {
 
 bool OverlayWindow::click_popup(float x, float y) {
     if (active_popup_ == ActivePopupMenu::None || !pt_in_rect(popup_layout_.hit_panel, x, y)) return false;
-    if (const int row = popup_row_at(x, y); row >= 0) activate_popup_row(popup_rows_[row]);
+    if (const auto* line = popup_lines_.at(x, y)) activate_popup_row(line->command);
     return true;
 }
 

@@ -69,6 +69,34 @@ int main() {
     assert(tall.panel.bottom - tall.panel.top == 560);
     const float content = 3 * 28 + 2 * 13 + (50 + 1 + 2 + 2) * 34;
     assert(tracks.scroll == content - (tracks.clip.bottom - tracks.clip.top));
+    // A stationary pointer selects the row currently under it, including after a scroll.
+    PopupLines lines;
+    const auto update_tracks = [&](float scroll) {
+        const auto layout = compute_popup_layout(hud, 960, false, ActivePopupMenu::AudioSubtitles, state, 1, scroll);
+        lines.update(layout, ActivePopupMenu::AudioSubtitles, state, 0);
+    };
+    const float x = tracks.clip.left + 20;
+    const float y = tracks.clip.top + tracks.header_height + tracks.row_height * 0.5f;
+    update_tracks(0);
+    assert(!lines.at(x, tracks.clip.top + 5));
+    assert(lines.at(x, y) && lines.at(x, y)->command.action == PopupAction::Quality);
+    assert(lines.at(x, y)->command.track_id == 0 && !lines.at(x, y)->checked);
+    update_tracks(48);
+    assert(lines.at(x, y) && lines.at(x, y)->command.track_id == 1 && lines.at(x, y)->checked);
+    update_tracks(68);
+    assert(!lines.at(x, y)); // Audio heading.
+    update_tracks(9999);
+    const auto* last = lines.at(x, tracks.clip.bottom - 5);
+    assert(last && last->command.action == PopupAction::AddSubtitle);
+    assert(!lines.at(x, tracks.clip.bottom + 1));
+    assert(lines.visible().size() < state.audio_tracks.size());
+
+    lines.update(compact, ActivePopupMenu::Speed, state, 0);
+    const auto first = compact.transform.map(compact.row_at(compact.clip.top + compact.header_height));
+    const auto* option = lines.at(first.left + 1, first.top + 1);
+    assert(option && option->command.action == PopupAction::Speed && option->command.speed == kSpeedPresets.front());
+    lines.update({}, ActivePopupMenu::None, state, 0);
+    assert(lines.visible().empty() && !lines.at(first.left + 1, first.top + 1));
     assert(compute_popup_layout(hud, 960, false, ActivePopupMenu::None, state, 1, 0).opacity == 0);
     assert(compute_popup_layout({}, 960, false, ActivePopupMenu::Speed, state, 1, 0).opacity == 0);
 }

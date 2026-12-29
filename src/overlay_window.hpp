@@ -29,14 +29,6 @@
 #include "scrub_throttle.hpp"
 #include "thumb_cache.hpp"
 
-
-struct PopupRowHit {
-    PopupAction action;
-    double speed;
-    int64_t track_id;
-    D2D1_RECT_F rect;
-};
-
 class OverlayWindow {
 public:
     // The models outlive the overlay and are updated on the UI thread.
@@ -144,7 +136,6 @@ private:
     void click_home(float x, float y);
 
     D2D1_POINT_2F client_dip(LPARAM lp) const;
-    int popup_row_at(float x, float y) const;
     void request_thumbnail_at(double fraction);
     void begin_scrubbing(float x);
     void dismiss_volume();
@@ -161,7 +152,7 @@ private:
     void resize_swap_chain(UINT width, UINT height);
 
     void set_popup_menu(ActivePopupMenu menu);
-    void activate_popup_row(PopupRowHit row);
+    void activate_popup_row(PopupCommand row);
     void start_animation();
     void step_animation();
 
@@ -265,7 +256,6 @@ private:
     ActivePopupMenu active_popup_       = ActivePopupMenu::None;
     ActivePopupMenu target_popup_       = ActivePopupMenu::None;
     float           popup_scroll_y_     = 0.0f;
-    int             hovered_popup_row_  = -1;
     HudAnimation animation_;
 
     // Боковая панель плейлиста
@@ -279,7 +269,7 @@ private:
     HudLayout hud_;
     TimelineLayout timeline_;
     PopupLayout popup_layout_{};
-    std::vector<PopupRowHit> popup_rows_;
+    PopupLines popup_lines_;
 
     // GPU / D2D / DirectComposition / DirectWrite
     Microsoft::WRL::ComPtr<ID3D11Device> d3d_device_;

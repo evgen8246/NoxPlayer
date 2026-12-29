@@ -1,5 +1,9 @@
 #pragma once
 
+#include <optional>
+#include <string>
+#include <vector>
+
 #include "hud_layout.hpp"
 #include "popup_content.hpp"
 
@@ -19,3 +23,31 @@ struct PopupLayout {
 
 PopupLayout compute_popup_layout(const HudLayout& hud, float width, bool pip, ActivePopupMenu menu,
                                  const PlaybackState& state, float progress, float scroll);
+
+struct PopupCommand {
+    PopupAction action;
+    double speed;
+    int64_t track_id;
+};
+
+// A frame owns only visible labels. Replacing a track list cannot invalidate them.
+struct PopupLine {
+    enum class Kind { Heading, Divider, Option };
+    Kind kind;
+    UiRect bounds;
+    std::wstring label;
+    std::wstring hint{};
+    bool checked{};
+    PopupCommand command{};
+    UiRect hit{};
+};
+
+class PopupLines {
+public:
+    void update(const PopupLayout& layout, ActivePopupMenu menu, const PlaybackState& state, int upscaler);
+    const std::vector<PopupLine>& visible() const { return lines_; }
+    const PopupLine* at(float x, float y) const;
+
+private:
+    std::vector<PopupLine> lines_;
+};
