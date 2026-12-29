@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+
 #ifdef _WIN32
 #include <d2d1.h>
 using UiRect = D2D1_RECT_F;
@@ -49,3 +51,19 @@ struct HomeLayout {
 };
 
 HomeLayout compute_home_layout(float w, float h, float toolbar_bottom);
+
+enum class HudButton {
+    None, Playlist, Url, Settings, Minimize, Maximize, Close,
+    HomeUrl, File, Drop, Card, Add, Clear, Row,
+    ClosePip, Play, Speed, Tracks, Upscaler, Volume, Fullscreen
+};
+
+struct HudTarget {
+    HudButton button{};
+    std::size_t index{};
+    bool operator==(const HudTarget&) const = default;
+};
+
+HudButton top_button_at(const HudLayout& hud, float x, float y);
+HudButton playback_button_at(const HudLayout& hud, float x, float y);
+HudTarget home_target_at(const HomeLayout& home, std::size_t count, float x, float y);
