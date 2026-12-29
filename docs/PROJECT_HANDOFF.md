@@ -1,6 +1,6 @@
 # NoxPlayer — описание проекта, история стадий и handoff для разработки
 
-> **Актуальная версия:** `1.6.20` ([релиз v1.6.19](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.20))<br>
+> **Актуальная версия:** `1.6.20` ([релиз v1.6.20](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.20))<br>
 > **Реестр всех функций:** [docs/FEATURES.md](FEATURES.md)<br>
 
 > **Основная ветка** — `main`. Исходники выпуска закреплены тегом `v1.6.20`. Для сборки и проверки см. [руководство разработчика](development.md), для подключения Bridge 1.3.6 — [инструкцию расширения](../browser_extension/README.md).
@@ -8,6 +8,12 @@
 > **Назначение документа:** полная техническая точка входа для любого разработчика или AI-агента, продолжающего работу над NoxPlayer без контекста прошлых сессий.
 
 ---
+
+## С чего начать после перерыва
+
+1. Сверьте `git status -sb`, `git log -1 --oneline` и `git diff --stat v1.6.20..HEAD`. Для воспроизведения выпуска используйте тег. Для новых изменений берите свежий main с исправленными адресами тестовых пакетов.
+2. Найдите сценарий в [реестре](FEATURES.md), затем модуль в [архитектуре](../ARCHITECTURE.md) и [указателе исходников](SOURCE_INDEX.md). Причины решений и регрессии описаны в [истории рефакторинга](REFACTORING.md).
+3. Сверьте [отложенные проверки](deferred-checks.md). Для публикации расширения см. [карточку магазина](chrome-web-store.md) и [политику конфиденциальности](chrome-web-store-privacy.md). Для редактирования темы см. [редактор](../design/editor/README.md).
 
 ## 1. Общее описание и стек
 
@@ -35,104 +41,7 @@
 
 ## 2. Карта проекта и направление зависимостей
 
-```text
-NoxPlayer/
-├── CMakeLists.txt                # Проект CMake, переносимые тесты + NoxPlayer WIN32
-├── build_release.bat             # Сборка Release x64 и упаковка dist/
-├── installer.iss                 # Inno Setup 6 установщик (out_installer/, включает browser_extension/)
-├── installer-bridge.iss          # Отдельный установщик Bridge
-├── mpv.conf                      # Базовый конфиг libmpv + HLS/RAM-буфер + reconnect
-├── README.md                     # Пользовательское руководство
-├── RELEASE_NOTES.md              # Заметки к текущему релизу
-├── .github/workflows/windows.yml # CI: windows-2022, windows-2025, publish по тегу vX.Y.Z
-├── browser_extension/            # Расширение для Google Chrome и Яндекс Браузера NoxPlayer Bridge v1.3.6 (MV3)
-│   ├── manifest.json             # permissions: webRequest, tabs, scripting, nativeMessaging, storage
-│   ├── background.js             # Перехват .m3u8/.mpd, chrome.storage.session, фильтр типов webRequest
-│   ├── popup.html / popup.js     # UI списка потоков с логотипом NoxPlayer и защитой от двойного клика
-│   ├── install.bat / install.ps1 # Выбор браузера, поиск ID и регистрация Native Messaging
-│   └── README.md                 # Установка и регистрация расширения
-├── design/
-│   └── editor/                   # Интерактивный конструктор дизайна (index.html, theme.js, app.js, style.css)
-├── docs/
-│   ├── development.md            # Инструкция по сборке, тестам и выпуску
-│   ├── FEATURES.md               # Функции и соответствующие исходники
-│   ├── deferred-checks.md        # Проверки, для которых пока нет окружения
-│   ├── chrome-web-store.md       # Материалы для будущей публикации
-│   ├── chrome-web-store-privacy.md # Политика конфиденциальности Bridge
-│   └── PROJECT_HANDOFF.md        # Этот документ
-├── resources/
-│   ├── app.ico, app.manifest.in  # Иконка (16–256 px), PerMonitorV2, longPathAware
-│   ├── version.h.in              # Версия EXE из project() в CMakeLists.txt
-│   ├── NoxPlayer.rc, resource.h  # VS_VERSION_INFO, IDD_OPEN_URL, IDD_SETTINGS
-├── scripts/
-│   ├── setup-libmpv.ps1          # Загрузка проверенных по SHA-256 libmpv (и FFmpeg только для CI-тестов), генерация mpv.lib
-│   ├── setup-vulkan-loader.ps1   # Сборка Vulkan Loader из исходников
-│   ├── measure-startup.ps1       # Замеры отклика окна и начала воспроизведения
-│   ├── update-player.ps1         # Проверка версии, загрузка и проверка установщика
-│   ├── package-chrome-extension.ps1 # ZIP для магазина
-│   ├── test-installed-bridge.cjs  # Проверка установленного моста в браузере
-│   ├── test-windows.ps1          # E2E-проверки на PowerShell 7 (плейлист, скраб, миниатюры, HTTP/HTTPS URL)
-│   └── test-installer.ps1        # Проверка чистой установки, удаления и обновления с 1.1.0 и 1.6.14
-├── src/
-│   ├── main.cpp                  # wWinMain: CLI-флаги --native-host и --register-browser <ID>
-│   ├── app_config.hpp/.cpp       # player.ini и конфигурационный каталог
-│   ├── design_theme.hpp          # Константы цветов, прозрачности и геометрии темы (по theme.js)
-│   ├── window_appearance.hpp/.cpp # Оформление диалогов (размытый фон из оверлея, поля, кнопки, переключатели)
-│   ├── overlay_glass.cpp         # Стекло темы: размытие фона, тени, блик, фон диалогов
-│   ├── backdrop_capture.hpp/.cpp # Кадр видео под HUD (Windows.Graphics.Capture)
-│   ├── recent.hpp/.cpp           # История недавних локальных видео
-│   ├── player_settings.hpp/.cpp  # Переносимый разбор и запись настроек
-│   ├── playback_options.hpp      # Лимиты и пресеты буфера, скорости, громкости, масштаба
-│   ├── playback_format.hpp/.cpp  # Форматирование времени, скорости и перемотки
-│   ├── browser_registration.cpp  # Регистрация Native Messaging для текущего пользователя
-│   ├── media_request.hpp/.cpp    # Разбор запроса Bridge и проверка URL
-│   ├── ipc_bridge.hpp/.cpp       # Native Messaging (Win32 ReadFile/WriteFile, UTF-8/Unicode JSON) + Named Pipe
-│   ├── main_window.hpp/.cpp      # Главное окно, цикл сообщений, автоскрытие курсора
-│   ├── main_window_layout.cpp    # Геометрия окна, fullscreen, расчёт перекрытия Z-order и мини-окно (PiP)
-│   ├── main_window_playback.cpp  # Смена медиа, SMTC, taskbar и автопереход
-│   ├── main_window_commands.cpp  # Контекстное меню ПКМ, диалоги файлов/субтитров, зум, громкость
-│   ├── main_window_url.cpp       # Диалог открытия прямой HTTP/HTTPS-ссылки (IDD_OPEN_URL)
-│   ├── main_window_settings.cpp  # Диалог настроек (IDD_SETTINGS), живое применение лимитов ОЗУ-кэша
-│   ├── mpv_engine.hpp/.cpp       # Сеанс libmpv: load_file, load_stream, обработка событий
-│   ├── startup_clock.hpp         # Единая точка отсчёта времени с входа в wWinMain
-│   ├── mpv_startup.cpp           # Фоновая загрузка DLL и инициализация libmpv
-│   ├── mpv_commands.cpp          # Команды воспроизведения, перемотка и кэш
-│   ├── mpv_metadata.cpp          # Чтение дорожек, глав и состояния кэша
-│   ├── mpv_log.cpp               # Журнал libmpv
-│   ├── playback_events.hpp       # Уведомления о конце файла и буферизации
-│   ├── playback_state.hpp        # Чистые структуры состояния (без Win32/libmpv)
-│   ├── overlay_window.hpp/.cpp   # Жизненный цикл оверлея, анимации, DPI, миниатюра
-│   ├── overlay_graphics.cpp      # D3D11, DXGI, D2D1.1, DirectComposition, кэш кистей
-│   ├── overlay_draw.cpp          # Геометрия HUD, компактная верхняя панель, мини-окно, ползунок громкости, тултипы, OSD
-│   ├── overlay_home.cpp          # Стартовая страница, карточки недавних видео и зона перетаскивания
-│   ├── overlay_menus.cpp         # Всплывающие меню (скорость, аудио/субтитры с обрезкой/скроллом) и панель плейлиста
-│   ├── playlist_viewport.hpp     # Диапазон видимых строк и координаты выбора
-│   ├── overlay_input.cpp         # Ввод мыши, скраббинг, ресайз за 8 краёв/углов окна
-│   ├── playback_queue.hpp/.cpp   # Открытие, добавление в очередь и отмена импорта
-│   ├── playlist_import.hpp/.cpp  # Подготовка элементов плейлиста
-│   ├── media_import.hpp/.cpp     # Фоновое сканирование папок с отменой
-│   ├── media_inputs.hpp/.cpp     # Фильтрация расширений, натуральная сортировка
-│   ├── playlist_model.hpp/.cpp   # Очередь воспроизведения
-│   ├── http_media_url.hpp/.cpp   # Валидация HTTP/HTTPS URL и формирование отображаемого заголовка
-│   ├── scrub_throttle.hpp        # Троттлинг перемотки (50 мс) + немедленные Begin/Commit
-│   ├── smtc_controller.hpp/.cpp  # WinRT SMTC ABI
-│   ├── taskbar_progress.hpp/.cpp # ITaskbarList3
-│   ├── thumb_cache.hpp/.cpp      # LRU-кэш BGRA-кадров (shared_ptr)
-│   ├── thumb_decoder.hpp/.cpp    # Ленивый libmpv (MPV_RENDER_API_TYPE_SW) для миниатюр
-│   ├── thumb_generator.hpp/.cpp  # Поток генерации миниатюр с поколениями кэша
-│   ├── thumbnail_request.hpp     # Допустимые пути и интервалы для миниатюр
-│   └── win_util.hpp/.cpp         # UTF-8/UTF-16 и current_exe_path()
-└── tests/
-    ├── extension_background.test.js # Обнаружение и передача потоков
-    ├── playlist.cpp              # Очередь и импорт
-    ├── media_request.cpp         # Проверка входных данных Bridge
-    ├── quality.cpp               # Выбор качества
-    ├── ipc_bridge.cpp            # Связь с плеером в Windows
-    ├── thumbnail_cache.cpp       # Кэш миниатюр
-    └── thumbnails.cpp            # Миниатюры libmpv на видеофикстурах
-```
-
----
+[Карта модулей](../ARCHITECTURE.md) описывает потоки данных. [Поиск по файлам](SOURCE_INDEX.md) охватывает также тесты, ресурсы, сценарии и расширение. Главные точки сборки — [CMake](../CMakeLists.txt), [пакет Windows](../build_release.bat), [установщик](../installer.iss) и [Bridge](../installer-bridge.iss).
 
 ## 3. История стадий разработки
 
@@ -171,6 +80,7 @@ NoxPlayer/
 | Окно и мини-плеер | `1.6.17` | Оконный запуск, минимальный размер, адаптивная стартовая страница, восстановление видео под HUD, стилизованный индикатор загрузки. |
 | Обновление в настройках | `1.6.18` | Статус, подтверждение и ошибки в диалоге. Итог установки сохраняется, если диалог закрылся. |
 | Карточки и блики | `1.6.19` | Реальные кадры из файлов в истории и блики при наведении на кнопки. |
+| Рефакторинг и аудит | `1.6.20` | [Модули, исправления и проверки](REFACTORING.md). Bridge 1.3.6. |
 
 Подробности по версиям собраны в [истории изменений](../RELEASE_NOTES.md).
 
@@ -191,7 +101,7 @@ ctest --test-dir build-release -C Release --output-on-failure
 
 ### E2E и релиз
 - `scripts/test-windows.ps1` использует C# 7-синтаксис в `Add-Type` (`out Rect rect`), поэтому запускается **через PowerShell 7 (`pwsh`)**, а не Windows PowerShell 5.1.
-- Тег формата `vX.Y.Z` автоматически запускает `.github/workflows/windows.yml`: сборка на `windows-2022` и `windows-2025`, core-тесты, Inno Setup, портативный ZIP, smoke-тесты, чистая установка/удаление, проверка отдельного установщика Bridge и обновления с `1.1.0` и `1.6.14`, `SHA256SUMS.txt` и публикация релиза.
+- Тег формата `vX.Y.Z` автоматически запускает `.github/workflows/windows.yml`: сборка на `windows-2022` и `windows-2025`, core-тесты, Inno Setup, портативный ZIP, smoke-тесты, чистая установка/удаление, проверка отдельного установщика Bridge и обновления с `1.1.0`, `1.6.14` и `1.6.19`, `SHA256SUMS.txt` и публикация релиза.
 
 ---
 

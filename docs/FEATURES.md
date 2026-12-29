@@ -65,7 +65,7 @@
 | `recent.txt` | История незаконченных локальных видео (до 4 карточек на старте). |
 | `update-result.ini` | Результат подтверждённой установки при закрытых настройках. Читается при следующем открытии настроек. |
 | `stream_cache/` | Временные файлы дискового кэша URL. |
-| `native_host.json`, `native_host.bat` | Регистрация Native Messaging host (`com.miniplayer.bridge`). |
+| `native_host_chrome.json`, `native_host.json`, `native_host.bat` | Регистрация Native Messaging host (`com.miniplayer.bridge`). |
 | `mpv.log`, `mpv.log.old` | Текущий и предыдущий журналы `libmpv`. |
 
 ## 6. Тесты и CI/CD
@@ -75,3 +75,9 @@
 - [Тест расширения](../tests/extension_background.test.js) запускается через Node.js. [test-installer.ps1](../scripts/test-installer.ps1) вызывает [test-installed-bridge.cjs](../scripts/test-installed-bridge.cjs) при передаче пути к браузеру.
 - [Тест геометрии](../tests/window_geometry.cpp) проверяет восстановление окна, [тест журнала](../tests/log_redaction.cpp) проверяет очистку URL, а [тест захвата](../tests/backdrop_lifetime.cpp) измеряет число дескрипторов и GDI-объектов после повторных сеансов.
 - **GitHub Actions (`.github/workflows/windows.yml`)** собирает и проверяет проект на `windows-2022` и `windows-2025`. По тегу `vX.Y.Z` публикуются `NoxPlayer_Setup_X.Y.Z.exe`, `NoxPlayer-portable-win-x64.zip`, `NoxPlayer_Bridge_Setup.exe`, `NoxPlayer-Bridge-extension.zip`, `NoxPlayer-Bridge-Chrome-Web-Store.zip` и `SHA256SUMS.txt`.
+
+## Совместимость профиля 1.6.20
+
+[Сериализация настроек](../src/player_settings.cpp) записывает `win_x`, `win_y`, `win_w`, `win_h`, `always_on_top`, `auto_next`, `ram_cache_mb`, `upscaler`, `volume` и `speed`. Ключ always_on_top управляет автоматическим мини-окном. Ручной режим вызывается клавишей I. Старт происходит в обычном окне. Дисковый кэш URL включён постоянно.
+
+Громкость и скорость общие для профиля. При диагностике продолжения просмотра проверяйте и recent.txt, и watch_later. Для конечных положительных значений времени и длительности [completed_position](../src/playback_events.hpp) считает просмотр завершённым за 0,5 секунды до конца. [Контроллер](../src/playback_controller.cpp) удаляет позицию libmpv, а [история](../src/recent.cpp) исключает завершённые записи при загрузке и сохранении.

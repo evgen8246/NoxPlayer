@@ -109,11 +109,12 @@ CMake собирает переносимое ядро `nox_core` для при�
 Для быстрой проверки расширения выполните `node tests/extension_background.test.js`. Для проверки регистрации и передачи видео в Chrome на чистой Windows используйте PowerShell 7 и Node.js. Для генерации видео нужен `third_party/mpv/bin/ffmpeg.exe` из `scripts/setup-libmpv.ps1`. После сборки обоих установщиков из корня проекта выполните
 
 ```powershell
-$installer = (Resolve-Path ./out_installer/NoxPlayer_Setup_1.6.19.exe).Path
+$installer = (Resolve-Path ./out_installer/NoxPlayer_Setup_1.6.20.exe).Path
 $bridgeInstaller = (Resolve-Path ./out_installer/NoxPlayer_Bridge_Setup.exe).Path
 $chrome = "$env:ProgramFiles/Google/Chrome/Application/chrome.exe"
 ./scripts/test-installer.ps1 -Installer $installer -BridgeInstaller $bridgeInstaller -Browser $chrome
 ./scripts/test-installer.ps1 -Installer $installer -Browser $chrome -Upgrade -UpgradeFrom 1.6.14
+./scripts/test-installer.ps1 -Installer $installer -Browser $chrome -Upgrade -UpgradeFrom 1.6.19
 ```
 
 Сценарии Яндекс Браузера вынесены в [отложенные проверки](deferred-checks.md).
@@ -126,10 +127,22 @@ cmake --build build-tests
 ctest --test-dir build-tests --output-on-failure
 ```
 
-[Windows CI](../.github/workflows/windows.yml) собирает Release x64 на Windows Server 2022 и 2025. Тесты охватывают распакованный портативный пакет, установленную копию, двойной клик для входа и выхода из полного экрана, кнопку плейлиста в развёрнутом окне, миниатюры через `libmpv`, перетаскивание ползунка громкости в обычном окне и мини-плеере, перемотку и возобновление просмотра. Диалог URL проверяется на локальном HTTP-видео, HTTP 404 и HTTPS с недоверенным сертификатом. Также проверяются запись и удаление временного кэша, чистая установка, удаление и отдельная установка и удаление Bridge, обновление плеера с 1.1.0 на Server 2022 и с 1.6.14 и 1.6.19 на Server 2025. Скрипт `scripts/test-windows.ps1` запускается через **PowerShell 7 (`pwsh`)**. [Сборки по тегу v1.6.19](https://github.com/evgen8246/NoxPlayer/actions/workflows/windows.yml?query=branch%3Av1.6.19)
+[Windows CI](../.github/workflows/windows.yml) собирает Release x64 на Windows Server 2022 и 2025. Тесты охватывают распакованный портативный пакет, установленную копию, двойной клик для входа и выхода из полного экрана, кнопку плейлиста в развёрнутом окне, миниатюры через `libmpv`, перетаскивание ползунка громкости в обычном окне и мини-плеере, перемотку и возобновление просмотра. Диалог URL проверяется на локальном HTTP-видео, HTTP 404 и HTTPS с недоверенным сертификатом. Также проверяются запись и удаление временного кэша, чистая установка, удаление и отдельная установка и удаление Bridge, обновление плеера с 1.1.0 на Server 2022 и с 1.6.14 и 1.6.19 на Server 2025. Скрипт `scripts/test-windows.ps1` запускается через **PowerShell 7 (`pwsh`)**. [Проверки выпуска 1.6.20](https://github.com/evgen8246/NoxPlayer/actions/runs/52590463746)
 
 Для ручного QA на физических ПК остаются аппаратные медиакнопки, видеокарты, мониторы с разным DPI, дорожки и внешние субтитры. Сканирование папок отменяется между файловыми операциями. Если сетевой вызов завис в ОС, закрытие может ждать его возврата.
 
 ## Выпуск
 
 Обновите версию в `project()` файла CMakeLists.txt и заметки к выпуску. Ресурсы EXE и манифест получают версию из CMake, установщик — из собранного EXE. После проверок тег `vX.Y.Z` запускает сборку и публикацию. GitHub Actions публикует оба установщика, портативный ZIP, два ZIP расширения и `SHA256SUMS.txt` только после прохождения обеих Windows-сборок и сверки SHA‑256. Пакеты для публикации берутся из сборки Windows Server 2022.
+
+## Повторная проверка старых выпусков
+
+В GitHub Releases сохранены [1.0.0](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.0.0) и [1.6.20](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.20). Для промежуточных версий используйте `git tag --list` и `git show <тег>:<путь>`. Старые адреса тестовых файлов внутри тега v1.6.20 после очистки релизов недоступны. Для повторения CI используйте скрипты из main начиная с 17c3216. [Прогон после переноса](https://github.com/evgen8246/NoxPlayer/actions/runs/52594458450).
+
+| Файл в v1.0.0 | Назначение | Где закреплён SHA‑256 |
+|---|---|---|
+| NoxPlayer-test-baseline-1.3.0-win-x64.zip | Сравнение времени запуска | [measure-startup.ps1](../scripts/measure-startup.ps1) |
+| NoxPlayer-test-baseline-setup-1.1.0.exe | Обновление на Server 2022 | [test-installer.ps1](../scripts/test-installer.ps1) |
+| NoxPlayer_Setup_1.6.14.exe и NoxPlayer_Setup_1.6.19.exe | Обновления на Server 2025 | [test-installer.ps1](../scripts/test-installer.ps1) |
+
+Перед переносом этих файлов сверяйте хеши, обновляйте ссылки в обоих скриптах и проверяйте CI по push в main. При сборке по тегу сравнение времени запуска с архивом пропускается. Для автообновления важны метка Latest у выпуска плеера, имя установщика и запись о нём в SHA256SUMS.txt.

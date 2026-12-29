@@ -1,5 +1,9 @@
 # NoxPlayer
 
+## Документация проекта
+
+[Возвращение к разработке](docs/PROJECT_HANDOFF.md) · [Возможности и данные](docs/FEATURES.md) · [Архитектура](ARCHITECTURE.md) · [Указатель и Graphify](docs/SOURCE_INDEX.md) · [Рефакторинг](docs/REFACTORING.md) · [Сборка и выпуск](docs/development.md) · [Ручные проверки](docs/deferred-checks.md) · [История версий](RELEASE_NOTES.md)
+
 <img src="resources/logo.png" width="96" height="96" alt="Логотип NoxPlayer">
 
 Нативный видеоплеер для Windows x64 с интерфейсом Win32 и DirectX. Воспроизводит локальные файлы, видео по прямым HTTP/HTTPS-ссылкам и HLS/DASH-потоки из браузера (включая Kodik) через libmpv.
