@@ -130,33 +130,16 @@ int OverlayWindow::hit_test_resize_border(float dip_x, float dip_y) const {
     return HTNOWHERE;
 }
 
-int OverlayWindow::hover_target_id(float x, float y) const {
-    if (pt_in_rect(hud_.playlist_btn, x, y)) return 1;
-    if (pt_in_rect(hud_.url_btn, x, y)) return 2;
-    if (pt_in_rect(hud_.settings_btn, x, y)) return 3;
-    for (int i = 0; i < 3; ++i) {
-        if (pt_in_rect(hud_.win_buttons[i], x, y)) return 4 + i;
-    }
-    if (home_) {
-        if (pt_in_rect(home_layout_.url, x, y)) return 20;
-        if (pt_in_rect(home_layout_.file, x, y)) return 21;
-        if (pt_in_rect(home_layout_.drop, x, y)) return 22;
-        if (auto index = home_card_at(x, y)) return 30 + static_cast<int>(*index);
-        return 0;
-    }
+HudTarget OverlayWindow::hover_target(float x, float y) const {
+    const auto top = top_button_at(hud_, x, y);
+    if (top != HudButton::None) return {top};
+    if (home_) return home_target_at(home_layout_, recent_.items().size(), x, y);
     if (playlist_open_) {
-        if (pt_in_rect(playlist_add_btn_rect_, x, y)) return 50;
-        if (pt_in_rect(playlist_clear_btn_rect_, x, y)) return 51;
-        if (const auto row = playlist_row_at(x, y)) return 1000 + static_cast<int>(*row);
+        if (pt_in_rect(playlist_add_btn_rect_, x, y)) return {HudButton::Add};
+        if (pt_in_rect(playlist_clear_btn_rect_, x, y)) return {HudButton::Clear};
+        if (const auto row = playlist_row_at(x, y)) return {HudButton::Row, *row};
     }
-    if (pt_in_rect(hud_.play_capsule, x, y)) return 60;
-    if (pt_in_rect(hud_.speed_chip, x, y)) return 61;
-    if (pt_in_rect(hud_.av_btn, x, y)) return 62;
-    if (pt_in_rect(hud_.ai_btn, x, y)) return 66;
-    if (pt_in_rect(hud_.vol_btn, x, y)) return 63;
-    if (pt_in_rect(hud_.fs_btn, x, y)) return 64;
-    if (pt_in_rect(hud_.pip_close_btn, x, y)) return 65;
-    return 0;
+    return {playback_button_at(hud_, x, y)};
 }
 
 LRESULT CALLBACK OverlayWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -267,7 +250,7 @@ int OverlayWindow::popup_row_at(float x, float y) const {
 
 void OverlayWindow::on_mouse_move(D2D1_POINT_2F point) {
     const auto [x, y] = point;
-    bool needs_render = hover_target_id(cursor_dip_.x, cursor_dip_.y) != hover_target_id(x, y);
+    bool needs_render = hover_target(cursor_dip_.x, cursor_dip_.y) != hover_target(x, y);
     cursor_dip_ = point;
 
     if (pip_drag_origin_) {
@@ -325,7 +308,7 @@ void OverlayWindow::on_mouse_move(D2D1_POINT_2F point) {
 void OverlayWindow::on_mouse_leave() {
     tracking_mouse_ = false;
     const bool needs_render =
-        hover_target_id(cursor_dip_.x, cursor_dip_.y) != 0 ||
+        hover_target(cursor_dip_.x, cursor_dip_.y).button != HudButton::None ||
         progress_hovered_ || vol_hovered_ || hovered_popup_row_ != -1;
     cursor_dip_ = {-1000.0f, -1000.0f};
     progress_hovered_ = false;
@@ -442,17 +425,18 @@ bool OverlayWindow::click_volume_popover(float x, float y) {
 }
 
 bool OverlayWindow::click_top_bar_button(float x, float y) {
-    if (pt_in_rect(hud_.playlist_btn, x, y)) {
+    const auto button = top_button_at(hud_, x, y);
+    if (button == HudButton::Playlist) {
         toggle_playlist();
-    } else if (pt_in_rect(hud_.settings_btn, x, y)) {
+    } else if (button == HudButton::Settings) {
         if (on_open_settings) on_open_settings();
-    } else if (pt_in_rect(hud_.url_btn, x, y)) {
+    } else if (button == HudButton::Url) {
         if (on_open_url) on_open_url(false);
-    } else if (pt_in_rect(hud_.win_buttons[0], x, y)) {
+    } else if (button == HudButton::Minimize) {
         if (on_minimize) on_minimize();
-    } else if (pt_in_rect(hud_.win_buttons[1], x, y)) {
+    } else if (button == HudButton::Maximize) {
         if (on_maximize_restore) on_maximize_restore();
-    } else if (pt_in_rect(hud_.win_buttons[2], x, y)) {
+    } else if (button == HudButton::Close) {
         if (on_close) on_close();
     } else {
         return false;
@@ -461,42 +445,37 @@ bool OverlayWindow::click_top_bar_button(float x, float y) {
 }
 
 void OverlayWindow::click_home(float x, float y) {
-    if (pt_in_rect(home_layout_.url, x, y)) {
+    const auto target = home_target_at(home_layout_, recent_.items().size(), x, y);
+    if (target.button == HudButton::HomeUrl) {
         if (on_open_url) on_open_url(true);
         return;
     }
-    if (pt_in_rect(home_layout_.file, x, y) || pt_in_rect(home_layout_.drop, x, y)) {
+    if (target.button == HudButton::File || target.button == HudButton::Drop) {
         if (on_open_file) on_open_file();
         return;
     }
-    if (auto index = home_card_at(x, y)) {
-        if (on_recent) on_recent(recent_.items()[*index].path);
+    if (target.button == HudButton::Card) {
+        if (on_recent) on_recent(recent_.items()[target.index].path);
         return;
     }
     if (owner_hwnd_) drag_owner(HTCAPTION);
 }
 
-std::optional<size_t> OverlayWindow::home_card_at(float x, float y) const {
-    for (size_t i = 0; i < recent_.items().size() && i < std::size(home_layout_.cards); ++i) {
-        if (pt_in_rect(home_layout_.cards[i].bounds, x, y)) return i;
-    }
-    return std::nullopt;
-}
-
 bool OverlayWindow::click_controls(float x, float y) {
-    if (pip_ && pt_in_rect(hud_.pip_close_btn, x, y)) {
+    const auto button = playback_button_at(hud_, x, y);
+    if (pip_ && button == HudButton::ClosePip) {
         if (on_close_pip) on_close_pip();
-    } else if (pt_in_rect(hud_.play_capsule, x, y)) {
+    } else if (button == HudButton::Play) {
         if (on_toggle_play) on_toggle_play();
-    } else if (pt_in_rect(hud_.speed_chip, x, y)) {
+    } else if (button == HudButton::Speed) {
         set_popup_menu(ActivePopupMenu::Speed);
-    } else if (pt_in_rect(hud_.av_btn, x, y)) {
+    } else if (button == HudButton::Tracks) {
         set_popup_menu(ActivePopupMenu::AudioSubtitles);
-    } else if (pt_in_rect(hud_.ai_btn, x, y)) {
+    } else if (button == HudButton::Upscaler) {
         set_popup_menu(ActivePopupMenu::Upscaler);
-    } else if (pt_in_rect(hud_.vol_btn, x, y)) {
+    } else if (button == HudButton::Volume) {
         if (on_toggle_mute) on_toggle_mute();
-    } else if (pt_in_rect(hud_.fs_btn, x, y)) {
+    } else if (button == HudButton::Fullscreen) {
         const auto& toggle = pip_ ? on_exit_pip : on_toggle_fullscreen;
         if (toggle) toggle();
     } else {

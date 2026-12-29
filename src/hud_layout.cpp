@@ -151,3 +151,41 @@ HomeLayout compute_home_layout(float w, float h, float toolbar_bottom) {
     out.formats = box(0, center+29, width, 18);
     return out;
 }
+
+namespace {
+bool contains(const UiRect& r, float x, float y) {
+    return r.left < r.right && r.top < r.bottom &&
+           x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+}
+
+HudButton top_button_at(const HudLayout& hud, float x, float y) {
+    if (contains(hud.playlist_btn, x, y)) return HudButton::Playlist;
+    if (contains(hud.url_btn, x, y)) return HudButton::Url;
+    if (contains(hud.settings_btn, x, y)) return HudButton::Settings;
+    if (contains(hud.win_buttons[0], x, y)) return HudButton::Minimize;
+    if (contains(hud.win_buttons[1], x, y)) return HudButton::Maximize;
+    if (contains(hud.win_buttons[2], x, y)) return HudButton::Close;
+    return HudButton::None;
+}
+
+HudButton playback_button_at(const HudLayout& hud, float x, float y) {
+    if (contains(hud.pip_close_btn, x, y)) return HudButton::ClosePip;
+    if (contains(hud.play_capsule, x, y)) return HudButton::Play;
+    if (contains(hud.speed_chip, x, y)) return HudButton::Speed;
+    if (contains(hud.av_btn, x, y)) return HudButton::Tracks;
+    if (contains(hud.ai_btn, x, y)) return HudButton::Upscaler;
+    if (contains(hud.vol_btn, x, y)) return HudButton::Volume;
+    if (contains(hud.fs_btn, x, y)) return HudButton::Fullscreen;
+    return HudButton::None;
+}
+
+HudTarget home_target_at(const HomeLayout& home, std::size_t count, float x, float y) {
+    if (contains(home.url, x, y)) return {HudButton::HomeUrl};
+    if (contains(home.file, x, y)) return {HudButton::File};
+    if (contains(home.drop, x, y)) return {HudButton::Drop};
+    for (std::size_t i = 0; i < count && i < std::size(home.cards); ++i) {
+        if (contains(home.cards[i].bounds, x, y)) return {HudButton::Card, i};
+    }
+    return {};
+}

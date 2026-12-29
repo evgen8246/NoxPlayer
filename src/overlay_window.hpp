@@ -220,7 +220,7 @@ private:
 
     double fraction_from_x(float dip_x) const;
     int hit_test_resize_border(float dip_x, float dip_y) const;
-    int hover_target_id(float x, float y) const;
+    HudTarget hover_target(float x, float y) const;
     std::wstring chapter_title_at(double seconds) const;
 
     static constexpr UINT_PTR kTimerOsdHide     = 42;
@@ -262,7 +262,6 @@ private:
     const PlaybackState& state_;
     const PlaylistModel& playlist_;
     const RecentVideos& recent_;
-    std::optional<size_t> home_card_at(float x, float y) const;
     bool fullscreen_ = false;
     bool maximized_ = false;
     bool pip_ = false;

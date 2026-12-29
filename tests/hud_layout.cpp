@@ -19,6 +19,18 @@ int main() {
     const auto compact = compute_home_layout(800, 500, 66);
     assert(compact.cards[0].frame.left == 40 && compact.cards[0].frame.top == 152);
     assert(compact.cards[3].frame.right == 760 && compact.drop.bottom == 470);
+    const auto& last = compact.cards[3].bounds;
+    assert(home_target_at(compact, 3, last.left, last.top).button == HudButton::None);
+    assert((home_target_at(compact, 10, last.left, last.top) == HudTarget{HudButton::Card, 3}));
+    assert(home_target_at(compact, 0, compact.file.left, compact.file.top).button == HudButton::File);
+    const auto normal = compute_hud_layout({960, 600});
+    assert(top_button_at(normal, normal.settings_btn.left, normal.settings_btn.top) == HudButton::Url);
+    assert(top_button_at(normal, normal.settings_btn.left + 1, normal.settings_btn.top) == HudButton::Settings);
+    assert(playback_button_at(normal, normal.play_capsule.left, normal.play_capsule.top) == HudButton::Play);
+    const auto pipLayout = compute_hud_layout({480, 320, true});
+    assert(top_button_at(pipLayout, 0, 0) == HudButton::None);
+    assert(playback_button_at(pipLayout, pipLayout.pip_close_btn.right, pipLayout.pip_close_btn.top) == HudButton::ClosePip);
+    assert(playback_button_at(pipLayout, 0, 0) == HudButton::None);
     for (float w : {480.f, 800.f, 960.5f, 1280.f, 3840.f}) {
         for (float h : {320.f, 500.f, 600.5f, 720.f, 2160.f}) {
             const auto top = compute_hud_layout({w, h}).top_bar.bottom;
