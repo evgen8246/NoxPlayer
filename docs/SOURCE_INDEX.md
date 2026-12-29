@@ -148,27 +148,27 @@
 [src/window_modes.cpp](../src/window_modes.cpp) — Переходы между режимами окна и восстановление размеров | `WindowModes::normal_bounds`, `WindowModes::enter_pip`, `WindowModes::leave_pip`, `WindowModes::toggle_fullscreen` | window_modes.hpp
 [src/window_modes.hpp](../src/window_modes.hpp) | `WindowModes` | —
 [tests/backdrop_lifetime.cpp](../tests/backdrop_lifetime.cpp) | `pump`, `run_capture_test`, `main` | backdrop_capture.hpp
-[tests/extension_background.test.js](../tests/extension_background.test.js) — Проверка модуля обнаружение и передача потоков | `load` | —
+[tests/extension_background.test.js](../tests/extension_background.test.js) — Обнаружение и передача потоков | `load` | —
 [tests/http_media_url.cpp](../tests/http_media_url.cpp) | `main` | http_media_url.hpp
 [tests/hud_animation.cpp](../tests/hud_animation.cpp) | `main` | hud_animation.hpp, popup_layout.hpp, timeline_layout.hpp
 [tests/hud_layout.cpp](../tests/hud_layout.cpp) | `empty`, `inside`, `main` | hud_layout.hpp
-[tests/ipc_bridge.cpp](../tests/ipc_bridge.cpp) — Проверка модуля связь с плеером в Windows | `connect`, `send`, `send_confirmed`, `wait_request`, `main` | ipc_bridge.hpp
+[tests/ipc_bridge.cpp](../tests/ipc_bridge.cpp) — Связь с плеером в Windows | `connect`, `send`, `send_confirmed`, `wait_request`, `main` | ipc_bridge.hpp
 [tests/json_text.cpp](../tests/json_text.cpp) | `main` | json_text.hpp
 [tests/launch_inputs.cpp](../tests/launch_inputs.cpp) | `main` | launch_inputs.hpp
-[tests/log_redaction.cpp](../tests/log_redaction.cpp) — Проверка модуля очистка адресов для журнала | `main` | log_redaction.hpp
-[tests/media_request.cpp](../tests/media_request.cpp) — Проверка модуля проверка входных данных Bridge | `ascii`, `main` | media_request.hpp
+[tests/log_redaction.cpp](../tests/log_redaction.cpp) — Очистка адресов для журнала | `main` | log_redaction.hpp
+[tests/media_request.cpp](../tests/media_request.cpp) — Проверка входных данных Bridge | `ascii`, `main` | media_request.hpp
 [tests/overlay_frame.cpp](../tests/overlay_frame.cpp) | `main` | overlay_frame.hpp
-[tests/overlay_input.cpp](../tests/overlay_input.cpp) — Проверка модуля ввод мыши, скраббинг, ресайз за 8 краёв/углов окна | `check_volume`, `main` | overlay_window.hpp
+[tests/overlay_input.cpp](../tests/overlay_input.cpp) — Ввод мыши, скраббинг, ресайз за 8 краёв/углов окна | `check_volume`, `main` | overlay_window.hpp
 [tests/playback.cpp](../tests/playback.cpp) | `main` | playback_events.hpp, playback_state.hpp
-[tests/playlist.cpp](../tests/playlist.cpp) — Проверка модуля очередь и импорт | `main` | media_import.hpp, media_inputs.hpp, playlist_model.hpp, playback_queue.hpp, playlist_viewport.hpp
+[tests/playlist.cpp](../tests/playlist.cpp) — Очередь и импорт | `main` | media_import.hpp, media_inputs.hpp, playlist_model.hpp, playback_queue.hpp, playlist_viewport.hpp
 [tests/popup_content.cpp](../tests/popup_content.cpp) | `main` | popup_layout.hpp
-[tests/quality.cpp](../tests/quality.cpp) — Проверка модуля выбор качества | `main` | quality.hpp, hls_loader.hpp
+[tests/quality.cpp](../tests/quality.cpp) — Выбор качества | `main` | quality.hpp, hls_loader.hpp
 [tests/recent.cpp](../tests/recent.cpp) | `main` | recent.hpp, app_config.hpp
 [tests/scrub_throttle.cpp](../tests/scrub_throttle.cpp) | `main` | scrub_throttle.hpp
 [tests/settings.cpp](../tests/settings.cpp) | `main` | upscaler_shaders.hpp, player_settings.hpp, playback_format.hpp
 [tests/single_instance.cpp](../tests/single_instance.cpp) | `window_proc`, `forward_from_second`, `main` | single_instance.hpp
-[tests/thumbnail_cache.cpp](../tests/thumbnail_cache.cpp) — Проверка модуля кэш миниатюр | `frame`, `main` | thumb_cache.hpp, thumbnail_request.hpp
-[tests/thumbnails.cpp](../tests/thumbnails.cpp) — Проверка модуля миниатюры libmpv на видеофикстурах | `wmain` | thumb_generator.hpp, thumb_decoder.hpp, home_frame_loader.hpp
+[tests/thumbnail_cache.cpp](../tests/thumbnail_cache.cpp) — Кэш миниатюр | `frame`, `main` | thumb_cache.hpp, thumbnail_request.hpp
+[tests/thumbnails.cpp](../tests/thumbnails.cpp) — Миниатюры libmpv на видеофикстурах | `wmain` | thumb_generator.hpp, thumb_decoder.hpp, home_frame_loader.hpp
 [tests/timeline_layout.cpp](../tests/timeline_layout.cpp) | `main` | timeline_layout.hpp
 [tests/volume_popover.cpp](../tests/volume_popover.cpp) | `exercise`, `main` | volume_popover.hpp
 [tests/window_geometry.cpp](../tests/window_geometry.cpp) | `main` | window_geometry.hpp
