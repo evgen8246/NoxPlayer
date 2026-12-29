@@ -172,3 +172,46 @@
 [tests/timeline_layout.cpp](../tests/timeline_layout.cpp) | `main` | timeline_layout.hpp
 [tests/volume_popover.cpp](../tests/volume_popover.cpp) | `exercise`, `main` | volume_popover.hpp
 [tests/window_geometry.cpp](../tests/window_geometry.cpp) | `main` | window_geometry.hpp
+
+## Сборка, конфигурация, документация и ресурсы
+
+Остальные файлы репозитория на момент сверки. Служебные файлы .gitkeep сохраняют структуру каталогов до установки зависимостей.
+
+- [.gitignore](../.gitignore)
+- [AGENTS.md](../AGENTS.md)
+- [CMakeLists.txt](../CMakeLists.txt)
+- [README.md](../README.md)
+- [RELEASE_NOTES.md](../RELEASE_NOTES.md)
+- [browser_extension/README.md](../browser_extension/README.md)
+- [browser_extension/icon-128.png](../browser_extension/icon-128.png)
+- [browser_extension/icon-16.png](../browser_extension/icon-16.png)
+- [browser_extension/icon-32.png](../browser_extension/icon-32.png)
+- [browser_extension/icon-48.png](../browser_extension/icon-48.png)
+- [build_release.bat](../build_release.bat)
+- [design/editor/README.md](../design/editor/README.md)
+- [design/editor/assets/city.jpg](../design/editor/assets/city.jpg)
+- [design/editor/assets/fields.jpg](../design/editor/assets/fields.jpg)
+- [design/editor/assets/mountains.jpg](../design/editor/assets/mountains.jpg)
+- [docs/FEATURES.md](../docs/FEATURES.md)
+- [docs/PROJECT_HANDOFF.md](../docs/PROJECT_HANDOFF.md)
+- [docs/REFACTORING.md](../docs/REFACTORING.md)
+- [docs/SOURCE_INDEX.md](../docs/SOURCE_INDEX.md)
+- [docs/chrome-web-store-privacy.md](../docs/chrome-web-store-privacy.md)
+- [docs/chrome-web-store.md](../docs/chrome-web-store.md)
+- [docs/deferred-checks.md](../docs/deferred-checks.md)
+- [docs/development.md](../docs/development.md)
+- [installer-bridge.iss](../installer-bridge.iss)
+- [installer.iss](../installer.iss)
+- [mpv.conf](../mpv.conf)
+- [resources/app.ico](../resources/app.ico)
+- [resources/app.manifest.in](../resources/app.manifest.in)
+- [resources/logo.png](../resources/logo.png)
+- [resources/version.h.in](../resources/version.h.in)
+- [shaders/ANIME4K-LICENSE.txt](../shaders/ANIME4K-LICENSE.txt)
+- [third_party/LICENSE.LGPL](../third_party/LICENSE.LGPL)
+- [third_party/MPV-COPYRIGHT](../third_party/MPV-COPYRIGHT)
+- [third_party/THIRD_PARTY.md](../third_party/THIRD_PARTY.md)
+- [third_party/mpv/README.txt](../third_party/mpv/README.txt)
+- [third_party/mpv/bin/.gitkeep](../third_party/mpv/bin/.gitkeep)
+- [third_party/mpv/include/mpv/.gitkeep](../third_party/mpv/include/mpv/.gitkeep)
+- [third_party/mpv/lib/.gitkeep](../third_party/mpv/lib/.gitkeep)
