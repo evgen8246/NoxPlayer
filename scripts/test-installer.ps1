@@ -25,13 +25,13 @@ try {
     if ($Upgrade) {
         $baseline = Join-Path $work "NoxPlayer_Setup_$UpgradeFrom.exe"
         if ($UpgradeFrom -eq '1.6.19') {
-            $asset = 'v1.6.19/NoxPlayer_Setup_1.6.19.exe'
+            $asset = 'v1.0.0/NoxPlayer_Setup_1.6.19.exe'
             $hash = '737dc2ac270254d03aed493095895d84b878a040b2b6038c71fc49e0fcfe74d8'
         } elseif ($UpgradeFrom -eq '1.6.14') {
-            $asset = 'v1.6.14/NoxPlayer_Setup_1.6.14.exe'
+            $asset = 'v1.0.0/NoxPlayer_Setup_1.6.14.exe'
             $hash = '8878e6bdb9be0d85cdb67492899bff82744a7d978a35ffb8e3dfa2608aa910bd'
         } else {
-            $asset = 'v1.6.3/NoxPlayer-test-baseline-setup-1.1.0.exe'
+            $asset = 'v1.0.0/NoxPlayer-test-baseline-setup-1.1.0.exe'
             $hash = '6e3acd18772b5ed12f4b171b314f2c74117c75dd2238bb64af78ad15549521bd'
         }
         Invoke-WebRequest -Uri "https://github.com/evgen8246/NoxPlayer/releases/download/$asset" -OutFile $baseline
