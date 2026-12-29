@@ -139,7 +139,7 @@ ctest --test-dir build-tests --output-on-failure
 
 ## Повторная проверка старых выпусков
 
-При предыдущей очистке GitHub Releases были сохранены [1.0.0](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.0.0) и [1.6.20](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.20). Для промежуточных версий используйте `git tag --list` и `git show <тег>:<путь>`. Старые адреса тестовых файлов внутри тега v1.6.20 после очистки релизов недоступны. Для повторения CI используйте скрипты из main начиная с 17c3216. [Прогон после переноса](https://github.com/evgen8246/NoxPlayer/actions/runs/52594458450).
+Сегодняшний выпуск — [1.6.21](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.21). В списке выпусков также остаются [1.0.0](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.0.0) и [1.6.20](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.20). Для версий без страницы выпуска используйте `git tag --list` и `git show <тег>:<путь>`. Старые адреса тестовых файлов внутри тега v1.6.20 после очистки релизов недоступны. Для повторения CI используйте скрипты из main начиная с 17c3216. [Прогон после переноса](https://github.com/evgen8246/NoxPlayer/actions/runs/52594458450).
 
 | Файл в v1.0.0 | Назначение | Где закреплён SHA‑256 |
 |---|---|---|
