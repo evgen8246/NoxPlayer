@@ -197,8 +197,13 @@ public static class NoxSmokeWindow {
             return monitors.Count;
         } finally {
             if (IsIconic(owner)) ShowWindowAsync(owner, 9);
-            SetWindowPos(owner, IntPtr.Zero, original.Left, original.Top, 0, 0,
-                         0x4000 | 0x0010 | 0x0004 | 0x0001);
+            // ExercisePipTransitions must not capture the last monitor's temporary position.
+            if (!SetWindowPos(owner, IntPtr.Zero, original.Left, original.Top, 0, 0,
+                              0x4000 | 0x0010 | 0x0004 | 0x0001) ||
+                !WaitForWindow(() => !IsIconic(owner) && GetWindowRect(owner, out Rect restored) &&
+                    restored.Left == original.Left && restored.Top == original.Top &&
+                    OverlayAligned(owner, overlay)))
+                throw new Exception($"Restore after minimize: owner {Bounds(owner)}, HUD {Bounds(overlay)}, expected origin {original.Left},{original.Top}");
         }
     }
 
