@@ -44,7 +44,7 @@ function streamLabel(tab, stream, index) {
   const format = stream.type || (resolution ? "" : stream.quality);
   return {
     title: shortPageTitle(tab?.title),
-    details: [`e${episode ?? index + 1}`, format].filter(Boolean).join(" · "),
+    details: [`e${episode ?? index + 1}`, format, stream.sourceHost].filter(Boolean).join(" · "),
     usesListPosition: episode === null,
     quality: resolution || "Качество не указано"
   };

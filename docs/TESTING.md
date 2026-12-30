@@ -57,7 +57,7 @@
 Для быстрой проверки расширения выполните `node tests/extension_background.test.js`. Для проверки регистрации и передачи видео в Chrome на чистой Windows используйте PowerShell 7 и Node.js. Для генерации видео нужен `third_party/mpv/bin/ffmpeg.exe` из `scripts/setup-libmpv.ps1`. После сборки обоих установщиков из корня проекта выполните
 
 ```powershell
-$installer = (Resolve-Path ./out_installer/NoxPlayer_Setup_1.6.21.exe).Path
+$installer = (Resolve-Path ./out_installer/NoxPlayer_Setup_1.6.22.exe).Path
 $bridgeInstaller = (Resolve-Path ./out_installer/NoxPlayer_Bridge_Setup.exe).Path
 $chrome = "$env:ProgramFiles/Google/Chrome/Application/chrome.exe"
 ./scripts/test-installer.ps1 -Installer $installer -BridgeInstaller $bridgeInstaller -Browser $chrome

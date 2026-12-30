@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NoxPlayer VERSION 1.6.21 LANGUAGES CXX)
+project(NoxPlayer VERSION 1.6.22 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

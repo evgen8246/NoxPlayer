@@ -1,5 +1,5 @@
 const NATIVE_HOST_NAME = "com.miniplayer.bridge";
-const MAX_STREAMS_PER_TAB = 3;
+const MAX_STREAMS_PER_TAB = 24;
 const STORAGE_PREFIX = "tab_";
 
 // In-memory cache backed by chrome.storage.session so streams survive MV3 service worker restarts.
@@ -15,7 +15,8 @@ async function getStreams(tabId) {
     const key = storageKey(tabId);
     const data = await chrome.storage.session.get(key);
     const stored = Array.isArray(data[key]) ? data[key] : [];
-    const list = stored.slice(0, MAX_STREAMS_PER_TAB);
+    const list = stored.filter((stream) => !isSegmentUrl(stream.url));
+    trimStreams(list);
     if (stored.length > list.length) {
       await saveStreams(tabId, list);
     } else {
@@ -113,7 +114,9 @@ function urlPath(url) {
 
 // Media segments are pieces of a stream, never something to open on their own.
 function isSegmentUrl(url) {
-  return /\.(ts|m4s|m4f|m4a|m4v|cmfv|cmfa|aac|vtt|srt)$/i.test(urlPath(url));
+  const path = urlPath(url);
+  return /\.(ts|m4s|m4f|m4a|m4v|cmfv|cmfa|aac|vtt|srt)$/i.test(path) ||
+    /\/(?:init(?:ialization)?(?:[-_.]\w+)*|(?:part|chunk|seg(?:ment)?)[-_.]?\d+(?:[-_.]\w+)*)\.mp4$/i.test(path);
 }
 
 function isHttpUrl(url) {
@@ -151,12 +154,20 @@ function detectQualityTag(url, fallbackTag) {
     path.match(/\/(2160|1440|1080|720|480|360|240)(?=[./_:]|$)/i) ||
     url.match(/[?&](?:quality|height|resolution)=(2160|1440|1080|720|480|360|240)p?(?=[&#]|$)/i);
   if (m) return `${m[1]}p`;
-  if (/master|index|playlist/i.test(url)) return "Master HLS";
-  const lower = url.toLowerCase();
-  if (lower.includes(".mpd") || fallbackTag === "DASH") return "DASH";
-  if (lower.includes(".mp4") || fallbackTag === "MP4") return "MP4";
-  if (lower.includes(".webm") || fallbackTag === "WEBM") return "WEBM";
-  return fallbackTag || "HLS";
+  const format = fallbackTag || (/\.(mpd|mp4|webm)(?:[?#]|$)/i.exec(url)?.[1] || "HLS").toUpperCase();
+  if (format === "MPD") return "DASH";
+  return format === "HLS" && /master|index|playlist/i.test(path) ? "Master HLS" : format;
+}
+
+function trimStreams(list) {
+  // Keep the newest source and preferentially retain adaptive manifests.
+  while (list.length > MAX_STREAMS_PER_TAB) {
+    let index = list.findLastIndex((s) => !["HLS", "DASH"].includes(s.type) &&
+      !/\.(m3u8|mpd)$/i.test(urlPath(s.url)));
+    if (index <= 0) index = list.findLastIndex((s) => s.type !== "DASH" &&
+      s.quality !== "Master HLS" && !/\.mpd$/i.test(urlPath(s.url)));
+    list.splice(index > 0 ? index : -1, 1);
+  }
 }
 
 function updateBadge(tabId, count) {
@@ -171,25 +182,28 @@ async function currentDocument(tabId, frameId, documentId) {
   if (!documentId || frameId == null || frameId < 0) return false;
   try {
     const frame = await chrome.webNavigation.getFrame({ tabId, frameId });
-    return frame?.documentId === documentId && (!frame.documentLifecycle || frame.documentLifecycle === "active");
+    return frame?.documentId === documentId && (!frame.documentLifecycle || frame.documentLifecycle === "active")
+      ? frame : null;
   } catch (_) {
     return false;
   }
 }
 
 async function recordStream({ tabId, url, documentId }, { sourceUrl, headers, frameId, state }, type) {
-  if (tabStates.get(tabId) !== state || state.navigating || state.frames.has(frameId) ||
-      !(await currentDocument(tabId, frameId, documentId))) return;
+  if (tabStates.get(tabId) !== state || state.navigating || state.frames.has(frameId)) return;
+  const frame = await currentDocument(tabId, frameId, documentId);
+  if (!frame) return;
+  const sourceHost = new URL(frameId && isHttpUrl(frame.url) ? frame.url : url).hostname;
   const list = [...(await getStreams(tabId))];
   if (tabStates.get(tabId) !== state || state.navigating || state.frames.has(frameId)) return;
   const existingIdx = list.findIndex((item) => item.url === url && item.documentId === documentId);
-  const entry = { url, sourceUrl, documentId, frameId, ...headers, type, quality: detectQualityTag(url, type), timestamp: Date.now() };
+  const entry = { url, sourceUrl, sourceHost, documentId, frameId, ...headers, type, quality: detectQualityTag(url, type), timestamp: Date.now() };
 
   if (existingIdx >= 0) {
     list.splice(existingIdx, 1);
   }
   list.unshift(entry);
-  list.splice(MAX_STREAMS_PER_TAB);
+  trimStreams(list);
 
   await saveStreams(tabId, list);
   updateBadge(tabId, list.length);
@@ -335,29 +349,39 @@ function sendNativeStream(payload) {
 // Addresses that differ only in the resolution are one video. Returns them as
 // "720p<TAB>url" lines, or "" when there is nothing to choose between.
 const QUALITY_IN_PATH = /\/(2160|1440|1080|720|480|360|240)p?(?=[./_:]|$)/i;
+const QUALITY_PARAM = /^(quality|height|resolution)$/i;
+
+function variantKey(url) {
+  const parsed = new URL(url);
+  const pathMatch = parsed.pathname.match(QUALITY_IN_PATH);
+  let quality = pathMatch?.[1];
+  if (pathMatch) parsed.pathname = parsed.pathname.replace(QUALITY_IN_PATH, "/*");
+  for (const [key, value] of [...parsed.searchParams]) {
+    if (/^t$/i.test(key)) parsed.searchParams.delete(key);
+    if (!QUALITY_PARAM.test(key)) continue;
+    const match = value.match(/^(2160|1440|1080|720|480|360|240)p?$/i);
+    if (!match || (quality && quality !== match[1])) return null;
+    quality = match[1];
+    if (pathMatch) parsed.searchParams.delete(key);
+    else parsed.searchParams.set(key, "*");
+  }
+  parsed.searchParams.sort();
+  parsed.hash = "";
+  return quality ? { quality, shape: parsed.href } : null;
+}
 
 function qualityVariants(chosen, streams) {
-  const shape = (url) => {
-    const parsed = new URL(url);
-    parsed.pathname = parsed.pathname.replace(QUALITY_IN_PATH, "/*");
-    // Only known quality and transient playback parameters may differ.
-    for (const key of [...parsed.searchParams.keys()]) {
-      if (/^(quality|height|resolution|t)$/i.test(key)) parsed.searchParams.delete(key);
-    }
-    parsed.searchParams.sort();
-    parsed.hash = "";
-    return parsed.href;
-  };
-  if (!QUALITY_IN_PATH.test(urlPath(chosen.url))) return "";
+  const selected = variantKey(chosen.url);
+  if (!selected) return "";
 
   const byQuality = new Map();
   for (const stream of [chosen, ...streams]) {
     if (chosen.documentId !== stream.documentId) continue;
     // The player reuses these headers when switching URL.
     if (!Object.keys(NO_HEADERS).every((key) => (chosen[key] || "") === (stream[key] || ""))) continue;
-    const match = urlPath(stream.url).match(QUALITY_IN_PATH);
-    if (match && shape(stream.url) === shape(chosen.url) && !byQuality.has(match[1])) {
-      byQuality.set(match[1], stream.url);
+    const variant = variantKey(stream.url);
+    if (variant?.shape === selected.shape && !byQuality.has(variant.quality)) {
+      byQuality.set(variant.quality, stream.url);
     }
   }
   if (byQuality.size < 2) return "";

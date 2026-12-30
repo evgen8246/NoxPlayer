@@ -1,6 +1,6 @@
 # NoxPlayer — реестр всех реализованных функций
 
-> **Актуальная версия:** `1.6.21` · **Расширение:** `NoxPlayer Bridge 1.3.7` (Manifest V3)
+> **Актуальная версия:** `1.6.22` · **Расширение:** `NoxPlayer Bridge 1.3.8` (Manifest V3)
 > **Назначение файла:** единая карта возможностей проекта для быстрого и глубокого погружения разработчиков и AI-агентов.
 
 ---
@@ -53,7 +53,7 @@
 | SMTC (системные медиакнопки) | [smtc_controller.cpp](../src/smtc_controller.cpp) | Управление воспроизведением с клавиатуры и оверлея Windows через WinRT ABI. |
 | Прогресс на панели задач | [taskbar_progress.cpp](../src/taskbar_progress.cpp) | `ITaskbarList3`: прогресс и состояние (воспроизведение / пауза). |
 | Native Messaging + регистрация браузера | [browser_registration.cpp](../src/browser_registration.cpp), [ipc_bridge.cpp](../src/ipc_bridge.cpp), [main.cpp](../src/main.cpp) | `--native-host` запускает обмен с браузером. `--register-browser <ID>` создаёт native_host.json и native_host.bat для Chrome и Edge. `--register-chrome-store <ID>` регистрирует native_host_chrome.json с прямым запуском EXE в Chrome. Обе регистрации используют HKCU. |
-| Расширение `NoxPlayer Bridge 1.3.7` | [browser_extension/background.js](../browser_extension/background.js), [manifest.json](../browser_extension/manifest.json), [popup.js](../browser_extension/popup.js) | MV3, перехват `.m3u8`/`.mpd`/`.mp4`/`.webm` и ответов по `Content-Type` (`onHeadersReceived`), включая вложенные `iframe` (Kodik, Yummy и др.). Сохраняет `Referer`/`Origin`/`User-Agent`/`Cookie`, фильтрует сегменты, передаёт варианты качества, ставит видео в браузере на паузу после подтверждения запуска потока в плеере. |
+| Расширение `NoxPlayer Bridge 1.3.8` | [browser_extension/background.js](../browser_extension/background.js), [manifest.json](../browser_extension/manifest.json), [popup.js](../browser_extension/popup.js) | MV3, перехват `.m3u8`/`.mpd`/`.mp4`/`.webm` и ответов по `Content-Type` (`onHeadersReceived`), включая вложенные `iframe` (Kodik, Yummy и др.). Показывает до 24 источников на вкладку и домен плеера. Сохраняет `Referer`/`Origin`/`User-Agent`/`Cookie`, фильтрует сегменты, передаёт варианты качества, ставит видео в браузере на паузу после подтверждения запуска потока в плеере. |
 | Настройка Bridge | [Установщик плеера](../installer.iss), [отдельный установщик](../installer-bridge.iss), [помощник](../browser_extension/install.ps1) | В мастере плеера выбор доступен до установки, в отдельном мастере — на последней странице. Помощник открывает страницу расширений Chrome или Яндекс Браузера, ищет ID до двух минут после запроса загрузки и регистрирует Native Messaging. [Первое подключение](../browser_extension/README.md) требует подтверждения в браузере. |
 
 ## 5. Хранилище конфигурации (`%APPDATA%\MiniPlayer\` или `NOXPLAYER_CONFIG_DIR`)

@@ -18,7 +18,8 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
     webRequest: { onBeforeSendHeaders: event('send'), onHeadersReceived: event('receive'), onCompleted: event('completed'), onErrorOccurred: event('errored') },
     webNavigation: {
       onBeforeNavigate: event('beforeNavigate'), onCommitted: event('committed'), onErrorOccurred: event('navError'),
-      getFrame: async ({frameId}) => ({ documentId: frameId === 0 ? documentId : 'child-' + frameId })
+      getFrame: async ({frameId}) => ({ documentId: frameId === 0 ? documentId : 'child-' + frameId,
+        url: frameId ? 'https://kodikplayer.com/season/123?private=1' : 'https://site/' })
     },
     tabs: { onRemoved: event('removed'), onUpdated: event('updated') },
     runtime: {
@@ -108,26 +109,47 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
     bridge.request(`https://cdn/${name}`, 'text/plain')();
   }
   list = await bridge.streams();
-  assert.strictEqual(list.length, 3);
+  assert.strictEqual(list.length, 4);
   assert.strictEqual(list[0].quality, 'DASH');
 
-  // Newer streams replace the oldest entries, regardless of format.
-  for (let i = 0; i < 40; i++) bridge.request(`https://cdn/part${i}.mp4`, 'video/mp4')();
+  await bridge.clear();
+  bridge.request('https://cdn/index.mpd', 'application/dash+xml')();
+  assert.strictEqual((await bridge.streams())[0].quality, 'DASH');
+  bridge.request('https://cdn/master.m3u8', 'application/x-mpegurl')();
+  for (const name of ['init.mp4', 'part1.mp4', 'part2.mp4?x=1', 'chunk-003.mp4', 'segment_42.mp4']) {
+    bridge.request('https://cdn/' + name, 'video/mp4')();
+  }
+  assert.strictEqual((await bridge.streams()).length, 2);
+  for (let i = 0; i < 40; i++) bridge.request('https://cdn/movie' + i + '.mp4', 'video/mp4')();
   list = await bridge.streams();
-  assert.deepStrictEqual(Array.from(list, (s) => s.url),
-    [39, 38, 37].map((i) => `https://cdn/part${i}.mp4`));
-
-  // Seeing the same URL again updates its position without adding a duplicate.
-  bridge.request('https://cdn/part37.mp4', 'video/mp4')();
+  assert.strictEqual(list.length, 24);
+  assert.deepStrictEqual(Array.from(list.slice(-2), s => s.url),
+    ['https://cdn/master.m3u8', 'https://cdn/index.mpd']);
+  bridge.request('https://cdn/movie37.mp4', 'video/mp4')();
   list = await bridge.streams();
-  assert.deepStrictEqual(Array.from(list, (s) => s.url),
-    [37, 39, 38].map((i) => `https://cdn/part${i}.mp4`));
+  assert.strictEqual(list.length, 24);
+  assert.strictEqual(list[0].url, 'https://cdn/movie37.mp4');
+  assert.strictEqual(list.filter(s => s.url.endsWith('movie37.mp4')).length, 1);
+  for (let i = 0; i < 30; i++) bridge.request('https://cdn/video' + i + '.m3u8', 'application/x-mpegurl')();
+  assert.deepStrictEqual(Array.from((await bridge.streams()).slice(-2), s => s.url),
+    ['https://cdn/master.m3u8', 'https://cdn/index.mpd']);
 
-  // A list saved by an older version is trimmed in storage as well.
-  const previous = {tab_1: [5, 4, 3, 2, 1].map((i) => ({url: `https://cdn/old${i}.mp4`}))};
-  assert.deepStrictEqual(Array.from(await load(previous).streams(), (s) => s.url),
-    [5, 4, 3].map((i) => `https://cdn/old${i}.mp4`));
-  assert.strictEqual(previous.tab_1.length, 3);
+  const previous = {tab_1: [{url: 'https://cdn/init.mp4'}, {url: 'https://cdn/video.mp4'}]};
+  assert.strictEqual((await load(previous).streams()).length, 1);
+  assert.strictEqual(previous.tab_1[0].url, 'https://cdn/video.mp4');
+
+  for (const key of ['quality', 'height', 'resolution']) {
+    const query = load();
+    for (const value of ['360', '480', '720p', '1080']) {
+      query.request('https://cdn/master.m3u8?ep=5&' + key + '=' + value, 'application/x-mpegurl')();
+    }
+    query.request('https://cdn/master.m3u8?ep=6&' + key + '=240', 'application/x-mpegurl')();
+    const choices = await query.streams();
+    const variants = (await query.open(choices[2])).variants.split('\n');
+    assert.strictEqual(variants.length, 4);
+    assert.strictEqual(variants[0], '720p\t' + choices[2].url);
+    assert.strictEqual((await query.open(choices[0])).variants, '');
+  }
 
   await bridge.clear();
   assert.strictEqual((await bridge.streams()).length, 0);
@@ -235,6 +257,9 @@ function load(store = {}, nativeResponse = { ok: true, status: "playing" }) {
 
   const labels = fs.readFileSync(path.join(__dirname, '../browser_extension/stream-label.js'), 'utf8');
   const streamLabel = vm.runInNewContext(labels + '\nstreamLabel', {URL});
+  const embedded = load();
+  embedded.request('https://cdn/master.m3u8', 'application/x-mpegurl', '', 1, 4)();
+  assert.strictEqual(streamLabel({}, (await embedded.streams())[0], 0).details, 'e1 · HLS · kodikplayer.com');
   const examples = [
     [{title: 'Смотреть Путешествие — 2 сезон 7 серия онлайн'},
       {url: 'https://cdn.test/stream/720p.m3u8?token=hidden', type: 'HLS', quality: '720p'},
