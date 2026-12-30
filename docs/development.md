@@ -112,11 +112,15 @@ CMake собирает переносимое ядро `nox_core` для при�
 
 ## Выпуск
 
-Обновите версию в `project()` файла CMakeLists.txt и заметки к выпуску. Ресурсы EXE и манифест получают версию из CMake, установщик — из собранного EXE. После проверок тег `vX.Y.Z` запускает сборку и публикацию. GitHub Actions публикует оба установщика, портативный ZIP, два ZIP расширения и `SHA256SUMS.txt` только после прохождения обеих Windows-сборок и сверки SHA‑256. Пакеты для публикации берутся из сборки Windows Server 2022.
+Обновите версию плеера в `project()` файла [CMakeLists.txt](../CMakeLists.txt) и [заметки к выпуску](../RELEASE_NOTES.md). При изменениях Bridge задайте его версию отдельно в [manifest.json](../browser_extension/manifest.json). Сверьте инструкции установки, карточку магазина и политику конфиденциальности с фактическим поведением расширения. Выполните `node tests/extension_background.test.js`.
+
+Ресурсы EXE и манифест получают версию из CMake, установщик — из собранного EXE. После проверок тег `vX.Y.Z` запускает сборку и публикацию. GitHub Actions публикует оба установщика, портативный ZIP, два ZIP расширения и `SHA256SUMS.txt` только после прохождения обеих Windows-сборок и сверки SHA‑256. Пакеты для публикации берутся из сборки Windows Server 2022.
+
+После публикации проверьте, что GitHub пометил выпуск как Latest и что SHA-256 всех пяти пакетов совпадают с `SHA256SUMS.txt`. ZIP для Chrome Web Store загружается в магазин отдельно. [Инструкция по публикации Bridge](chrome-web-store.md).
 
 ## Повторная проверка старых выпусков
 
-Сегодняшний выпуск — [1.6.22](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.22). В списке выпусков также остаются [1.0.0](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.0.0), [1.6.20](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.20) и [1.6.21](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.21). Для версий без страницы выпуска используйте `git tag --list` и `git show <тег>:<путь>`. Старые адреса тестовых файлов внутри тега v1.6.20 после очистки релизов недоступны. Для повторения CI используйте скрипты из main начиная с 17c3216. [Прогон после переноса](https://github.com/evgen8246/NoxPlayer/actions/runs/52594458450).
+Текущий выпуск — [1.6.22](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.22). В списке выпусков также остаются [1.0.0](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.0.0), [1.6.20](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.20) и [1.6.21](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.21). Для версий без страницы выпуска используйте `git tag --list` и `git show <тег>:<путь>`. Старые адреса тестовых файлов внутри тега v1.6.20 после очистки релизов недоступны. Для повторения CI используйте скрипты из main начиная с 17c3216. [Прогон после переноса](https://github.com/evgen8246/NoxPlayer/actions/runs/52594458450).
 
 | Файл в v1.0.0 | Назначение | Где закреплён SHA‑256 |
 |---|---|---|

@@ -4,7 +4,7 @@
 
 ## Graphify
 
-Из корня выполните `graphify extract ./src --code-only`. При проверке Graphify 0.9.133 обработал 105 файлов C++, получил 1 987 узлов, 4 038 связей и 91 сообщество. Локальный результат находится в `src/graphify-out/graph.json`. Сверяйте поле `built_at_commit` с историей изменений `git log -1 -- src`. После изменения файлов в src повторите извлечение. В 1.6.21 менялись скрипты установки и тестов, исходники C++ совпадают с 1.6.20. В репозитории хранится этот указатель, граф создаётся локально.
+Из корня выполните `graphify extract ./src --code-only`. При проверке Graphify 0.9.133 обработал 105 файлов C++, получил 1 987 узлов, 4 038 связей и 91 сообщество. Локальный результат находится в `src/graphify-out/graph.json`. Сверяйте поле `built_at_commit` с историей изменений `git log -1 -- src`. После изменения файлов в src повторите извлечение. В 1.6.22 исходники в `src/` совпадают с 1.6.20. Изменения Bridge проверяйте в `browser_extension/` и `tests/extension_background.test.js`. В репозитории хранится этот указатель, граф создаётся локально.
 
 Граф неориентированный. Связи с меткой INFERRED требуют проверки определения и места вызова. Парсер сообщил об ошибке разбора [playlist_import.hpp](../src/playlist_import.hpp) и шести файлах без извлечённых символов. В заголовке объявлены `resolve_inputs` и `prepare_import`, реализации в [playlist_import.cpp](../src/playlist_import.cpp). Для переходов через сообщения Win32, Native Messaging и события libmpv сверяйте обе стороны по [карте архитектуры](../ARCHITECTURE.md). Скрипты, расширение и тесты добавлены в таблицу по Git отдельно от графа.
 
@@ -13,14 +13,14 @@
 Файл | Символы для поиска | Локальные включения
 --- | --- | ---
 [.github/workflows/windows.yml](../.github/workflows/windows.yml) | — | —
-[browser_extension/background.js](../browser_extension/background.js) — Запросы, документы, потоки и подтверждение запуска | `storageKey`, `getStreams`, `saveStreams`, `clearStreams`, `extractHeaders`, `tabState`, `beginNavigation`, `rememberRequestHeaders`, `takePendingRequest`, `queued`, `urlPath`, `isSegmentUrl`, `isHttpUrl`, `isStreamUrl`, `responseContentType`, `detectQualityTag`, `updateBadge`, `currentDocument`, `recordStream`, `clearFrameStreams`, `pauseVideo`, `sendNativeStream`, `qualityVariants` | —
+[browser_extension/background.js](../browser_extension/background.js) — Запросы, документы, потоки и подтверждение запуска | `storageKey`, `getStreams`, `saveStreams`, `clearStreams`, `extractHeaders`, `tabState`, `beginNavigation`, `rememberRequestHeaders`, `takePendingRequest`, `queued`, `urlPath`, `isSegmentUrl`, `isHttpUrl`, `isStreamUrl`, `responseContentType`, `detectQualityTag`, `trimStreams`, `updateBadge`, `currentDocument`, `recordStream`, `clearFrameStreams`, `pauseVideo`, `sendNativeStream`, `variantKey`, `qualityVariants` | —
 [browser_extension/install-chrome.ps1](../browser_extension/install-chrome.ps1) | — | —
 [browser_extension/install.bat](../browser_extension/install.bat) | — | —
 [browser_extension/install.ps1](../browser_extension/install.ps1) | — | —
 [browser_extension/manifest.json](../browser_extension/manifest.json) — Разрешения расширения, включая webNavigation и nativeMessaging | — | —
-[browser_extension/popup.html](../browser_extension/popup.html) | — | —
+[browser_extension/popup.html](../browser_extension/popup.html) — Прокручиваемый список источников и статус передачи | — | —
 [browser_extension/popup.js](../browser_extension/popup.js) | `setStatus`, `sendMessage`, `renderEmpty`, `renderStreams`, `init` | —
-[browser_extension/stream-label.js](../browser_extension/stream-label.js) | `episodeInText`, `episodeInUrl`, `shortPageTitle`, `streamLabel` | —
+[browser_extension/stream-label.js](../browser_extension/stream-label.js) — Название, серия, формат, домен и разрешение | `episodeInText`, `episodeInUrl`, `shortPageTitle`, `streamLabel` | —
 [design/editor/app.js](../design/editor/app.js) | `normalize`, `buildReleaseState`, `save`, `fit`, `syncHudPartFromMaster`, `apply`, `addSelectControl`, `drawControls`, `positionUrl`, `show`, `selectView`, `stopSimulatedPlayback`, `showScene`, `openMedia`, `showTime`, `showMenu`, `playing`, `updateSelectionOutline`, `ResizeObserver` | —
 [design/editor/index.html](../design/editor/index.html) | — | —
 [design/editor/style.css](../design/editor/style.css) | — | —
@@ -148,7 +148,7 @@
 [src/window_modes.cpp](../src/window_modes.cpp) — Переходы между режимами окна и восстановление размеров | `WindowModes::normal_bounds`, `WindowModes::enter_pip`, `WindowModes::leave_pip`, `WindowModes::toggle_fullscreen` | window_modes.hpp
 [src/window_modes.hpp](../src/window_modes.hpp) | `WindowModes` | —
 [tests/backdrop_lifetime.cpp](../tests/backdrop_lifetime.cpp) | `pump`, `run_capture_test`, `main` | backdrop_capture.hpp
-[tests/extension_background.test.js](../tests/extension_background.test.js) — Обнаружение и передача потоков | `load` | —
+[tests/extension_background.test.js](../tests/extension_background.test.js) — Фильтрация, лимит списка, выбор качества, подписи и передача потоков | `load` | —
 [tests/http_media_url.cpp](../tests/http_media_url.cpp) | `main` | http_media_url.hpp
 [tests/hud_animation.cpp](../tests/hud_animation.cpp) | `main` | hud_animation.hpp, popup_layout.hpp, timeline_layout.hpp
 [tests/hud_layout.cpp](../tests/hud_layout.cpp) | `empty`, `inside`, `main` | hud_layout.hpp

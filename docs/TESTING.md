@@ -24,7 +24,7 @@
 | window-geometry | [window_geometry.cpp](../tests/window_geometry.cpp) | Размеры окна и DPI |
 | playback | [playback.cpp](../tests/playback.cpp) | Состояние воспроизведения |
 | thumbnail-cache | [thumbnail_cache.cpp](../tests/thumbnail_cache.cpp) | Кэш миниатюр |
-| extension-background | [extension_background.test.js](../tests/extension_background.test.js) | Фоновая логика расширения |
+| extension-background | [extension_background.test.js](../tests/extension_background.test.js) | Отбор источников, лимит 24, фрагменты MP4, DASH, варианты качества, домен фрейма, навигация и подтверждение запуска |
 | overlay-input | [overlay_input.cpp](../tests/overlay_input.cpp) | Ввод и захват указателя |
 | backdrop-lifetime | [backdrop_lifetime.cpp](../tests/backdrop_lifetime.cpp) | Ресурсы захвата фона |
 | recent | [recent.cpp](../tests/recent.cpp) | История просмотров |
@@ -50,8 +50,6 @@
 - После выпуска обновить предыдущую установленную версию из настроек и проверить версию после перезапуска.
 - В основном профиле Яндекс Браузера загрузить актуальный Bridge, запустить помощник, проверить автоматическое определение ID и регистрацию. Для старой распакованной копии сверить сообщение с версией и двумя путями. Проверить передачу видео и его паузу во вкладке.
 
-## Результаты и отложенные проверки
-
 ## Запуск и окружение
 
 Для быстрой проверки расширения выполните `node tests/extension_background.test.js`. Для проверки регистрации и передачи видео в Chrome на чистой Windows используйте PowerShell 7 и Node.js. Для генерации видео нужен `third_party/mpv/bin/ffmpeg.exe` из `scripts/setup-libmpv.ps1`. После сборки обоих установщиков из корня проекта выполните
@@ -75,11 +73,23 @@ cmake --build build-tests
 ctest --test-dir build-tests --output-on-failure
 ```
 
+## Результаты и отложенные проверки
+
+### NoxPlayer 1.6.22 и Bridge 1.3.8
+
+- [Сборка по тегу v1.6.22](https://github.com/evgen8246/NoxPlayer/actions/runs/52768339345) прошла на Windows Server 2022 и 2025. Проверены портативный пакет, установка, удаление, Bridge в Chrome и обновления с 1.1.0, 1.6.14 и 1.6.19. В [выпуске](https://github.com/evgen8246/NoxPlayer/releases/tag/v1.6.22) опубликованы пять пакетов и `SHA256SUMS.txt`. Контрольные суммы совпали.
+- В отдельном профиле Chrome на локальном HTTP-сервере NoxPlayer подтвердил запуск DASH и HLS, включая HLS без расширения с проверкой Cookie и Referer. После запросов `init.mp4`, `part1.mp4` и `part2.mp4` оба плейлиста остались в списке. Для проверки новой распакованной копии перезагрузите расширение или используйте чистый профиль.
+- На [странице YummyAnime](https://ru.yummyani.me/catalog/item/black-clover-2nd-season) Kodik сообщил о региональном ограничении с кодом `n`. Bridge показал домен `rutube.ru` для соседних роликов. Воспроизведение из Kodik остаётся непроверенным.
+- [ ] На странице, где доступно видео Kodik, запустить серию, выбрать карточку с доменом встроенного плеера и сверить серию в NoxPlayer. Проверить паузу выбранного видео после подтверждения запуска.
+- [ ] Проверить обновление установленной 1.6.21 до 1.6.22 из настроек плеера. После перезапуска сверить версию плеера и отдельно версию включённой копии Bridge.
+
+### Предыдущие выпуски
+
 [Windows CI](../.github/workflows/windows.yml) собирает Release x64 на Windows Server 2022 и 2025. Тесты охватывают распакованный портативный пакет, установленную копию, двойной клик для входа и выхода из полного экрана, кнопку плейлиста в развёрнутом окне, миниатюры через `libmpv`, перетаскивание ползунка громкости в обычном окне и мини-плеере, перемотку и возобновление просмотра. Диалог URL проверяется на локальном HTTP-видео, HTTP 404 и HTTPS с недоверенным сертификатом. Также проверяются запись и удаление временного кэша, чистая установка, удаление и отдельная установка и удаление Bridge, обновление плеера с 1.1.0 на Server 2022 и с 1.6.14 и 1.6.19 на Server 2025. Скрипт `scripts/test-windows.ps1` запускается через **PowerShell 7 (`pwsh`)**. [Проверки выпуска 1.6.20](https://github.com/evgen8246/NoxPlayer/actions/runs/52590463746)
 
 Проверки выпуска 1.6.21 прошли на Windows Server 2022 и 2025. Обновление 1.6.20 → 1.6.21 подтверждено через настройки установленного плеера на Windows 29 декабря 2026 года. При запуске плеера из тестовой оболочки Windows PowerShell должен видеть системные модули через PSModulePath. При отсутствии Get-FileHash помощник сообщает об ошибке проверки установщика. [Прогон выпуска](https://github.com/evgen8246/NoxPlayer/actions/runs/52603126553).
 
-## Bridge в Яндекс Браузере на чистой Windows
+### Bridge в Яндекс Браузере на чистой Windows
 
 Исходная задача описана в [PR №11](https://github.com/evgen8246/NoxPlayer/pull/11). Нужна чистая Windows VM с уже установленным Яндекс Браузером и Node.js. Доступной VM нет. Попытку добавить установку браузера в GitHub Actions заблокировала среда выполнения до запуска CI.
 
@@ -90,7 +100,7 @@ ctest --test-dir build-tests --output-on-failure
 - [ ] Чистая установка. Запустить из корня исходников `./scripts/test-installer.ps1 -Installer $installer -BridgeInstaller $bridgeInstaller -Browser $yandex`, где переменные содержат полные пути к установщикам NoxPlayer и Bridge и к `browser.exe`. Проверить, что расширение соединяется с установленным Bridge.
 - [ ] Обновление с NoxPlayer 1.6.14. В отдельной чистой VM или после восстановления снимка повторить команду с `-Upgrade -UpgradeFrom 1.6.14`. Проверить, что расширение соединяется с Bridge из обновлённой установки.
 
-## Восстановление положения окна после PiP
+### Восстановление положения окна после PiP
 
 - [x] [Прогон bcf4fe6](https://github.com/evgen8246/NoxPlayer/actions/runs/52599944750) от 29 декабря 2026 года подтвердил восстановление окна и HUD после PiP. Сценарий ExercisePipTransitions из [test-windows.ps1](../scripts/test-windows.ps1) прошёл на Windows Server 2025 и 2022 в портативной и установленной копиях, а также после обновления с 1.6.14 и 1.6.19 на Server 2025 и с 1.1.0 на Server 2022.
 
